@@ -647,6 +647,196 @@ export class MeshBuilder {
     }
   }
 
+  /**
+   * Adds an oriented tapered cylinder/cone frustum along the arbitrary segment `p0 -> p1`.
+   */
+  addSegmentCylinder(
+    p0: readonly [number, number, number],
+    p1: readonly [number, number, number],
+    r0: number,
+    r1: number,
+    segments: number,
+    color: Color4,
+    texId: number = TexId.SOLID,
+    outlineScale = 0.55,
+    capStart = true,
+    capEnd = true
+  ): void {
+    const dx = p1[0] - p0[0];
+    const dy = p1[1] - p0[1];
+    const dz = p1[2] - p0[2];
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1e-5) return;
+
+    const ax = dx / len;
+    const ay = dy / len;
+    const az = dz / len;
+
+    // Pick reference axis non-collinear with `a`
+    const rx = Math.abs(ay) < 0.92 ? 0 : 1;
+    const ry = Math.abs(ay) < 0.92 ? 1 : 0;
+    const rz = 0;
+
+    let ux = ry * az - rz * ay;
+    let uy = rz * ax - rx * az;
+    let uz = rx * ay - ry * ax;
+    const uLen = Math.hypot(ux, uy, uz) || 1;
+    ux /= uLen;
+    uy /= uLen;
+    uz /= uLen;
+
+    const vx = ay * uz - az * uy;
+    const vy = az * ux - ax * uz;
+    const vz = ax * uy - ay * ux;
+
+    const segs = Math.max(5, segments);
+    const slope = (r0 - r1) / len;
+
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      const c0 = Math.cos(a0);
+      const s0 = Math.sin(a0);
+      const c1 = Math.cos(a1);
+      const s1 = Math.sin(a1);
+
+      const dir0x = c0 * ux + s0 * vx;
+      const dir0y = c0 * uy + s0 * vy;
+      const dir0z = c0 * uz + s0 * vz;
+
+      const dir1x = c1 * ux + s1 * vx;
+      const dir1y = c1 * uy + s1 * vy;
+      const dir1z = c1 * uz + s1 * vz;
+
+      let n0x = dir0x + ax * slope;
+      let n0y = dir0y + ay * slope;
+      let n0z = dir0z + az * slope;
+      const n0Len = Math.hypot(n0x, n0y, n0z) || 1;
+      n0x /= n0Len;
+      n0y /= n0Len;
+      n0z /= n0Len;
+
+      let n1x = dir1x + ax * slope;
+      let n1y = dir1y + ay * slope;
+      let n1z = dir1z + az * slope;
+      const n1Len = Math.hypot(n1x, n1y, n1z) || 1;
+      n1x /= n1Len;
+      n1y /= n1Len;
+      n1z /= n1Len;
+
+      const b0: [number, number, number] = [p0[0] + dir0x * r0, p0[1] + dir0y * r0, p0[2] + dir0z * r0];
+      const b1: [number, number, number] = [p0[0] + dir1x * r0, p0[1] + dir1y * r0, p0[2] + dir1z * r0];
+      const t0: [number, number, number] = [p1[0] + dir0x * r1, p1[1] + dir0y * r1, p1[2] + dir0z * r1];
+      const t1: [number, number, number] = [p1[0] + dir1x * r1, p1[1] + dir1y * r1, p1[2] + dir1z * r1];
+
+      const u0 = i / segs;
+      const u1 = (i + 1) / segs;
+
+      this.pushVertex(b0[0], b0[1], b0[2], n0x, n0y, n0z, u0, 1, color, texId, outlineScale);
+      this.pushVertex(t1[0], t1[1], t1[2], n1x, n1y, n1z, u1, 0, color, texId, outlineScale);
+      this.pushVertex(b1[0], b1[1], b1[2], n1x, n1y, n1z, u1, 1, color, texId, outlineScale);
+
+      this.pushVertex(b0[0], b0[1], b0[2], n0x, n0y, n0z, u0, 1, color, texId, outlineScale);
+      this.pushVertex(t0[0], t0[1], t0[2], n0x, n0y, n0z, u0, 0, color, texId, outlineScale);
+      this.pushVertex(t1[0], t1[1], t1[2], n1x, n1y, n1z, u1, 0, color, texId, outlineScale);
+
+      if (capEnd && r1 > 0.05) {
+        this.pushVertex(p1[0], p1[1], p1[2], ax, ay, az, 0.5, 0.5, color, texId, outlineScale);
+        this.pushVertex(t1[0], t1[1], t1[2], ax, ay, az, 0.5 + c1 * 0.5, 0.5 + s1 * 0.5, color, texId, outlineScale);
+        this.pushVertex(t0[0], t0[1], t0[2], ax, ay, az, 0.5 + c0 * 0.5, 0.5 + s0 * 0.5, color, texId, outlineScale);
+      }
+      if (capStart && r0 > 0.05) {
+        this.pushVertex(p0[0], p0[1], p0[2], -ax, -ay, -az, 0.5, 0.5, color, texId, outlineScale);
+        this.pushVertex(b0[0], b0[1], b0[2], -ax, -ay, -az, 0.5 + c0 * 0.5, 0.5 + s0 * 0.5, color, texId, outlineScale);
+        this.pushVertex(b1[0], b1[1], b1[2], -ax, -ay, -az, 0.5 + c1 * 0.5, 0.5 + s1 * 0.5, color, texId, outlineScale);
+      }
+    }
+  }
+
+  /**
+   * Adds an oriented ellipsoid aligned with `(yaw, pitch)` using `addOrientedBox` axes
+   * (`+fwd` = `cos(yaw), sin(yaw)`, `+right` = `-sin(yaw), cos(yaw)`).
+   */
+  addOrientedEllipsoid(
+    cx: number,
+    cy: number,
+    cz: number,
+    radFwd: number,
+    radUp: number,
+    radRight: number,
+    yaw: number,
+    pitch: number,
+    latBands: number,
+    lonBands: number,
+    color: Color4,
+    texId: number = TexId.SOLID,
+    outlineScale = 0.55
+  ): void {
+    const lats = Math.max(4, latBands);
+    const lons = Math.max(6, lonBands);
+    const cyaw = Math.cos(yaw);
+    const syaw = Math.sin(yaw);
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+
+    const xformPt = (lx: number, ly: number, lz: number): [number, number, number] => {
+      const px = lx * cp - ly * sp;
+      const py = lx * sp + ly * cp;
+      return [cx + px * cyaw - lz * syaw, cy + py, cz + px * syaw + lz * cyaw];
+    };
+
+    const xformNrm = (nx: number, ny: number, nz: number): [number, number, number] => {
+      const px = nx * cp - ny * sp;
+      const py = nx * sp + ny * cp;
+      const wx = px * cyaw - nz * syaw;
+      const wy = py;
+      const wz = px * syaw + nz * cyaw;
+      const len = Math.hypot(wx, wy, wz) || 1;
+      return [wx / len, wy / len, wz / len];
+    };
+
+    for (let lat = 0; lat < lats; lat++) {
+      const theta0 = (lat / lats) * Math.PI;
+      const theta1 = ((lat + 1) / lats) * Math.PI;
+      const sinT0 = Math.sin(theta0);
+      const cosT0 = Math.cos(theta0);
+      const sinT1 = Math.sin(theta1);
+      const cosT1 = Math.cos(theta1);
+
+      for (let lon = 0; lon < lons; lon++) {
+        const phi0 = (lon / lons) * Math.PI * 2;
+        const phi1 = ((lon + 1) / lons) * Math.PI * 2;
+        const cosP0 = Math.cos(phi0);
+        const sinP0 = Math.sin(phi0);
+        const cosP1 = Math.cos(phi1);
+        const sinP1 = Math.sin(phi1);
+
+        const p00 = xformPt(sinT0 * cosP0 * radFwd, cosT0 * radUp, sinT0 * sinP0 * radRight);
+        const p10 = xformPt(sinT1 * cosP0 * radFwd, cosT1 * radUp, sinT1 * sinP0 * radRight);
+        const p11 = xformPt(sinT1 * cosP1 * radFwd, cosT1 * radUp, sinT1 * sinP1 * radRight);
+        const p01 = xformPt(sinT0 * cosP1 * radFwd, cosT0 * radUp, sinT0 * sinP1 * radRight);
+
+        const n00 = xformNrm(sinT0 * cosP0 / (radFwd || 1), cosT0 / (radUp || 1), sinT0 * sinP0 / (radRight || 1));
+        const n10 = xformNrm(sinT1 * cosP0 / (radFwd || 1), cosT1 / (radUp || 1), sinT1 * sinP0 / (radRight || 1));
+        const n11 = xformNrm(sinT1 * cosP1 / (radFwd || 1), cosT1 / (radUp || 1), sinT1 * sinP1 / (radRight || 1));
+        const n01 = xformNrm(sinT0 * cosP1 / (radFwd || 1), cosT0 / (radUp || 1), sinT0 * sinP1 / (radRight || 1));
+
+        const u0 = lon / lons;
+        const u1 = (lon + 1) / lons;
+        const v0 = lat / lats;
+        const v1 = (lat + 1) / lats;
+
+        this.pushVertex(p00[0], p00[1], p00[2], n00[0], n00[1], n00[2], u0, v0, color, texId, outlineScale);
+        this.pushVertex(p11[0], p11[1], p11[2], n11[0], n11[1], n11[2], u1, v1, color, texId, outlineScale);
+        this.pushVertex(p10[0], p10[1], p10[2], n10[0], n10[1], n10[2], u0, v1, color, texId, outlineScale);
+
+        this.pushVertex(p00[0], p00[1], p00[2], n00[0], n00[1], n00[2], u0, v0, color, texId, outlineScale);
+        this.pushVertex(p01[0], p01[1], p01[2], n01[0], n01[1], n01[2], u1, v0, color, texId, outlineScale);
+        this.pushVertex(p11[0], p11[1], p11[2], n11[0], n11[1], n11[2], u1, v1, color, texId, outlineScale);
+      }
+    }
+  }
+
   build(): MeshData {
     const arr = this.buf.slice(0, this.floatCount);
     return {

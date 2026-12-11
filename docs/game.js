@@ -7943,6 +7943,144 @@
         this.addBox(cx, topY - 1.5, cz, 5.2, 2.4, d + 1.8, rgb(246, 250, 255), TexId.SNOW, 0.45);
       }
     }
+    /**
+     * Adds an oriented tapered cylinder/cone frustum along the arbitrary segment `p0 -> p1`.
+     */
+    addSegmentCylinder(p0, p1, r0, r1, segments, color, texId = TexId.SOLID, outlineScale = 0.55, capStart = true, capEnd = true) {
+      const dx = p1[0] - p0[0];
+      const dy = p1[1] - p0[1];
+      const dz = p1[2] - p0[2];
+      const len = Math.hypot(dx, dy, dz);
+      if (len < 1e-5) return;
+      const ax = dx / len;
+      const ay = dy / len;
+      const az = dz / len;
+      const rx = Math.abs(ay) < 0.92 ? 0 : 1;
+      const ry = Math.abs(ay) < 0.92 ? 1 : 0;
+      const rz = 0;
+      let ux = ry * az - rz * ay;
+      let uy = rz * ax - rx * az;
+      let uz = rx * ay - ry * ax;
+      const uLen = Math.hypot(ux, uy, uz) || 1;
+      ux /= uLen;
+      uy /= uLen;
+      uz /= uLen;
+      const vx = ay * uz - az * uy;
+      const vy = az * ux - ax * uz;
+      const vz = ax * uy - ay * ux;
+      const segs = Math.max(5, segments);
+      const slope = (r0 - r1) / len;
+      for (let i = 0; i < segs; i++) {
+        const a0 = i / segs * Math.PI * 2;
+        const a1 = (i + 1) / segs * Math.PI * 2;
+        const c0 = Math.cos(a0);
+        const s0 = Math.sin(a0);
+        const c1 = Math.cos(a1);
+        const s1 = Math.sin(a1);
+        const dir0x = c0 * ux + s0 * vx;
+        const dir0y = c0 * uy + s0 * vy;
+        const dir0z = c0 * uz + s0 * vz;
+        const dir1x = c1 * ux + s1 * vx;
+        const dir1y = c1 * uy + s1 * vy;
+        const dir1z = c1 * uz + s1 * vz;
+        let n0x = dir0x + ax * slope;
+        let n0y = dir0y + ay * slope;
+        let n0z = dir0z + az * slope;
+        const n0Len = Math.hypot(n0x, n0y, n0z) || 1;
+        n0x /= n0Len;
+        n0y /= n0Len;
+        n0z /= n0Len;
+        let n1x = dir1x + ax * slope;
+        let n1y = dir1y + ay * slope;
+        let n1z = dir1z + az * slope;
+        const n1Len = Math.hypot(n1x, n1y, n1z) || 1;
+        n1x /= n1Len;
+        n1y /= n1Len;
+        n1z /= n1Len;
+        const b0 = [p0[0] + dir0x * r0, p0[1] + dir0y * r0, p0[2] + dir0z * r0];
+        const b1 = [p0[0] + dir1x * r0, p0[1] + dir1y * r0, p0[2] + dir1z * r0];
+        const t0 = [p1[0] + dir0x * r1, p1[1] + dir0y * r1, p1[2] + dir0z * r1];
+        const t1 = [p1[0] + dir1x * r1, p1[1] + dir1y * r1, p1[2] + dir1z * r1];
+        const u0 = i / segs;
+        const u1 = (i + 1) / segs;
+        this.pushVertex(b0[0], b0[1], b0[2], n0x, n0y, n0z, u0, 1, color, texId, outlineScale);
+        this.pushVertex(t1[0], t1[1], t1[2], n1x, n1y, n1z, u1, 0, color, texId, outlineScale);
+        this.pushVertex(b1[0], b1[1], b1[2], n1x, n1y, n1z, u1, 1, color, texId, outlineScale);
+        this.pushVertex(b0[0], b0[1], b0[2], n0x, n0y, n0z, u0, 1, color, texId, outlineScale);
+        this.pushVertex(t0[0], t0[1], t0[2], n0x, n0y, n0z, u0, 0, color, texId, outlineScale);
+        this.pushVertex(t1[0], t1[1], t1[2], n1x, n1y, n1z, u1, 0, color, texId, outlineScale);
+        if (capEnd && r1 > 0.05) {
+          this.pushVertex(p1[0], p1[1], p1[2], ax, ay, az, 0.5, 0.5, color, texId, outlineScale);
+          this.pushVertex(t1[0], t1[1], t1[2], ax, ay, az, 0.5 + c1 * 0.5, 0.5 + s1 * 0.5, color, texId, outlineScale);
+          this.pushVertex(t0[0], t0[1], t0[2], ax, ay, az, 0.5 + c0 * 0.5, 0.5 + s0 * 0.5, color, texId, outlineScale);
+        }
+        if (capStart && r0 > 0.05) {
+          this.pushVertex(p0[0], p0[1], p0[2], -ax, -ay, -az, 0.5, 0.5, color, texId, outlineScale);
+          this.pushVertex(b0[0], b0[1], b0[2], -ax, -ay, -az, 0.5 + c0 * 0.5, 0.5 + s0 * 0.5, color, texId, outlineScale);
+          this.pushVertex(b1[0], b1[1], b1[2], -ax, -ay, -az, 0.5 + c1 * 0.5, 0.5 + s1 * 0.5, color, texId, outlineScale);
+        }
+      }
+    }
+    /**
+     * Adds an oriented ellipsoid aligned with `(yaw, pitch)` using `addOrientedBox` axes
+     * (`+fwd` = `cos(yaw), sin(yaw)`, `+right` = `-sin(yaw), cos(yaw)`).
+     */
+    addOrientedEllipsoid(cx, cy, cz, radFwd, radUp, radRight, yaw, pitch, latBands, lonBands, color, texId = TexId.SOLID, outlineScale = 0.55) {
+      const lats = Math.max(4, latBands);
+      const lons = Math.max(6, lonBands);
+      const cyaw = Math.cos(yaw);
+      const syaw = Math.sin(yaw);
+      const cp = Math.cos(pitch);
+      const sp = Math.sin(pitch);
+      const xformPt = (lx, ly, lz) => {
+        const px = lx * cp - ly * sp;
+        const py = lx * sp + ly * cp;
+        return [cx + px * cyaw - lz * syaw, cy + py, cz + px * syaw + lz * cyaw];
+      };
+      const xformNrm = (nx, ny, nz) => {
+        const px = nx * cp - ny * sp;
+        const py = nx * sp + ny * cp;
+        const wx = px * cyaw - nz * syaw;
+        const wy = py;
+        const wz = px * syaw + nz * cyaw;
+        const len = Math.hypot(wx, wy, wz) || 1;
+        return [wx / len, wy / len, wz / len];
+      };
+      for (let lat = 0; lat < lats; lat++) {
+        const theta0 = lat / lats * Math.PI;
+        const theta1 = (lat + 1) / lats * Math.PI;
+        const sinT0 = Math.sin(theta0);
+        const cosT0 = Math.cos(theta0);
+        const sinT1 = Math.sin(theta1);
+        const cosT1 = Math.cos(theta1);
+        for (let lon = 0; lon < lons; lon++) {
+          const phi0 = lon / lons * Math.PI * 2;
+          const phi1 = (lon + 1) / lons * Math.PI * 2;
+          const cosP0 = Math.cos(phi0);
+          const sinP0 = Math.sin(phi0);
+          const cosP1 = Math.cos(phi1);
+          const sinP1 = Math.sin(phi1);
+          const p00 = xformPt(sinT0 * cosP0 * radFwd, cosT0 * radUp, sinT0 * sinP0 * radRight);
+          const p10 = xformPt(sinT1 * cosP0 * radFwd, cosT1 * radUp, sinT1 * sinP0 * radRight);
+          const p11 = xformPt(sinT1 * cosP1 * radFwd, cosT1 * radUp, sinT1 * sinP1 * radRight);
+          const p01 = xformPt(sinT0 * cosP1 * radFwd, cosT0 * radUp, sinT0 * sinP1 * radRight);
+          const n00 = xformNrm(sinT0 * cosP0 / (radFwd || 1), cosT0 / (radUp || 1), sinT0 * sinP0 / (radRight || 1));
+          const n10 = xformNrm(sinT1 * cosP0 / (radFwd || 1), cosT1 / (radUp || 1), sinT1 * sinP0 / (radRight || 1));
+          const n11 = xformNrm(sinT1 * cosP1 / (radFwd || 1), cosT1 / (radUp || 1), sinT1 * sinP1 / (radRight || 1));
+          const n01 = xformNrm(sinT0 * cosP1 / (radFwd || 1), cosT0 / (radUp || 1), sinT0 * sinP1 / (radRight || 1));
+          const u0 = lon / lons;
+          const u1 = (lon + 1) / lons;
+          const v0 = lat / lats;
+          const v1 = (lat + 1) / lats;
+          this.pushVertex(p00[0], p00[1], p00[2], n00[0], n00[1], n00[2], u0, v0, color, texId, outlineScale);
+          this.pushVertex(p11[0], p11[1], p11[2], n11[0], n11[1], n11[2], u1, v1, color, texId, outlineScale);
+          this.pushVertex(p10[0], p10[1], p10[2], n10[0], n10[1], n10[2], u0, v1, color, texId, outlineScale);
+          this.pushVertex(p00[0], p00[1], p00[2], n00[0], n00[1], n00[2], u0, v0, color, texId, outlineScale);
+          this.pushVertex(p01[0], p01[1], p01[2], n01[0], n01[1], n01[2], u1, v0, color, texId, outlineScale);
+          this.pushVertex(p11[0], p11[1], p11[2], n11[0], n11[1], n11[2], u1, v1, color, texId, outlineScale);
+        }
+      }
+    }
     build() {
       const arr = this.buf.slice(0, this.floatCount);
       return {
@@ -9146,10 +9284,10 @@
         );
       }
       const headOff = 10.2 * sinF;
-      const headY2 = baseY + 2 + 9.2 * cosF;
+      const headY = baseY + 2 + 9.2 * cosF;
       mb.addSphere(
         cx - fx * headOff,
-        headY2,
+        headY,
         cz - fz * headOff,
         2.65,
         2.65,
@@ -9162,7 +9300,7 @@
       );
       mb.addSphere(
         cx - fx * (headOff + 0.6),
-        headY2 + 0.8 * cosF,
+        headY + 0.8 * cosF,
         cz - fz * (headOff + 0.6),
         2.75,
         1.8,
@@ -9180,43 +9318,78 @@
     const y0 = baseY + bob;
     const legSpread = 1.75;
     const legSwingDist = style.sitting ? 1.9 : Math.sin(swing) * 1.9;
-    const bootColor = isSanta ? rgb(28, 30, 38) : darkenColor(style.pants, 0.65);
+    const bootColor = isSanta ? rgb(30, 32, 42) : darkenColor(style.pants, 0.65);
     for (const side of [1, -1]) {
       const sSwing = style.sitting ? 0.9 : side * swing;
       const sDist = style.sitting ? 1.9 : side * legSwingDist;
       const lx = cx + rx * legSpread * side + fx * sDist;
       const lz = cz + rz * legSpread * side + fz * sDist;
-      mb.addSphere(lx + fx * 0.5, y0 + 1, lz + fz * 0.5, 1.45, 1.05, 1.65, 6, 8, bootColor, TexId.SOLID, 0.6);
       if (isSanta) {
-        mb.addTorus(lx, y0 + 2.1, lz, 1.15, 0.45, 8, 6, "y", style.trim, TexId.SNOW, 0.4);
+        mb.addOrientedEllipsoid(lx + fx * 0.55, y0 + 0.95, lz + fz * 0.55, 1.65, 0.95, 1.25, yaw, 0, 6, 8, bootColor, TexId.SOLID, 0.55);
+        mb.addCylinder(lx, y0 + 0.85, lz, 1.2, 1.15, 1.5, 8, bootColor, TexId.SOLID, 0.5);
+        mb.addTorus(lx, y0 + 2.25, lz, 1.18, 0.44, 10, 6, "y", style.trim, TexId.VELVET_FUR, 0.4);
+        mb.addOrientedBox(lx, y0 + 3.05, lz, 2.05, 3.3, 2.05, yaw, sSwing, style.pants, TexId.SOLID, 0.55);
+      } else {
+        mb.addSphere(lx + fx * 0.5, y0 + 1, lz + fz * 0.5, 1.45, 1.05, 1.65, 6, 8, bootColor, TexId.SOLID, 0.6);
+        mb.addOrientedBox(lx, y0 + 2.8, lz, 2.3, 3.6, 2.3, yaw, sSwing, style.pants, TexId.SOLID, 0.65);
       }
-      mb.addOrientedBox(lx, y0 + 2.8, lz, 2.3, 3.6, 2.3, yaw, sSwing, style.pants, TexId.SOLID, 0.65);
     }
     const coatTex = isSanta ? TexId.VELVET_FUR : TexId.FABRIC;
-    mb.addCylinder(cx, y0 + 3.6, cz, 4.45, 3.65, 3.8, 14, style.coat, coatTex, 0.75);
-    mb.addCylinder(cx, y0 + 6.8, cz, 3.65, 3.25, 3.8, 14, style.coat, coatTex, 0.75);
     if (isSanta) {
-      mb.addTorus(cx, y0 + 3.8, cz, 4.15, 0.7, 14, 8, "y", style.trim, TexId.VELVET_FUR, 0.5);
-      mb.addCylinder(cx, y0 + 5.8, cz, 4.05, 3.95, 1.35, 14, rgb(28, 30, 38), TexId.SOLID, 0.45);
+      mb.addCylinder(cx, y0 + 3.4, cz, 4.15, 3.25, 3.5, 16, style.coat, coatTex, 0.7);
+      mb.addCylinder(cx, y0 + 6.7, cz, 3.25, 3.6, 3.7, 16, style.coat, coatTex, 0.7);
+      mb.addTorus(cx, y0 + 3.55, cz, 3.9, 0.62, 16, 8, "y", style.trim, TexId.VELVET_FUR, 0.48);
       mb.addOrientedBox(
-        cx + fx * 3.95,
-        y0 + 6.45,
-        cz + fz * 3.95,
-        0.85,
-        1.65,
-        2,
+        cx + fx * 3.32,
+        y0 + 7.25,
+        cz + fz * 3.32,
+        0.72,
+        5.2,
+        1.32,
         yaw,
-        0,
-        rgb(252, 214, 68),
-        TexId.METAL_BRUSHED,
-        0.35
+        -0.06,
+        style.trim,
+        TexId.VELVET_FUR,
+        0.32
       );
-      mb.addTorus(cx, y0 + 10.2, cz, 3, 0.85, 12, 8, "y", style.trim, TexId.VELVET_FUR, 0.5);
+      mb.addCylinder(cx, y0 + 6, cz, 3.62, 3.56, 1.25, 16, rgb(30, 30, 38), TexId.SOLID, 0.45);
+      const goldBuckle = style.isCharred ? rgb(46, 46, 52) : rgb(246, 206, 72);
+      const bx = cx + fx * 3.55;
+      const bz = cz + fz * 3.55;
+      mb.addOrientedBox(bx, y0 + 7.22, bz, 0.38, 0.32, 1.9, yaw, 0, goldBuckle, TexId.METAL_BRUSHED, 0.2);
+      mb.addOrientedBox(bx, y0 + 6.02, bz, 0.38, 0.32, 1.9, yaw, 0, goldBuckle, TexId.METAL_BRUSHED, 0.2);
+      mb.addOrientedBox(bx + rx * 0.8, y0 + 6.62, bz + rz * 0.8, 0.38, 1.4, 0.32, yaw, 0, goldBuckle, TexId.METAL_BRUSHED, 0.2);
+      mb.addOrientedBox(bx - rx * 0.8, y0 + 6.62, bz - rz * 0.8, 0.38, 1.4, 0.32, yaw, 0, goldBuckle, TexId.METAL_BRUSHED, 0.2);
+      mb.addOrientedBox(cx - rx * 3.55, y0 + 6.2, cz - rz * 3.55, 1.3, 1.55, 1.1, yaw, 0, style.isCharred ? rgb(26, 26, 30) : rgb(108, 66, 36), TexId.WOOD_GRAIN, 0.35);
+      mb.addCylinder(cx, y0 + 9.45, cz, 4.35, 2.95, 1.2, 16, darkenColor(style.coat, 0.9), coatTex, 0.58);
+      mb.addTorus(cx, y0 + 10.6, cz, 2.75, 0.72, 14, 8, "y", style.trim, TexId.VELVET_FUR, 0.45);
     } else {
+      mb.addCylinder(cx, y0 + 3.6, cz, 4.45, 3.65, 3.8, 14, style.coat, coatTex, 0.75);
+      mb.addCylinder(cx, y0 + 6.8, cz, 3.65, 3.25, 3.8, 14, style.coat, coatTex, 0.75);
       mb.addTorus(cx, y0 + 10.2, cz, 2.85, 0.75, 12, 8, "y", style.trim, TexId.FABRIC, 0.45);
     }
-    const armSpread = 4.35;
-    const mittenColor = isSanta ? style.isCharred ? rgb(28, 28, 32) : rgb(224, 232, 245) : style.skin;
+    const armSpread = isSanta ? 3.88 : 4.35;
+    const gloveColor = isSanta ? style.isCharred ? rgb(24, 24, 28) : rgb(36, 38, 48) : style.skin;
+    const drawLimb = (pShoulder, pHand, armMid, yawArm, thetaArm, handRadius = 1.15) => {
+      if (isSanta) {
+        const dx = pHand[0] - pShoulder[0];
+        const dy = pHand[1] - pShoulder[1];
+        const dz = pHand[2] - pShoulder[2];
+        const len = Math.hypot(dx, dy, dz) || 1;
+        const cuffStartRatio = Math.max(0.55, (len - 1.1) / len);
+        const cuffP = [
+          pShoulder[0] + dx * cuffStartRatio,
+          pShoulder[1] + dy * cuffStartRatio,
+          pShoulder[2] + dz * cuffStartRatio
+        ];
+        mb.addSegmentCylinder(pShoulder, cuffP, 1.12, 0.9, 10, style.coat, coatTex, 0.55);
+        mb.addSegmentCylinder(cuffP, pHand, 1.24, 1.24, 10, style.trim, TexId.VELVET_FUR, 0.42);
+        mb.addSphere(pHand[0], pHand[1], pHand[2], handRadius, handRadius, handRadius, 6, 8, gloveColor, TexId.SOLID, 0.45);
+      } else {
+        mb.addOrientedBox(armMid[0], armMid[1], armMid[2], 2, 4.4, 2, yawArm, thetaArm, style.coat, coatTex, 0.65);
+        mb.addSphere(pHand[0], pHand[1], pHand[2], handRadius, handRadius, handRadius, 6, 8, gloveColor, TexId.SOLID, 0.5);
+      }
+    };
     const equippedItem = style.equippedItem ?? "empty";
     const isUnarmedPunch = equippedItem === "unarmed" && (style.punchTimer ?? 0) > 0;
     const punchProgress = isUnarmedPunch ? 1 - Math.max(0, Math.min(1, (style.punchTimer ?? 0) / PUNCH_DURATION_SECONDS)) : 0;
@@ -9249,31 +9422,13 @@
         const dirZ = rz * sd;
         const ax0 = cx + rx * armSpread;
         const az0 = cz + rz * armSpread;
-        mb.addOrientedBox(
-          ax0 + dirX * 2.2,
-          shoulderY + dirY * 2.2,
-          az0 + dirZ * 2.2,
-          2,
-          4.4,
-          2,
+        drawLimb(
+          [ax0, shoulderY, az0],
+          [ax0 + dirX * 4.4, shoulderY + dirY * 4.4, az0 + dirZ * 4.4],
+          [ax0 + dirX * 2.2, shoulderY + dirY * 2.2, az0 + dirZ * 2.2],
           yaw + Math.PI * 0.5,
           dropTheta,
-          style.coat,
-          coatTex,
-          0.65
-        );
-        mb.addSphere(
-          ax0 + dirX * 4.4,
-          shoulderY + dirY * 4.4,
-          az0 + dirZ * 4.4,
-          1.15,
-          1.15,
-          1.15,
-          6,
-          8,
-          mittenColor,
-          TexId.SOLID,
-          0.5
+          1.15
         );
         continue;
       }
@@ -9299,23 +9454,17 @@
         const ax0 = cx + rx * (armSpread * side + reachAcross);
         const az0 = cz + rz * (armSpread * side + reachAcross);
         const syReload = shoulderY + magLift * 0.45;
-        mb.addOrientedBox(
-          ax0 + fx * st * 2.2,
-          syReload - ct * 2.2,
-          az0 + fz * st * 2.2,
-          2,
-          4.4,
-          2,
-          yaw,
-          reloadTheta,
-          style.coat,
-          coatTex,
-          0.65
-        );
         const lhx = ax0 + fx * st * 4.4;
         const lhy = syReload - ct * 4.4 + magLift * 0.55;
         const lhz = az0 + fz * st * 4.4;
-        mb.addSphere(lhx, lhy, lhz, 1.15, 1.15, 1.15, 6, 8, mittenColor, TexId.SOLID, 0.5);
+        drawLimb(
+          [ax0, syReload, az0],
+          [lhx, lhy, lhz],
+          [ax0 + fx * st * 2.2, syReload - ct * 2.2, az0 + fz * st * 2.2],
+          yaw,
+          reloadTheta,
+          1.15
+        );
         if (showSpareMag) {
           mb.addOrientedBox(
             lhx + fx * 0.6,
@@ -9358,23 +9507,17 @@
         const dirZ = st * kfz;
         const ax0 = cx + rx * (armSpread * side);
         const az0 = cz + rz * (armSpread * side);
-        mb.addOrientedBox(
-          ax0 + dirX * 2.2,
-          shoulderY + dirY * 2.2,
-          az0 + dirZ * 2.2,
-          2,
-          4.4,
-          2,
-          syawK,
-          theta,
-          style.coat,
-          coatTex,
-          0.65
-        );
         const hx = ax0 + dirX * 4.4;
         const hy = shoulderY + dirY * 4.4;
         const hz = az0 + dirZ * 4.4;
-        mb.addSphere(hx, hy, hz, 1.15, 1.15, 1.15, 6, 8, mittenColor, TexId.SOLID, 0.5);
+        drawLimb(
+          [ax0, shoulderY, az0],
+          [hx, hy, hz],
+          [ax0 + dirX * 2.2, shoulderY + dirY * 2.2, az0 + dirZ * 2.2],
+          syawK,
+          theta,
+          1.15
+        );
         const bladePitch = theta - Math.PI * 0.5;
         addKatanaGeometry3D(
           mb,
@@ -9403,31 +9546,13 @@
         const ct = Math.cos(theta);
         const ax0 = cx + rx * (armSpread * side);
         const az0 = cz + rz * (armSpread * side);
-        mb.addOrientedBox(
-          ax0 + fx * st * 2.2,
-          shoulderY - ct * 2.2,
-          az0 + fz * st * 2.2,
-          2,
-          4.4,
-          2,
+        drawLimb(
+          [ax0, shoulderY, az0],
+          [ax0 + fx * st * 4.4, shoulderY - ct * 4.4, az0 + fz * st * 4.4],
+          [ax0 + fx * st * 2.2, shoulderY - ct * 2.2, az0 + fz * st * 2.2],
           yaw,
           theta,
-          style.coat,
-          TexId.FABRIC,
-          0.65
-        );
-        mb.addSphere(
-          ax0 + fx * st * 4.4,
-          shoulderY - ct * 4.4,
-          az0 + fz * st * 4.4,
-          1.15,
-          1.15,
-          1.15,
-          6,
-          8,
-          mittenColor,
-          TexId.SOLID,
-          0.5
+          1.15
         );
         addBazookaGeometry3D(mb, cx, shoulderY, cz, fx, fz, rx, rz, yaw, 1);
         continue;
@@ -9446,23 +9571,17 @@
         const ax0 = cx + rx * (armSpread * side + reloadInward + vibeSide) + fx * vibeFwd;
         const az0 = cz + rz * (armSpread * side + reloadInward + vibeSide) + fz * vibeFwd;
         const syVibe = shoulderY + vibeUp;
-        mb.addOrientedBox(
-          ax0 + dirX * 2.2,
-          syVibe + dirY * 2.2,
-          az0 + dirZ * 2.2,
-          2,
-          4.4,
-          2,
-          yaw,
-          theta,
-          style.coat,
-          coatTex,
-          0.65
-        );
         const hx = ax0 + dirX * 4.4;
         const hy = syVibe + dirY * 4.4;
         const hz = az0 + dirZ * 4.4;
-        mb.addSphere(hx, hy, hz, 1.15, 1.15, 1.15, 6, 8, mittenColor, TexId.SOLID, 0.5);
+        drawLimb(
+          [ax0, syVibe, az0],
+          [hx, hy, hz],
+          [ax0 + dirX * 2.2, syVibe + dirY * 2.2, az0 + dirZ * 2.2],
+          yaw,
+          theta,
+          1.15
+        );
         const gunPitch = theta - Math.PI * 0.5;
         const upGX = ct * fx;
         const upGY = st;
@@ -9516,31 +9635,13 @@
         const cp = Math.cos(punchTheta);
         const ax0 = cx + rx * (armSpread * side + lateralSway) + fx * reachExtra;
         const az0 = cz + rz * (armSpread * side + lateralSway) + fz * reachExtra;
-        mb.addOrientedBox(
-          ax0 + fx * sp * 2.2,
-          shoulderY - cp * 2.2,
-          az0 + fz * sp * 2.2,
-          2,
-          4.4,
-          2,
+        drawLimb(
+          [ax0, shoulderY, az0],
+          [ax0 + fx * sp * 4.4, shoulderY - cp * 4.4, az0 + fz * sp * 4.4],
+          [ax0 + fx * sp * 2.2, shoulderY - cp * 2.2, az0 + fz * sp * 2.2],
           yaw,
           punchTheta,
-          style.coat,
-          coatTex,
-          0.65
-        );
-        mb.addSphere(
-          ax0 + fx * sp * 4.4,
-          shoulderY - cp * 4.4,
-          az0 + fz * sp * 4.4,
-          1.25,
-          1.25,
-          1.25,
-          6,
-          8,
-          mittenColor,
-          TexId.SOLID,
-          0.5
+          1.25
         );
         continue;
       }
@@ -9548,57 +9649,274 @@
       const aDist = -side * legSwingDist * 0.72;
       const ax = cx + rx * armSpread * side + fx * aDist;
       const az = cz + rz * armSpread * side + fz * aDist;
-      mb.addOrientedBox(ax, y0 + 7.5, az, 2, 4.4, 2, yaw, aSwing, style.coat, coatTex, 0.65);
-      mb.addSphere(ax + fx * Math.sin(aSwing) * 1.4, y0 + 5.1, az + fz * Math.sin(aSwing) * 1.4, 1.15, 1.15, 1.15, 6, 8, mittenColor, TexId.SOLID, 0.5);
+      drawLimb(
+        [cx + rx * armSpread * side, shoulderY, cz + rz * armSpread * side],
+        [ax + fx * Math.sin(aSwing) * 1.4, y0 + 5.1, az + fz * Math.sin(aSwing) * 1.4],
+        [ax, y0 + 7.5, az],
+        yaw,
+        aSwing,
+        1.15
+      );
     }
-    const headY = y0 + 13.3;
-    mb.addSphere(cx, headY, cz, 3.75, 3.65, 3.75, 12, 16, style.skin, TexId.SOLID, 0.8);
-    mb.addSphere(cx + rx * 3.65, headY - 0.1, cz + rz * 3.65, 0.75, 1.05, 0.75, 6, 8, style.skin, TexId.SOLID, 0.45);
-    mb.addSphere(cx - rx * 3.65, headY - 0.1, cz - rz * 3.65, 0.75, 1.05, 0.75, 6, 8, style.skin, TexId.SOLID, 0.45);
-    const noseColor = lightenColor(style.skin, -0.06);
-    mb.addSphere(cx + fx * 3.75, headY - 0.15, cz + fz * 3.75, 0.72, 0.68, 0.72, 6, 8, noseColor, TexId.SOLID, 0.35);
-    const eyeForward = 3.35;
-    const eyeSpread = 1.35;
-    for (const side of [1, -1]) {
-      const ex = cx + fx * eyeForward + rx * eyeSpread * side;
-      const ez = cz + fz * eyeForward + rz * eyeSpread * side;
-      mb.addSphere(ex, headY + 0.45, ez, 0.78, 0.9, 0.65, 6, 8, rgb(252, 254, 255), TexId.SOLID, 0.15);
-      mb.addSphere(ex + fx * 0.22, headY + 0.45, ez + fz * 0.22, 0.56, 0.72, 0.52, 6, 8, rgb(22, 26, 38), TexId.SOLID, 0.15);
-      mb.addSphere(ex + fx * 0.38 + rx * 0.18, headY + 0.68, ez + fz * 0.38 + rz * 0.18, 0.22, 0.22, 0.22, 4, 6, rgb(255, 255, 255), TexId.SOLID, 0);
-      mb.addOrientedBox(ex + fx * 0.1, headY + 1.45, ez + fz * 0.1, 0.4, 0.32, 1.1, yaw, 0, style.hair, TexId.SOLID, 0.2);
-    }
-    if (style.hasBeard || isSanta) {
-      const beardMain = style.isCharred ? rgb(26, 26, 30) : rgb(250, 252, 255);
-      const beardTip = style.isCharred ? rgb(28, 28, 32) : rgb(252, 254, 255);
-      const mustacheCol = style.isCharred ? rgb(30, 30, 34) : rgb(255, 255, 255);
-      mb.addSphere(cx + fx * 2.35, headY - 1.65, cz + fz * 2.35, 3.25, 2.75, 2.95, 10, 12, beardMain, TexId.SNOW, 0.65);
-      mb.addSphere(cx + fx * 3.1, headY - 2.9, cz + fz * 3.1, 2.1, 1.8, 2.1, 8, 10, beardTip, TexId.SNOW, 0.55);
-      mb.addSphere(cx + fx * 3.45 + rx * 0.95, headY - 0.65, cz + fz * 3.45 + rz * 0.95, 1.1, 0.65, 1.1, 6, 8, mustacheCol, TexId.SNOW, 0.35);
-      mb.addSphere(cx + fx * 3.45 - rx * 0.95, headY - 0.65, cz + fz * 3.45 - rz * 0.95, 1.1, 0.65, 1.1, 6, 8, mustacheCol, TexId.SNOW, 0.35);
-    }
-    if (style.hat || isSanta) {
+    if (isSanta) {
+      const headY = y0 + 13.7;
+      const hairWhite = style.isCharred ? rgb(24, 24, 28) : rgb(248, 250, 255);
+      const hairSilver = style.isCharred ? rgb(32, 32, 38) : rgb(224, 232, 244);
+      const noseColor = style.isCharred ? rgb(32, 26, 26) : lightenColor(style.skin, -0.07);
+      const cheekColor = style.isCharred ? rgb(30, 26, 26) : lightenColor(style.skin, -0.05);
+      mb.addCylinder(cx, y0 + 10.4, cz, 1.25, 1.1, 2.2, 10, darkenColor(style.skin, 0.92), TexId.SOLID, 0.35);
+      mb.addOrientedEllipsoid(cx - fx * 0.15, headY + 0.45, cz - fz * 0.15, 2.5, 2.35, 2.3, yaw, -0.08, 10, 14, style.skin, TexId.SOLID, 0.65);
+      mb.addOrientedEllipsoid(cx + fx * 0.42, headY - 0.65, cz + fz * 0.42, 2, 1.65, 1.72, yaw, 0.15, 8, 12, style.skin, TexId.SOLID, 0.55);
+      mb.addSegmentCylinder(
+        [cx + fx * 1.82 - rx * 1.5, headY + 1.02, cz + fz * 1.82 - rz * 1.5],
+        [cx + fx * 1.82 + rx * 1.5, headY + 1.02, cz + fz * 1.82 + rz * 1.5],
+        0.42,
+        0.42,
+        8,
+        style.skin,
+        TexId.SOLID,
+        0.2
+      );
+      for (const side of [1, -1]) {
+        mb.addOrientedEllipsoid(
+          cx + fx * 1.72 + rx * side * 1.22,
+          headY - 0.25,
+          cz + fz * 1.72 + rz * side * 1.22,
+          0.62,
+          0.52,
+          0.68,
+          yaw,
+          0,
+          6,
+          8,
+          cheekColor,
+          TexId.SOLID,
+          0
+        );
+        mb.addOrientedEllipsoid(
+          cx - fx * 0.1 + rx * side * 2.26,
+          headY + 0.05,
+          cz - fz * 0.1 + rz * side * 2.26,
+          0.7,
+          0.82,
+          0.4,
+          yaw,
+          -0.35,
+          6,
+          8,
+          style.skin,
+          TexId.SOLID,
+          0.35
+        );
+      }
+      mb.addSegmentCylinder(
+        [cx + fx * 2.05, headY + 0.58, cz + fz * 2.05],
+        [cx + fx * 2.74, headY - 0.16, cz + fz * 2.74],
+        0.28,
+        0.42,
+        8,
+        style.skin,
+        TexId.SOLID,
+        0.22
+      );
+      mb.addSphere(cx + fx * 2.78, headY - 0.22, cz + fz * 2.78, 0.48, 0.42, 0.48, 6, 8, noseColor, TexId.SOLID, 0.3);
+      const eyeFwd = 2.04;
+      const eyeSpread = 0.9;
+      const eyeY = headY + 0.34;
+      for (const side of [1, -1]) {
+        const ex = cx + fx * eyeFwd + rx * eyeSpread * side;
+        const ez = cz + fz * eyeFwd + rz * eyeSpread * side;
+        mb.addOrientedEllipsoid(ex, eyeY, ez, 0.28, 0.46, 0.56, yaw, 0, 6, 8, rgb(252, 254, 255), TexId.SOLID, 0.1);
+        mb.addOrientedEllipsoid(ex + fx * 0.13, eyeY - 0.02, ez + fz * 0.13, 0.22, 0.38, 0.38, yaw, 0, 6, 8, rgb(44, 132, 224), TexId.SOLID, 0);
+        mb.addSphere(ex + fx * 0.24, eyeY - 0.02, ez + fz * 0.24, 0.22, 0.25, 0.22, 6, 6, rgb(18, 24, 42), TexId.SOLID, 0);
+        mb.addSphere(ex + fx * 0.36 + rx * 0.14, eyeY + 0.16, ez + fz * 0.36 + rz * 0.14, 0.13, 0.13, 0.13, 4, 6, rgb(255, 255, 255), TexId.SOLID, 0);
+        mb.addSegmentCylinder(
+          [ex + fx * 0.12 - rx * 0.48 * side, eyeY + 0.36, ez + fz * 0.12 - rz * 0.48 * side],
+          [ex + fx * 0.02 + rx * 0.48 * side, eyeY + 0.38, ez + fz * 0.02 + rz * 0.48 * side],
+          0.1,
+          0.09,
+          6,
+          rgb(24, 22, 28),
+          TexId.SOLID,
+          0
+        );
+        mb.addSegmentCylinder(
+          [ex + fx * 0.14 - rx * 0.55 * side, eyeY + 0.8, ez + fz * 0.14 - rz * 0.55 * side],
+          [ex + fx * 0.02 + rx * 0.62 * side, eyeY + 0.94, ez + fz * 0.02 + rz * 0.62 * side],
+          0.25,
+          0.18,
+          8,
+          hairWhite,
+          TexId.VELVET_FUR,
+          0.2
+        );
+      }
+      for (const side of [1, -1]) {
+        const m0 = [cx + fx * 2.46, headY - 0.66, cz + fz * 2.46];
+        const m1 = [
+          cx + fx * 2.22 + rx * side * 1.08,
+          headY - 0.86,
+          cz + fz * 2.22 + rz * side * 1.08
+        ];
+        const m2 = [
+          cx + fx * 1.82 + rx * side * 1.76,
+          headY - 0.66,
+          cz + fz * 1.82 + rz * side * 1.76
+        ];
+        mb.addSegmentCylinder(m0, m1, 0.48, 0.54, 8, hairWhite, TexId.VELVET_FUR, 0.28);
+        mb.addSegmentCylinder(m1, m2, 0.54, 0.2, 8, hairWhite, TexId.VELVET_FUR, 0.25);
+      }
+      mb.addOrientedEllipsoid(cx + fx * 1.68, headY - 1.52, cz + fz * 1.68, 1.15, 0.98, 1.55, yaw, 0.25, 8, 10, hairSilver, TexId.VELVET_FUR, 0.42);
+      mb.addSegmentCylinder(
+        [cx + fx * 2.15, headY - 1.4, cz + fz * 2.15],
+        [cx + fx * 2.38, headY - 4.7, cz + fz * 2.38],
+        1.32,
+        0.32,
+        10,
+        hairWhite,
+        TexId.VELVET_FUR,
+        0.45
+      );
+      for (const side of [1, -1]) {
+        mb.addSegmentCylinder(
+          [cx + fx * 1.82 + rx * side * 0.92, headY - 1.3, cz + fz * 1.82 + rz * side * 0.92],
+          [cx + fx * 1.92 + rx * side * 0.78, headY - 4.05, cz + fz * 1.92 + rz * side * 0.78],
+          0.94,
+          0.26,
+          8,
+          hairSilver,
+          TexId.VELVET_FUR,
+          0.38
+        );
+        mb.addSegmentCylinder(
+          [cx + fx * 1.15 + rx * side * 1.62, headY - 0.95, cz + fz * 1.15 + rz * side * 1.62],
+          [cx + fx * 1.38 + rx * side * 1.24, headY - 3.3, cz + fz * 1.38 + rz * side * 1.24],
+          0.72,
+          0.2,
+          8,
+          hairWhite,
+          TexId.VELVET_FUR,
+          0.32
+        );
+        mb.addSegmentCylinder(
+          [cx + fx * 0.25 + rx * side * 2.1, headY + 1.1, cz + fz * 0.25 + rz * side * 2.1],
+          [cx + fx * 1.05 + rx * side * 1.68, headY - 1.15, cz + fz * 1.05 + rz * side * 1.68],
+          0.62,
+          0.32,
+          8,
+          hairWhite,
+          TexId.VELVET_FUR,
+          0.28
+        );
+      }
+      mb.addOrientedEllipsoid(
+        cx - fx * 0.58,
+        headY - 0.15,
+        cz - fz * 0.58,
+        2.42,
+        2.48,
+        2.45,
+        yaw,
+        0.15,
+        10,
+        14,
+        hairSilver,
+        TexId.VELVET_FUR,
+        0.52
+      );
+      mb.addCylinder(cx - fx * 0.52, headY - 2.35, cz - fz * 0.52, 2.72, 2.32, 2.4, 14, hairSilver, TexId.VELVET_FUR, 0.45);
+      const lockCount = 13;
+      for (let i = 0; i < lockCount; i++) {
+        const frac = i / (lockCount - 1);
+        const phi = (frac - 0.5) * Math.PI * 1.28;
+        const dirBackX = -fx * Math.cos(phi) + rx * Math.sin(phi);
+        const dirBackZ = -fz * Math.cos(phi) + rz * Math.sin(phi);
+        const isCenter = Math.abs(frac - 0.5) < 0.28;
+        const topR = isCenter ? 2.28 : 2.18;
+        const botR = isCenter ? 3.05 : 2.7;
+        const lenDrop = isCenter ? 2.65 : 2.25;
+        const lockCol = i % 2 === 0 ? hairWhite : hairSilver;
+        mb.addSegmentCylinder(
+          [cx + dirBackX * topR, headY + 1.42, cz + dirBackZ * topR],
+          [cx + dirBackX * botR, headY - lenDrop, cz + dirBackZ * botR],
+          0.88,
+          0.44,
+          8,
+          lockCol,
+          TexId.VELVET_FUR,
+          0.38
+        );
+      }
       const hatColor = style.isCharred ? rgb(22, 22, 26) : style.hat ?? rgb(220, 36, 42);
       const pomColor = style.isCharred ? rgb(32, 32, 36) : rgb(252, 254, 255);
-      mb.addTorus(cx, headY + 2.25, cz, 3.35, 0.85, 14, 8, "y", style.trim, TexId.VELVET_FUR, 0.55);
-      mb.addCylinder(cx - fx * 0.3, headY + 2.6, cz - fz * 0.3, 3.35, 2.3, 3.2, 12, hatColor, coatTex, 0.7);
-      mb.addCone(cx - fx * 1.15, headY + 5.4, cz - fz * 1.15, 2.35, 4.2, 12, hatColor, coatTex, 0.7);
-      mb.addSphere(
-        cx - fx * 2.1,
-        headY + 9.2 + bob * 0.3,
-        cz - fz * 2.1,
-        1.55,
-        1.55,
-        1.55,
-        8,
-        10,
-        pomColor,
-        TexId.VELVET_FUR,
-        0.6
-      );
+      const goldBand = style.isCharred ? rgb(46, 46, 52) : rgb(246, 206, 72);
+      mb.addTorus(cx - fx * 0.2, headY + 1.65, cz - fz * 0.2, 2.32, 0.58, 16, 8, "y", style.trim, TexId.VELVET_FUR, 0.5);
+      mb.addTorus(cx - fx * 0.28, headY + 2.15, cz - fz * 0.28, 2.18, 0.16, 16, 6, "y", goldBand, TexId.METAL_BRUSHED, 0.15);
+      const capPts = [
+        [cx - fx * 0.25, headY + 1.75, cz - fz * 0.25],
+        [cx - fx * 0.85 + rx * 0.25, headY + 3.45, cz - fz * 0.85 + rz * 0.25],
+        [cx - fx * 2.15 + rx * 0.75, headY + 4.55, cz - fz * 2.15 + rz * 0.75],
+        [cx - fx * 3.55 + rx * 1.45, headY + 4.35, cz - fz * 3.55 + rz * 1.45],
+        [cx - fx * 4.45 + rx * 2.05, headY + 3.05 + bob * 0.25, cz - fz * 4.45 + rz * 2.05]
+      ];
+      const capRadii = [2.36, 2.02, 1.5, 0.96, 0.44];
+      for (let s = 0; s < capPts.length - 1; s++) {
+        mb.addSegmentCylinder(
+          capPts[s],
+          capPts[s + 1],
+          capRadii[s],
+          capRadii[s + 1],
+          14,
+          hatColor,
+          coatTex,
+          0.6,
+          s === 0,
+          s === capPts.length - 2
+        );
+        if (s < capPts.length - 2) {
+          mb.addSphere(capPts[s + 1][0], capPts[s + 1][1], capPts[s + 1][2], capRadii[s + 1], capRadii[s + 1], capRadii[s + 1], 8, 10, hatColor, coatTex, 0.45);
+        }
+      }
+      const tip = capPts[capPts.length - 1];
+      mb.addSphere(tip[0], tip[1], tip[2], 1.05, 1.05, 1.05, 8, 10, pomColor, TexId.VELVET_FUR, 0.55);
     } else {
-      mb.addSphere(cx - fx * 0.2, headY + 1.15, cz - fz * 0.2, 3.95, 3.05, 3.95, 10, 14, style.hair, TexId.SOLID, 0.7);
-      mb.addSphere(cx + fx * 1.8, headY + 2.15, cz + fz * 1.8, 3.1, 1.45, 3.3, 8, 10, style.hair, TexId.SOLID, 0.5);
-      mb.addSphere(cx - fx * 2.6, headY - 0.2, cz - fz * 2.6, 2.4, 2.4, 2.4, 8, 10, style.hair, TexId.SOLID, 0.55);
+      const headY = y0 + 13.3;
+      mb.addSphere(cx, headY, cz, 3.75, 3.65, 3.75, 12, 16, style.skin, TexId.SOLID, 0.8);
+      mb.addSphere(cx + rx * 3.65, headY - 0.1, cz + rz * 3.65, 0.75, 1.05, 0.75, 6, 8, style.skin, TexId.SOLID, 0.45);
+      mb.addSphere(cx - rx * 3.65, headY - 0.1, cz - rz * 3.65, 0.75, 1.05, 0.75, 6, 8, style.skin, TexId.SOLID, 0.45);
+      const noseColor = lightenColor(style.skin, -0.06);
+      mb.addSphere(cx + fx * 3.75, headY - 0.15, cz + fz * 3.75, 0.72, 0.68, 0.72, 6, 8, noseColor, TexId.SOLID, 0.35);
+      const eyeForward = 3.35;
+      const eyeSpread = 1.35;
+      for (const side of [1, -1]) {
+        const ex = cx + fx * eyeForward + rx * eyeSpread * side;
+        const ez = cz + fz * eyeForward + rz * eyeSpread * side;
+        mb.addSphere(ex, headY + 0.45, ez, 0.78, 0.9, 0.65, 6, 8, rgb(252, 254, 255), TexId.SOLID, 0.15);
+        mb.addSphere(ex + fx * 0.22, headY + 0.45, ez + fz * 0.22, 0.56, 0.72, 0.52, 6, 8, rgb(22, 26, 38), TexId.SOLID, 0.15);
+        mb.addSphere(ex + fx * 0.38 + rx * 0.18, headY + 0.68, ez + fz * 0.38 + rz * 0.18, 0.22, 0.22, 0.22, 4, 6, rgb(255, 255, 255), TexId.SOLID, 0);
+        mb.addOrientedBox(ex + fx * 0.1, headY + 1.45, ez + fz * 0.1, 0.4, 0.32, 1.1, yaw, 0, style.hair, TexId.SOLID, 0.2);
+      }
+      if (style.hasBeard) {
+        const beardMain = style.isCharred ? rgb(26, 26, 30) : rgb(250, 252, 255);
+        const beardTip = style.isCharred ? rgb(28, 28, 32) : rgb(252, 254, 255);
+        const mustacheCol = style.isCharred ? rgb(30, 30, 34) : rgb(255, 255, 255);
+        mb.addSphere(cx + fx * 2.35, headY - 1.65, cz + fz * 2.35, 3.25, 2.75, 2.95, 10, 12, beardMain, TexId.SNOW, 0.65);
+        mb.addSphere(cx + fx * 3.1, headY - 2.9, cz + fz * 3.1, 2.1, 1.8, 2.1, 8, 10, beardTip, TexId.SNOW, 0.55);
+        mb.addSphere(cx + fx * 3.45 + rx * 0.95, headY - 0.65, cz + fz * 3.45 + rz * 0.95, 1.1, 0.65, 1.1, 6, 8, mustacheCol, TexId.SNOW, 0.35);
+        mb.addSphere(cx + fx * 3.45 - rx * 0.95, headY - 0.65, cz + fz * 3.45 - rz * 0.95, 1.1, 0.65, 1.1, 6, 8, mustacheCol, TexId.SNOW, 0.35);
+      }
+      if (style.hat) {
+        const hatColor = style.isCharred ? rgb(22, 22, 26) : style.hat;
+        const pomColor = style.isCharred ? rgb(32, 32, 36) : rgb(252, 254, 255);
+        mb.addTorus(cx, headY + 2.25, cz, 3.35, 0.85, 14, 8, "y", style.trim, TexId.VELVET_FUR, 0.55);
+        mb.addCylinder(cx - fx * 0.3, headY + 2.6, cz - fz * 0.3, 3.35, 2.3, 3.2, 12, hatColor, coatTex, 0.7);
+        mb.addCone(cx - fx * 1.15, headY + 5.4, cz - fz * 1.15, 2.35, 4.2, 12, hatColor, coatTex, 0.7);
+        mb.addSphere(cx - fx * 2.1, headY + 9.2 + bob * 0.3, cz - fz * 2.1, 1.55, 1.55, 1.55, 8, 10, pomColor, TexId.VELVET_FUR, 0.6);
+      } else {
+        mb.addSphere(cx - fx * 0.2, headY + 1.15, cz - fz * 0.2, 3.95, 3.05, 3.95, 10, 14, style.hair, TexId.SOLID, 0.7);
+        mb.addSphere(cx + fx * 1.8, headY + 2.15, cz + fz * 1.8, 3.1, 1.45, 3.3, 8, 10, style.hair, TexId.SOLID, 0.5);
+        mb.addSphere(cx - fx * 2.6, headY - 0.2, cz - fz * 2.6, 2.4, 2.4, 2.4, 8, 10, style.hair, TexId.SOLID, 0.55);
+      }
     }
     if (style.holdingClub) {
       const gx = cx + fx * 4.5 + rx * 2.5;
