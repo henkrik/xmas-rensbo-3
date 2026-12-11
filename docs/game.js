@@ -9639,59 +9639,372 @@
     const rz = cyaw;
     const isRunning = dog.mode === "chasing" || Math.hypot(dog.vx, dog.vy) > 2;
     const legBounce = isRunning ? Math.sin(elapsedTime * 16) * 1.2 : 0;
-    const bodyColor = rgb(206, 142, 74);
-    const chestColor = rgb(238, 196, 138);
-    const earColor = rgb(128, 76, 34);
+    const coatMain = rgb(212, 148, 76);
+    const coatDeep = rgb(184, 118, 54);
+    const coatCream = rgb(244, 212, 158);
+    const earColor = rgb(132, 76, 36);
+    const noseColor = rgb(24, 24, 30);
+    const collarRed = rgb(216, 34, 42);
+    const goldBrass = rgb(248, 206, 68);
+    const tonguePink = rgb(244, 112, 138);
+    const padDark = rgb(62, 46, 40);
     if (dog.mode === "dead") {
       mb.addCylinder(cx, baseY + 0.08, cz, 7.2, 7.2, 0.16, 14, rgb(138, 12, 18), TexId.SOLID, 0);
-      mb.addOrientedBox(cx, baseY + 1.1, cz, 7.4, 1.8, 4.2, yaw, 0, bodyColor, TexId.FABRIC, 0.55);
-      mb.addSphere(cx + fx * 3.8, baseY + 1.5, cz + fz * 3.8, 2.5, 1.7, 2.4, 8, 10, bodyColor, TexId.FABRIC, 0.55);
-      mb.addSphere(cx + fx * 3.2 + rx * 1.4, baseY + 1.1, cz + fz * 3.2 + rz * 1.4, 1.2, 0.6, 1.6, 6, 8, earColor, TexId.FABRIC, 0.4);
+      mb.addOrientedEllipsoid(cx, baseY + 1.3, cz, 3.8, 1.35, 2.2, yaw, 0, 6, 10, coatMain, TexId.VELVET_FUR, 0.3);
+      mb.addOrientedEllipsoid(
+        cx + fx * 3.8,
+        baseY + 1.5,
+        cz + fz * 3.8,
+        2.2,
+        1.45,
+        2,
+        yaw,
+        0,
+        6,
+        8,
+        coatMain,
+        TexId.VELVET_FUR,
+        0.3
+      );
+      mb.addOrientedEllipsoid(
+        cx + fx * 3.2 + rx * 1.4,
+        baseY + 1.1,
+        cz + fz * 3.2 + rz * 1.4,
+        1.2,
+        0.55,
+        1.5,
+        yaw,
+        0,
+        5,
+        8,
+        earColor,
+        TexId.VELVET_FUR,
+        0.28
+      );
       return;
     }
+    mb.addOrientedEllipsoid(
+      cx + fx * 1.55,
+      baseY + 4.75,
+      cz + fz * 1.55,
+      2.9,
+      2.38,
+      2.22,
+      yaw,
+      0.1,
+      6,
+      10,
+      coatMain,
+      TexId.VELVET_FUR,
+      0.3
+    );
+    mb.addOrientedEllipsoid(
+      cx - fx * 0.4,
+      baseY + 4.62,
+      cz - fz * 0.4,
+      2.85,
+      2.12,
+      2.02,
+      yaw,
+      -0.04,
+      5,
+      8,
+      coatMain,
+      TexId.VELVET_FUR,
+      0.28
+    );
+    mb.addOrientedEllipsoid(
+      cx - fx * 2.2,
+      baseY + 4.62,
+      cz - fz * 2.2,
+      2.5,
+      2.18,
+      2.08,
+      yaw,
+      -0.12,
+      6,
+      10,
+      coatDeep,
+      TexId.VELVET_FUR,
+      0.3
+    );
+    mb.addOrientedEllipsoid(
+      cx + fx * 3.25,
+      baseY + 4.55,
+      cz + fz * 3.25,
+      1.85,
+      2,
+      1.85,
+      yaw,
+      0.24,
+      5,
+      8,
+      coatCream,
+      TexId.VELVET_FUR,
+      0.28
+    );
+    const neckStart = [cx + fx * 2.75, baseY + 5.15, cz + fz * 2.75];
+    const neckEnd = [cx + fx * 4.45, baseY + 6.95, cz + fz * 4.45];
+    mb.addSegmentCylinder(neckStart, neckEnd, 1.9, 1.55, 8, coatMain, TexId.VELVET_FUR, 0.28, false, false);
+    const collarP0 = [cx + fx * 3.3, baseY + 5.75, cz + fz * 3.3];
+    const collarP1 = [cx + fx * 3.9, baseY + 6.38, cz + fz * 3.9];
+    mb.addSegmentCylinder(collarP0, collarP1, 2.04, 1.92, 12, collarRed, TexId.VELVET_FUR, 0.26, true, true);
+    mb.addOrientedBox(
+      cx + fx * 2.95,
+      baseY + 7.45,
+      cz + fz * 2.95,
+      0.55,
+      0.32,
+      0.85,
+      yaw,
+      0.45,
+      goldBrass,
+      TexId.METAL_BRUSHED,
+      0.22
+    );
+    const bellX = cx + fx * 5.25;
+    const bellY = baseY + 4.95;
+    const bellZ = cz + fz * 5.25;
+    mb.addSphere(bellX, bellY, bellZ, 0.62, 0.62, 0.62, 5, 8, goldBrass, TexId.METAL_BRUSHED, 0.22);
+    mb.addSphere(bellX + fx * 0.28, bellY - 0.36, bellZ + fz * 0.28, 0.22, 0.14, 0.36, 4, 6, noseColor, TexId.SOLID, 0);
     for (const [fSign, rSign] of [
       [1, 1],
       [1, -1],
       [-1, 1],
       [-1, -1]
     ]) {
-      const lx = cx + fx * fSign * 3.1 + rx * rSign * 1.85;
-      const lz = cz + fz * fSign * 3.1 + rz * rSign * 1.85;
-      const ly = baseY + Math.max(0, fSign * legBounce * 0.45);
-      mb.addCylinder(lx, ly + 0.5, lz, 0.85, 0.95, 3, 8, bodyColor, TexId.SOLID, 0.55);
-      mb.addSphere(lx + fx * 0.3, ly + 0.55, lz + fz * 0.3, 1, 0.65, 1.1, 6, 8, chestColor, TexId.SOLID, 0.45);
+      const isFront = fSign === 1;
+      const strideLift = Math.max(0, fSign * legBounce * 0.45);
+      const strideFwd = isRunning ? fSign * legBounce * 0.38 : 0;
+      const hipFwd = isFront ? 2.45 : -2.35;
+      const hipRight = rSign * (isFront ? 1.42 : 1.45);
+      const hipY = baseY + (isFront ? 4.55 : 4.65);
+      const kneeFwd = (isFront ? 2.25 : -2.85) + strideFwd * 0.5;
+      const kneeRight = rSign * 1.65;
+      const kneeY = baseY + 2.35 + strideLift * 0.55;
+      const pawFwd = (isFront ? 2.85 : -2.6) + strideFwd;
+      const pawRight = rSign * 1.7;
+      const pawY = baseY + 0.52 + strideLift;
+      const pHip = [cx + fx * hipFwd + rx * hipRight, hipY, cz + fz * hipFwd + rz * hipRight];
+      const pKnee = [cx + fx * kneeFwd + rx * kneeRight, kneeY, cz + fz * kneeFwd + rz * kneeRight];
+      const pAnkle = [cx + fx * pawFwd + rx * pawRight, pawY + 0.08, cz + fz * pawFwd + rz * pawRight];
+      const limbCol = isFront ? coatMain : coatDeep;
+      mb.addSegmentCylinder(pHip, pKnee, isFront ? 1.15 : 1.28, 0.82, 7, limbCol, TexId.VELVET_FUR, 0.26, true, true);
+      mb.addSphere(pKnee[0], pKnee[1], pKnee[2], 0.82, 0.82, 0.82, 4, 6, limbCol, TexId.VELVET_FUR, 0.24);
+      mb.addSegmentCylinder(pKnee, pAnkle, 0.8, 0.66, 7, limbCol, TexId.VELVET_FUR, 0.26, true, true);
+      const px = cx + fx * (pawFwd + 0.32) + rx * pawRight;
+      const pz = cz + fz * (pawFwd + 0.32) + rz * pawRight;
+      mb.addOrientedEllipsoid(px, pawY, pz, 1.05, 0.55, 0.85, yaw, 0, 4, 6, coatCream, TexId.VELVET_FUR, 0.25);
+      for (const toeSide of [-1, 0, 1]) {
+        const toeFwdOff = toeSide === 0 ? 0.92 : 0.78;
+        const toeRightOff = toeSide * 0.42;
+        mb.addOrientedBox(
+          px + fx * toeFwdOff + rx * toeRightOff,
+          pawY - 0.16,
+          pz + fz * toeFwdOff + rz * toeRightOff,
+          0.34,
+          0.28,
+          0.28,
+          yaw,
+          0,
+          padDark,
+          TexId.SOLID,
+          0
+        );
+      }
     }
-    mb.addSphere(cx - fx * 1.4, baseY + 4.3, cz - fz * 1.4, 3.4, 2.3, 2.4, 8, 12, bodyColor, TexId.FABRIC, 0.65);
-    mb.addSphere(cx + fx * 1.8, baseY + 4.6, cz + fz * 1.8, 3, 2.5, 2.5, 8, 12, bodyColor, TexId.FABRIC, 0.65);
-    mb.addSphere(cx + fx * 3.2, baseY + 4.4, cz + fz * 3.2, 2.1, 2, 2.1, 6, 10, chestColor, TexId.FABRIC, 0.5);
-    mb.addTorus(cx + fx * 3.5, baseY + 5.6, cz + fz * 3.5, 2.1, 0.52, 12, 6, "y", rgb(224, 36, 42), TexId.SOLID, 0.45);
-    mb.addSphere(cx + fx * 5.4, baseY + 4.8, cz + fz * 5.4, 0.55, 0.55, 0.55, 6, 6, rgb(252, 214, 68), TexId.SOLID, 0.25);
-    const hx = cx + fx * 4.8;
-    const hz = cz + fz * 4.8;
-    const hy = baseY + 7.1;
-    mb.addSphere(hx, hy, hz, 2.85, 2.65, 2.85, 10, 14, bodyColor, TexId.SOLID, 0.7);
-    mb.addSphere(hx + fx * 2.2, hy - 0.5, hz + fz * 2.2, 1.65, 1.35, 1.55, 8, 10, chestColor, TexId.SOLID, 0.6);
-    mb.addSphere(hx + fx * 3.65, hy - 0.15, hz + fz * 3.65, 0.65, 0.55, 0.65, 6, 8, rgb(24, 24, 30), TexId.SOLID, 0.25);
-    mb.addSphere(hx + fx * 2.9, hy - 1.45, hz + fz * 2.9, 0.55, 0.75, 0.45, 6, 6, rgb(245, 112, 138), TexId.SOLID, 0.2);
+    const hx = cx + fx * 4.95;
+    const hz = cz + fz * 4.95;
+    const hy = baseY + 7.45;
+    mb.addOrientedEllipsoid(hx, hy, hz, 2.45, 2.25, 2.35, yaw, 0.08, 7, 10, coatMain, TexId.VELVET_FUR, 0.3);
     for (const side of [1, -1]) {
-      mb.addSphere(hx + fx * 2.2 + rx * 1.25 * side, hy + 0.55, hz + fz * 2.2 + rz * 1.25 * side, 0.5, 0.58, 0.5, 6, 6, rgb(22, 24, 32), TexId.SOLID, 0.15);
+      mb.addOrientedEllipsoid(
+        hx + fx * 0.45 + rx * side * 1.82,
+        hy - 0.58,
+        hz + fz * 0.45 + rz * side * 1.82,
+        1.1,
+        0.88,
+        0.82,
+        yaw,
+        -0.12,
+        4,
+        6,
+        coatCream,
+        TexId.VELVET_FUR,
+        0.26
+      );
     }
-    mb.addSphere(hx - fx * 0.2 + rx * 2.75, hy - 0.3, hz - fz * 0.2 + rz * 2.75, 0.95, 2.35, 1.35, 8, 10, earColor, TexId.SOLID, 0.55);
-    mb.addSphere(hx - fx * 0.2 - rx * 2.75, hy - 0.3, hz - fz * 0.2 - rz * 2.75, 0.95, 2.35, 1.35, 8, 10, earColor, TexId.SOLID, 0.55);
-    const wag = Math.sin(elapsedTime * 18) * 1.5;
-    mb.addOrientedBox(
-      cx - fx * 4.6 + rx * wag,
-      baseY + 5.9,
-      cz - fz * 4.6 + rz * wag,
-      3.4,
-      1.1,
-      1.1,
+    mb.addOrientedEllipsoid(
+      hx + fx * 2.2,
+      hy - 0.5,
+      hz + fz * 2.2,
+      1.78,
+      1.12,
+      1.28,
       yaw,
-      0.58,
-      earColor,
-      TexId.SOLID,
-      0.5
+      -0.08,
+      5,
+      8,
+      coatCream,
+      TexId.VELVET_FUR,
+      0.28
     );
+    mb.addOrientedEllipsoid(
+      hx + fx * 1.92,
+      hy - 1.24,
+      hz + fz * 1.92,
+      1.35,
+      0.52,
+      0.92,
+      yaw,
+      -0.16,
+      4,
+      6,
+      coatCream,
+      TexId.VELVET_FUR,
+      0.25
+    );
+    mb.addOrientedEllipsoid(
+      hx + fx * 2.48,
+      hy - 1.28,
+      hz + fz * 2.48,
+      0.64,
+      0.25,
+      0.44,
+      yaw,
+      -0.46,
+      4,
+      6,
+      tonguePink,
+      TexId.SOLID,
+      0
+    );
+    mb.addOrientedEllipsoid(
+      hx + fx * 3.74,
+      hy - 0.14,
+      hz + fz * 3.74,
+      0.58,
+      0.46,
+      0.68,
+      yaw,
+      0,
+      5,
+      8,
+      noseColor,
+      TexId.SOLID,
+      0
+    );
+    mb.addSphere(
+      hx + fx * 4.02 + rx * 0.16,
+      hy + 0.1,
+      hz + fz * 4.02 + rz * 0.16,
+      0.16,
+      0.12,
+      0.18,
+      4,
+      6,
+      rgb(192, 204, 224),
+      TexId.SOLID,
+      0
+    );
+    for (const side of [1, -1]) {
+      const ex = hx + fx * 1.76 + rx * 1.06 * side;
+      const ey = hy + 0.42;
+      const ez = hz + fz * 1.76 + rz * 1.06 * side;
+      mb.addOrientedEllipsoid(ex, ey, ez, 0.28, 0.5, 0.48, yaw, 0, 4, 6, rgb(252, 254, 255), TexId.SOLID, 0);
+      mb.addOrientedEllipsoid(
+        ex + fx * 0.12,
+        ey - 0.02,
+        ez + fz * 0.12,
+        0.22,
+        0.4,
+        0.38,
+        yaw,
+        0,
+        4,
+        6,
+        rgb(114, 62, 26),
+        TexId.SOLID,
+        0
+      );
+      mb.addSphere(ex + fx * 0.23, ey - 0.02, ez + fz * 0.23, 0.2, 0.24, 0.2, 4, 6, rgb(18, 20, 28), TexId.SOLID, 0);
+      mb.addSphere(
+        ex + fx * 0.35 + rx * 0.12,
+        ey + 0.16,
+        ez + fz * 0.35 + rz * 0.12,
+        0.12,
+        0.12,
+        0.12,
+        4,
+        6,
+        rgb(255, 255, 255),
+        TexId.SOLID,
+        0
+      );
+      mb.addSegmentCylinder(
+        [ex + fx * 0.12 - rx * 0.42 * side, ey + 0.66, ez + fz * 0.12 - rz * 0.42 * side],
+        [ex - fx * 0.06 + rx * 0.46 * side, ey + 0.78, ez - fz * 0.06 + rz * 0.46 * side],
+        0.24,
+        0.18,
+        6,
+        coatCream,
+        TexId.VELVET_FUR,
+        0
+      );
+      mb.addOrientedEllipsoid(
+        hx - fx * 0.35 + rx * side * 2.15,
+        hy + 1.05,
+        hz - fz * 0.35 + rz * side * 2.15,
+        0.92,
+        0.85,
+        0.72,
+        yaw,
+        -0.25,
+        4,
+        6,
+        earColor,
+        TexId.VELVET_FUR,
+        0.28
+      );
+      mb.addOrientedEllipsoid(
+        hx - fx * 0.45 + rx * side * 2.58,
+        hy - 0.48,
+        hz - fz * 0.45 + rz * side * 2.58,
+        0.95,
+        1.85,
+        0.62,
+        yaw,
+        0.18,
+        5,
+        8,
+        earColor,
+        TexId.VELVET_FUR,
+        0.28
+      );
+    }
+    const wag = Math.sin(elapsedTime * 18) * 1.5;
+    const tailP0 = [cx - fx * 3.9, baseY + 5.1, cz - fz * 3.9];
+    const tailP1 = [
+      cx - fx * 5.2 + rx * wag * 0.42,
+      baseY + 6.25,
+      cz - fz * 5.2 + rz * wag * 0.42
+    ];
+    const tailP2 = [
+      cx - fx * 6 + rx * wag * 0.85,
+      baseY + 7.55,
+      cz - fz * 6 + rz * wag * 0.85
+    ];
+    const tailP3 = [
+      cx - fx * 6.2 + rx * wag * 1.25,
+      baseY + 8.65,
+      cz - fz * 6.2 + rz * wag * 1.25
+    ];
+    mb.addSegmentCylinder(tailP0, tailP1, 0.74, 0.64, 7, coatDeep, TexId.VELVET_FUR, 0.26, true, true);
+    mb.addSphere(tailP1[0], tailP1[1], tailP1[2], 0.64, 0.64, 0.64, 4, 6, coatDeep, TexId.VELVET_FUR, 0.24);
+    mb.addSegmentCylinder(tailP1, tailP2, 0.64, 0.56, 7, coatDeep, TexId.VELVET_FUR, 0.26, true, true);
+    mb.addSphere(tailP2[0], tailP2[1], tailP2[2], 0.56, 0.56, 0.56, 4, 6, coatCream, TexId.VELVET_FUR, 0.24);
+    mb.addSegmentCylinder(tailP2, tailP3, 0.56, 0.34, 7, coatCream, TexId.VELVET_FUR, 0.25, true, true);
+    mb.addSphere(tailP3[0], tailP3[1], tailP3[2], 0.42, 0.42, 0.42, 4, 6, coatCream, TexId.VELVET_FUR, 0.24);
     if (dog.mode === "chasing" || dog.hearts.length > 0) {
       const heartY = baseY + 13 + Math.sin(elapsedTime * 6) * 1.2;
       translucentMb.addSphere(cx - 1.15, heartY, cz, 1.55, 1.55, 1.25, 8, 10, rgb(248, 48, 82, 0.94), TexId.SOLID, 0.45);
@@ -9937,73 +10250,363 @@
 
   // src/rendering/models/weapons/uzi.ts
   function addUziGeometry3D(mb, hx, hy, hz, dirX, dirY, dirZ, upGX, upGY, upGZ, yaw, gunPitch, scale = 1, alpha = 1) {
-    const gunDark = rgb(32, 36, 46, alpha);
-    const gunSteel = rgb(64, 72, 88, alpha);
-    const gunBarrel = rgb(20, 24, 32, alpha);
+    const rightX = dirY * upGZ - dirZ * upGY;
+    const rightY = dirZ * upGX - dirX * upGZ;
+    const rightZ = dirX * upGY - dirY * upGX;
+    const pt = (f, u, r = 0) => {
+      const fs = f * scale;
+      const us = u * scale;
+      const rs = r * scale;
+      return [
+        hx + dirX * fs + upGX * us + rightX * rs,
+        hy + dirY * fs + upGY * us + rightY * rs,
+        hz + dirZ * fs + upGZ * us + rightZ * rs
+      ];
+    };
+    const gunmetal = rgb(70, 78, 94, alpha);
+    const parkerized = rgb(48, 54, 66, alpha);
+    const steelBright = rgb(116, 126, 144, alpha);
+    const steelDark = rgb(26, 30, 38, alpha);
+    const polymerWarm = rgb(82, 60, 46, alpha);
+    const polymerLight = rgb(108, 82, 64, alpha);
+    const brassAccent = rgb(198, 160, 88, alpha);
+    const majorOutline = 0.25 * scale;
+    const medOutline = 0.22 * scale;
+    const [urx, ury, urz] = pt(1.1, 1.44);
     mb.addOrientedBox(
-      hx + dirX * 1.1 * scale + upGX * 1.35 * scale,
-      hy + dirY * 1.1 * scale + upGY * 1.35 * scale,
-      hz + dirZ * 1.1 * scale + upGZ * 1.35 * scale,
-      4.6 * scale,
-      1.6 * scale,
+      urx,
+      ury,
+      urz,
+      4.7 * scale,
+      1.12 * scale,
+      1.12 * scale,
+      yaw,
+      gunPitch,
+      gunmetal,
+      TexId.METAL_BRUSHED,
+      majorOutline
+    );
+    const [tcx, tcy, tcz] = pt(1.05, 2.08);
+    mb.addOrientedBox(
+      tcx,
+      tcy,
+      tcz,
+      4.45 * scale,
+      0.26 * scale,
+      0.86 * scale,
+      yaw,
+      gunPitch,
+      steelBright,
+      TexId.METAL_BRUSHED,
+      medOutline
+    );
+    for (const side of [-1, 1]) {
+      const [rx, ry, rz] = pt(1, 1.5, side * 0.57);
+      mb.addOrientedBox(
+        rx,
+        ry,
+        rz,
+        3.8 * scale,
+        0.22 * scale,
+        0.1 * scale,
+        yaw,
+        gunPitch,
+        steelBright,
+        TexId.METAL_BRUSHED,
+        0
+      );
+    }
+    const [epx, epy, epz] = pt(1.25, 1.66, 0.58);
+    mb.addOrientedBox(
+      epx,
+      epy,
+      epz,
       1.15 * scale,
+      0.42 * scale,
+      0.06 * scale,
       yaw,
       gunPitch,
-      gunDark,
-      TexId.METAL_BRUSHED,
-      0.45 * scale
-    );
-    mb.addOrientedBox(
-      hx + dirX * 1 * scale + upGX * 2.25 * scale,
-      hy + dirY * 1 * scale + upGY * 2.25 * scale,
-      hz + dirZ * 1 * scale + upGZ * 2.25 * scale,
-      3.2 * scale,
-      0.55 * scale,
-      0.9 * scale,
-      yaw,
-      gunPitch,
-      gunSteel,
-      TexId.METAL_BRUSHED,
-      0.3 * scale
-    );
-    mb.addOrientedBox(
-      hx + dirX * 4.3 * scale + upGX * 1.5 * scale,
-      hy + dirY * 4.3 * scale + upGY * 1.5 * scale,
-      hz + dirZ * 4.3 * scale + upGZ * 1.5 * scale,
-      2.6 * scale,
-      0.65 * scale,
-      0.65 * scale,
-      yaw,
-      gunPitch,
-      gunBarrel,
-      TexId.METAL_BRUSHED,
-      0.35 * scale
-    );
-    mb.addOrientedBox(
-      hx + dirX * 0.2 * scale - upGX * 0.55 * scale,
-      hy + dirY * 0.2 * scale - upGY * 0.55 * scale,
-      hz + dirZ * 0.2 * scale - upGZ * 0.55 * scale,
-      1.1 * scale,
-      2.6 * scale,
-      0.85 * scale,
-      yaw,
-      gunPitch,
-      gunDark,
+      steelDark,
       TexId.SOLID,
-      0.35 * scale
+      0
     );
+    const [btx, bty, btz] = pt(1.2, 1.66, 0.59);
     mb.addOrientedBox(
-      hx + dirX * 0.2 * scale - upGX * 2.1 * scale,
-      hy + dirY * 0.2 * scale - upGY * 2.1 * scale,
-      hz + dirZ * 0.2 * scale - upGZ * 2.1 * scale,
-      0.85 * scale,
-      1.5 * scale,
-      0.7 * scale,
+      btx,
+      bty,
+      btz,
+      0.78 * scale,
+      0.28 * scale,
+      0.08 * scale,
       yaw,
       gunPitch,
-      gunSteel,
+      steelBright,
+      TexId.METAL_BRUSHED,
+      0
+    );
+    const [chx, chy, chz] = pt(0.9, 2.25);
+    mb.addOrientedBox(
+      chx,
+      chy,
+      chz,
+      2.1 * scale,
+      0.14 * scale,
+      0.34 * scale,
+      yaw,
+      gunPitch,
+      parkerized,
+      TexId.METAL_BRUSHED,
+      0
+    );
+    mb.addSegmentCylinder(
+      pt(1.15, 2.28),
+      pt(1.15, 2.58),
+      0.22 * scale,
+      0.28 * scale,
+      8,
+      steelBright,
+      TexId.METAL_BRUSHED,
+      0
+    );
+    const [lrx, lry, lrz] = pt(0.85, 0.72);
+    mb.addOrientedBox(
+      lrx,
+      lry,
+      lrz,
+      3.7 * scale,
+      0.52 * scale,
+      0.96 * scale,
+      yaw,
+      gunPitch,
+      parkerized,
+      TexId.METAL_BRUSHED,
+      medOutline
+    );
+    const [fgx, fgy, fgz] = pt(2.25, 0.86);
+    mb.addOrientedBox(
+      fgx,
+      fgy,
+      fgz,
+      1.85 * scale,
+      0.62 * scale,
+      1.18 * scale,
+      yaw,
+      gunPitch,
+      polymerWarm,
       TexId.SOLID,
-      0.3 * scale
+      medOutline
+    );
+    for (const fOff of [1.72, 2.25, 2.78]) {
+      const [gx, gy, gz] = pt(fOff, 0.84);
+      mb.addOrientedBox(
+        gx,
+        gy,
+        gz,
+        0.16 * scale,
+        0.66 * scale,
+        1.24 * scale,
+        yaw,
+        gunPitch,
+        polymerLight,
+        TexId.SOLID,
+        0
+      );
+    }
+    mb.addSegmentCylinder(
+      pt(3.42, 1.44),
+      pt(3.84, 1.44),
+      0.46 * scale,
+      0.46 * scale,
+      8,
+      steelBright,
+      TexId.METAL_BRUSHED,
+      medOutline
+    );
+    mb.addSegmentCylinder(
+      pt(3.82, 1.44),
+      pt(5.04, 1.44),
+      0.36 * scale,
+      0.36 * scale,
+      8,
+      gunmetal,
+      TexId.METAL_BRUSHED,
+      medOutline
+    );
+    const [vtTopX, vtTopY, vtTopZ] = pt(4.42, 1.8);
+    mb.addOrientedBox(vtTopX, vtTopY, vtTopZ, 0.86 * scale, 0.06 * scale, 0.14 * scale, yaw, gunPitch, steelDark, TexId.SOLID, 0);
+    const [vtBotX, vtBotY, vtBotZ] = pt(4.42, 1.08);
+    mb.addOrientedBox(vtBotX, vtBotY, vtBotZ, 0.86 * scale, 0.06 * scale, 0.14 * scale, yaw, gunPitch, steelDark, TexId.SOLID, 0);
+    for (const side of [-1, 1]) {
+      const [vsx, vsy, vsz] = pt(4.42, 1.44, side * 0.36);
+      mb.addOrientedBox(vsx, vsy, vsz, 0.86 * scale, 0.14 * scale, 0.06 * scale, yaw, gunPitch, steelDark, TexId.SOLID, 0);
+    }
+    mb.addSegmentCylinder(
+      pt(5.02, 1.44),
+      pt(5.62, 1.44),
+      0.22 * scale,
+      0.22 * scale,
+      8,
+      parkerized,
+      TexId.METAL_BRUSHED,
+      medOutline
+    );
+    mb.addSegmentCylinder(
+      pt(5.54, 1.44),
+      pt(6, 1.44),
+      0.3 * scale,
+      0.28 * scale,
+      8,
+      steelBright,
+      TexId.METAL_BRUSHED,
+      medOutline
+    );
+    mb.addSegmentCylinder(
+      pt(5.98, 1.44),
+      pt(6.04, 1.44),
+      0.16 * scale,
+      0.16 * scale,
+      6,
+      steelDark,
+      TexId.SOLID,
+      0
+    );
+    const [fsbx, fsby, fsbz] = pt(3.12, 2.28);
+    mb.addOrientedBox(fsbx, fsby, fsbz, 0.48 * scale, 0.26 * scale, 0.62 * scale, yaw, gunPitch, parkerized, TexId.METAL_BRUSHED, 0);
+    for (const side of [-1, 1]) {
+      const [fex, fey, fez] = pt(3.12, 2.54, side * 0.26);
+      mb.addOrientedBox(fex, fey, fez, 0.36 * scale, 0.36 * scale, 0.1 * scale, yaw, gunPitch, gunmetal, TexId.METAL_BRUSHED, 0);
+    }
+    const [fpx, fpy, fpz] = pt(3.12, 2.52);
+    mb.addOrientedBox(fpx, fpy, fpz, 0.12 * scale, 0.32 * scale, 0.12 * scale, yaw, gunPitch, brassAccent, TexId.SOLID, 0);
+    const [rsbx, rsby, rsbz] = pt(-0.85, 2.28);
+    mb.addOrientedBox(rsbx, rsby, rsbz, 0.56 * scale, 0.26 * scale, 0.68 * scale, yaw, gunPitch, parkerized, TexId.METAL_BRUSHED, 0);
+    for (const side of [-1, 1]) {
+      const [rex, rey, rez] = pt(-0.85, 2.54, side * 0.28);
+      mb.addOrientedBox(rex, rey, rez, 0.4 * scale, 0.36 * scale, 0.1 * scale, yaw, gunPitch, gunmetal, TexId.METAL_BRUSHED, 0);
+    }
+    const [rax, ray, raz] = pt(-0.85, 2.48);
+    mb.addOrientedBox(rax, ray, raz, 0.12 * scale, 0.22 * scale, 0.36 * scale, yaw, gunPitch, steelBright, TexId.METAL_BRUSHED, 0);
+    const [gpx, gpy, gpz] = pt(0.2, -0.48);
+    mb.addOrientedBox(
+      gpx,
+      gpy,
+      gpz,
+      1.05 * scale,
+      2.15 * scale,
+      0.76 * scale,
+      yaw,
+      gunPitch,
+      parkerized,
+      TexId.METAL_BRUSHED,
+      majorOutline
+    );
+    for (const side of [-1, 1]) {
+      const [scx, scy, scz] = pt(0.2, -0.52, side * 0.4);
+      mb.addOrientedBox(
+        scx,
+        scy,
+        scz,
+        0.92 * scale,
+        1.85 * scale,
+        0.14 * scale,
+        yaw,
+        gunPitch,
+        polymerWarm,
+        TexId.SOLID,
+        0
+      );
+    }
+    const [bsx, bsy, bsz] = pt(-0.34, -0.55);
+    mb.addOrientedBox(bsx, bsy, bsz, 0.22 * scale, 1.65 * scale, 0.68 * scale, yaw, gunPitch, polymerLight, TexId.SOLID, 0);
+    const [tgx, tgy, tgz] = pt(1.18, -0.02);
+    mb.addOrientedBox(tgx, tgy, tgz, 1.05 * scale, 0.14 * scale, 0.36 * scale, yaw, gunPitch, parkerized, TexId.METAL_BRUSHED, 0);
+    const [tfx, tfy, tfz] = pt(1.68, 0.28);
+    mb.addOrientedBox(tfx, tfy, tfz, 0.14 * scale, 0.68 * scale, 0.36 * scale, yaw, gunPitch, parkerized, TexId.METAL_BRUSHED, 0);
+    const [trx, tryY, trz] = pt(1.05, 0.28);
+    mb.addOrientedBox(trx, tryY, trz, 0.16 * scale, 0.44 * scale, 0.18 * scale, yaw, gunPitch, steelBright, TexId.METAL_BRUSHED, 0);
+    const [slx, sly, slz] = pt(0.45, 0.64, -0.52);
+    mb.addOrientedBox(slx, sly, slz, 0.32 * scale, 0.16 * scale, 0.12 * scale, yaw, gunPitch, brassAccent, TexId.SOLID, 0);
+    const [mgx, mgy, mgz] = pt(0.2, -2.25);
+    mb.addOrientedBox(
+      mgx,
+      mgy,
+      mgz,
+      0.82 * scale,
+      1.65 * scale,
+      0.62 * scale,
+      yaw,
+      gunPitch,
+      parkerized,
+      TexId.METAL_BRUSHED,
+      medOutline
+    );
+    for (const side of [-1, 1]) {
+      const [mrx, mry, mrz] = pt(0.2, -2.22, side * 0.32);
+      mb.addOrientedBox(mrx, mry, mrz, 0.22 * scale, 1.45 * scale, 0.08 * scale, yaw, gunPitch, steelBright, TexId.METAL_BRUSHED, 0);
+    }
+    const [mbx, mby, mbz] = pt(0.2, -3.12);
+    mb.addOrientedBox(
+      mbx,
+      mby,
+      mbz,
+      0.96 * scale,
+      0.22 * scale,
+      0.76 * scale,
+      yaw,
+      gunPitch,
+      gunmetal,
+      TexId.METAL_BRUSHED,
+      medOutline
+    );
+    const [shx, shy, shz] = pt(-1.32, 1.24);
+    mb.addOrientedBox(
+      shx,
+      shy,
+      shz,
+      0.38 * scale,
+      1.22 * scale,
+      1.08 * scale,
+      yaw,
+      gunPitch,
+      parkerized,
+      TexId.METAL_BRUSHED,
+      medOutline
+    );
+    for (const side of [-1, 1]) {
+      mb.addSegmentCylinder(
+        pt(-1.35, 1.56, side * 0.38),
+        pt(-2.06, 1.48, side * 0.34),
+        0.1 * scale,
+        0.1 * scale,
+        6,
+        steelBright,
+        TexId.METAL_BRUSHED,
+        0
+      );
+    }
+    mb.addSegmentCylinder(
+      pt(-1.35, 0.86, 0),
+      pt(-2.06, 0.74, 0),
+      0.1 * scale,
+      0.1 * scale,
+      6,
+      parkerized,
+      TexId.METAL_BRUSHED,
+      0
+    );
+    const [bpx, bpy, bpz] = pt(-2.12, 1.16);
+    mb.addOrientedBox(
+      bpx,
+      bpy,
+      bpz,
+      0.24 * scale,
+      1.15 * scale,
+      0.92 * scale,
+      yaw,
+      gunPitch,
+      parkerized,
+      TexId.METAL_BRUSHED,
+      medOutline
     );
   }
 
@@ -10794,57 +11397,346 @@
   }
 
   // src/rendering/models/indoor/christmasTree.ts
+  function normalize32(x, y, z) {
+    const len = Math.hypot(x, y, z) || 1;
+    return [x / len, y / len, z / len];
+  }
+  function addGemOctahedron(mb, cx, cy, cz, rx, ry, rz, color, texId, outlineScale) {
+    const top = [cx, cy + ry, cz];
+    const bot = [cx, cy - ry, cz];
+    const ring = [
+      [cx + rx, cy, cz],
+      [cx, cy, cz + rz],
+      [cx - rx, cy, cz],
+      [cx, cy, cz - rz]
+    ];
+    const ringN = [
+      [1, 0, 0],
+      [0, 0, 1],
+      [-1, 0, 0],
+      [0, 0, -1]
+    ];
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      const pA = ring[i];
+      const pB = ring[j];
+      const nTop = normalize32(ringN[i][0] + ringN[j][0], 0.9, ringN[i][2] + ringN[j][2]);
+      const nBot = normalize32(ringN[i][0] + ringN[j][0], -0.9, ringN[i][2] + ringN[j][2]);
+      mb.addTriangle(top, pB, pA, lightenColor(color, 0.05), texId, outlineScale, nTop);
+      mb.addTriangle(bot, pA, pB, darkenColor(color, 0.86), texId, outlineScale, nBot);
+    }
+  }
+  function addEvergreenFrond(mb, bx, by, bz, yaw, length, width, thickness, droop, tipLift, baseColor, tipColor) {
+    const fx = Math.cos(yaw);
+    const fz = Math.sin(yaw);
+    const rx = -fz;
+    const rz = fx;
+    const basePt = [bx, by, bz];
+    const midDist = length * 0.52;
+    const midY = by - droop * 0.58;
+    const midCx = bx + fx * midDist;
+    const midCz = bz + fz * midDist;
+    const midTop = [midCx, midY + thickness * 0.72, midCz];
+    const midBot = [midCx, midY - thickness * 0.48, midCz];
+    const midL = [midCx + rx * width * 0.54, midY - thickness * 0.08, midCz + rz * width * 0.54];
+    const midR = [midCx - rx * width * 0.54, midY - thickness * 0.08, midCz - rz * width * 0.54];
+    const tipCx = bx + fx * (length * 0.92);
+    const tipCz = bz + fz * (length * 0.92);
+    const tipY = by - droop + tipLift;
+    const tipW = width * 0.28;
+    const tipL = [tipCx + rx * tipW, tipY - thickness * 0.06, tipCz + rz * tipW];
+    const tipR = [tipCx - rx * tipW, tipY - thickness * 0.06, tipCz - rz * tipW];
+    const tipPt = [bx + fx * length, tipY + thickness * 0.08, bz + fz * length];
+    const upperColor = lightenColor(tipColor, 0.03);
+    const underColor = darkenColor(baseColor, 0.68);
+    const nUpL = normalize32(rx * 0.45 - fx * 0.12, 0.86, rz * 0.45 - fz * 0.12);
+    const nUpR = normalize32(-rx * 0.45 - fx * 0.12, 0.86, -rz * 0.45 - fz * 0.12);
+    const nDnL = normalize32(rx * 0.45, -0.82, rz * 0.45);
+    const nDnR = normalize32(-rx * 0.45, -0.82, -rz * 0.45);
+    mb.addTriangle(basePt, midL, midTop, baseColor, TexId.PINE_FOLIAGE, 0, nUpL);
+    mb.addTriangle(basePt, midTop, midR, baseColor, TexId.PINE_FOLIAGE, 0, nUpR);
+    mb.addTriangle(basePt, midBot, midL, underColor, TexId.PINE_FOLIAGE, 0, nDnL);
+    mb.addTriangle(basePt, midR, midBot, underColor, TexId.PINE_FOLIAGE, 0, nDnR);
+    const nTipUpL = normalize32(rx * 0.35 + fx * 0.25, 0.88, rz * 0.35 + fz * 0.25);
+    const nTipUpR = normalize32(-rx * 0.35 + fx * 0.25, 0.88, -rz * 0.35 + fz * 0.25);
+    const nTipTop = normalize32(fx * 0.35, 0.92, fz * 0.35);
+    const nTipDnL = normalize32(rx * 0.35 + fx * 0.15, -0.85, rz * 0.35 + fz * 0.15);
+    const nTipDnR = normalize32(-rx * 0.35 + fx * 0.15, -0.85, -rz * 0.35 + fz * 0.15);
+    mb.addTriangle(midTop, midL, tipL, upperColor, TexId.PINE_FOLIAGE, 0, nTipUpL);
+    mb.addTriangle(midTop, tipR, midR, upperColor, TexId.PINE_FOLIAGE, 0, nTipUpR);
+    mb.addTriangle(midTop, tipL, tipPt, upperColor, TexId.PINE_FOLIAGE, 0, nTipTop);
+    mb.addTriangle(midTop, tipPt, tipR, upperColor, TexId.PINE_FOLIAGE, 0, nTipTop);
+    mb.addTriangle(midBot, tipL, midL, underColor, TexId.PINE_FOLIAGE, 0, nTipDnL);
+    mb.addTriangle(midBot, midR, tipR, underColor, TexId.PINE_FOLIAGE, 0, nTipDnR);
+    mb.addTriangle(midBot, tipPt, tipL, underColor, TexId.PINE_FOLIAGE, 0, nTipDnL);
+    mb.addTriangle(midBot, tipR, tipPt, underColor, TexId.PINE_FOLIAGE, 0, nTipDnR);
+  }
+  function addSculptedStar3D(mb, cx, cy, cz, outerR, innerR, depth, color, texId, outlineScale) {
+    const frontApex = [cx, cy, cz + depth];
+    const backApex = [cx, cy, cz - depth];
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const ang = Math.PI * 0.5 + i / 10 * Math.PI * 2;
+      const r = i % 2 === 0 ? outerR : innerR;
+      pts.push([cx + Math.cos(ang) * r, cy + Math.sin(ang) * r, cz]);
+    }
+    for (let i = 0; i < 10; i++) {
+      const p0 = pts[i];
+      const p1 = pts[(i + 1) % 10];
+      const midX = (p0[0] + p1[0]) * 0.5 - cx;
+      const midY = (p0[1] + p1[1]) * 0.5 - cy;
+      const nFront = normalize32(midX * 0.35, midY * 0.35, 1);
+      const nBack = normalize32(midX * 0.35, midY * 0.35, -1);
+      const facetColor = i % 2 === 0 ? lightenColor(color, 0.06) : darkenColor(color, 0.92);
+      mb.addTriangle(frontApex, p0, p1, facetColor, texId, outlineScale, nFront);
+      mb.addTriangle(backApex, p1, p0, darkenColor(facetColor, 0.92), texId, outlineScale, nBack);
+    }
+  }
+  function addWrappedGiftBox(mb, gx, baseY, gz, w, h, d, yaw, boxColor, ribbonColor) {
+    const outline = 0.26;
+    const lidH = Math.min(1.05, h * 0.26);
+    const bodyH = h - lidH * 0.65;
+    mb.addOrientedBox(gx, baseY + bodyH * 0.5, gz, w, bodyH, d, yaw, 0, boxColor, TexId.GIFT_WRAP, outline);
+    const lidY = baseY + h - lidH * 0.5;
+    mb.addOrientedBox(
+      gx,
+      lidY,
+      gz,
+      w + 0.36,
+      lidH,
+      d + 0.36,
+      yaw,
+      0,
+      lightenColor(boxColor, 0.05),
+      TexId.GIFT_WRAP,
+      outline
+    );
+    const ribW = Math.max(0.65, Math.min(w, d) * 0.16);
+    mb.addOrientedBox(
+      gx,
+      baseY + h * 0.5 + 0.06,
+      gz,
+      w + 0.48,
+      h + 0.16,
+      ribW,
+      yaw,
+      0,
+      ribbonColor,
+      TexId.METAL_BRUSHED,
+      0.22
+    );
+    mb.addOrientedBox(
+      gx,
+      baseY + h * 0.5 + 0.06,
+      gz,
+      ribW,
+      h + 0.16,
+      d + 0.48,
+      yaw,
+      0,
+      ribbonColor,
+      TexId.METAL_BRUSHED,
+      0.22
+    );
+    const bowY = baseY + h + 0.48;
+    mb.addOrientedBox(gx, bowY - 0.12, gz, ribW * 1.15, 0.65, ribW * 1.15, yaw, 0, ribbonColor, TexId.METAL_BRUSHED, 0.22);
+    for (let i = 0; i < 4; i++) {
+      const loopYaw = yaw + i * Math.PI * 0.5 + Math.PI * 0.25;
+      const lx = gx + Math.cos(loopYaw) * (ribW * 1.05);
+      const lz = gz + Math.sin(loopYaw) * (ribW * 1.05);
+      mb.addOrientedBox(
+        lx,
+        bowY + 0.12,
+        lz,
+        ribW * 1.65,
+        0.55,
+        ribW * 0.72,
+        loopYaw,
+        0.32,
+        lightenColor(ribbonColor, 0.06),
+        TexId.METAL_BRUSHED,
+        0.22
+      );
+    }
+    const tagAng = yaw + 0.75;
+    const tagX = gx + Math.cos(tagAng) * (w * 0.26);
+    const tagZ = gz + Math.sin(tagAng) * (d * 0.26);
+    mb.addOrientedBox(
+      tagX,
+      baseY + h + 0.14,
+      tagZ,
+      1.15,
+      0.12,
+      0.72,
+      tagAng + 0.3,
+      0.05,
+      rgb(250, 242, 224),
+      TexId.SOLID,
+      0.22
+    );
+  }
   function addGrandChristmasTree3D(mb, ts) {
     const tx = 3 * ts;
     const tz = 15.5 * ts;
     mb.addShadowDisc(tx, 0, tz, 16, 16, 0.38);
-    mb.addCylinder(tx, 0.2, tz, 14.2, 13.5, 0.9, 16, rgb(198, 36, 42), TexId.VELVET_FUR, 0.4);
-    mb.addTorus(tx, 0.6, tz, 13.8, 0.6, 16, 8, "y", rgb(250, 212, 72), TexId.METAL_BRUSHED, 0.3);
-    mb.addCylinder(tx, 0.9, tz, 3, 2, 8, 12, rgb(96, 58, 32), TexId.WOOD_GRAIN, 0.6);
-    mb.addCone(tx, 5, tz, 13.5, 9.2, 16, rgb(24, 104, 46), TexId.PINE_FOLIAGE, 0.75);
-    mb.addCone(tx, 10, tz, 11.4, 8.5, 16, rgb(32, 122, 54), TexId.PINE_FOLIAGE, 0.75);
-    mb.addCone(tx, 14.6, tz, 9, 7.8, 16, rgb(40, 138, 64), TexId.PINE_FOLIAGE, 0.75);
-    mb.addCone(tx, 19, tz, 6.6, 7, 16, rgb(48, 154, 72), TexId.PINE_FOLIAGE, 0.75);
-    mb.addCone(tx, 22.8, tz, 4.2, 5.8, 16, rgb(58, 168, 82), TexId.PINE_FOLIAGE, 0.75);
-    const ornamentPalette = [
-      rgb(255, 76, 72),
-      rgb(255, 224, 84),
-      rgb(78, 178, 255),
-      rgb(248, 108, 226),
-      rgb(92, 248, 148)
+    mb.addCylinder(tx, 0.18, tz, 14.3, 13.6, 0.75, 16, rgb(176, 26, 36), TexId.VELVET_FUR, 0);
+    mb.addCylinder(tx, 0.88, tz, 9.6, 9.2, 0.18, 16, rgb(214, 178, 92), TexId.FABRIC, 0);
+    mb.addCylinder(tx, 1.02, tz, 8.2, 7.8, 0.14, 16, rgb(156, 22, 32), TexId.VELVET_FUR, 0);
+    mb.addTorus(tx, 0.62, tz, 13.9, 0.52, 20, 6, "y", rgb(236, 194, 68), TexId.METAL_BRUSHED, 0);
+    mb.addCylinder(tx, 1, tz, 3.6, 2.9, 1.1, 10, rgb(118, 92, 46), TexId.METAL_BRUSHED, 0);
+    mb.addCylinder(tx, 1.8, tz, 2.7, 1.9, 7.2, 8, rgb(96, 58, 32), TexId.WOOD_GRAIN, 0);
+    mb.addCylinder(tx, 8.8, tz, 1.9, 0.55, 17.6, 8, rgb(84, 50, 28), TexId.WOOD_GRAIN, 0);
+    mb.addCone(tx, 6.2, tz, 8.8, 9.4, 10, rgb(12, 46, 22), TexId.PINE_FOLIAGE, 0);
+    mb.addCone(tx, 12.2, tz, 6.4, 8.8, 10, rgb(15, 54, 26), TexId.PINE_FOLIAGE, 0);
+    mb.addCone(tx, 18, tz, 4, 8.5, 10, rgb(18, 62, 30), TexId.PINE_FOLIAGE, 0);
+    const tiers = [
+      { y: 7, count: 10, reach: 13.4, width: 6.2, thick: 2.5, droop: 2.2, lift: 0.7, baseC: rgb(14, 56, 26), tipC: rgb(26, 88, 40), subSprigs: true },
+      { y: 10.6, count: 9, reach: 11.4, width: 5.5, thick: 2.3, droop: 1.95, lift: 0.65, baseC: rgb(17, 64, 30), tipC: rgb(30, 98, 46), subSprigs: true },
+      { y: 14, count: 8, reach: 9.4, width: 4.9, thick: 2.1, droop: 1.65, lift: 0.6, baseC: rgb(20, 72, 34), tipC: rgb(36, 108, 52), subSprigs: true },
+      { y: 17.3, count: 7, reach: 7.5, width: 4.2, thick: 1.85, droop: 1.35, lift: 0.55, baseC: rgb(24, 80, 38), tipC: rgb(42, 118, 58), subSprigs: true },
+      { y: 20.4, count: 6, reach: 5.6, width: 3.5, thick: 1.6, droop: 1, lift: 0.5, baseC: rgb(28, 88, 42), tipC: rgb(48, 128, 64), subSprigs: true },
+      { y: 23.2, count: 5, reach: 3.9, width: 2.8, thick: 1.35, droop: 0.65, lift: 0.45, baseC: rgb(34, 98, 48), tipC: rgb(56, 140, 72), subSprigs: false }
     ];
-    for (let i = 0; i < 24; i++) {
-      const ang = i / 24 * Math.PI * 2 * 2.5;
-      const tNorm = i / 24;
-      const rad = 12 * (1 - tNorm * 0.7);
-      const oy = 6.2 + tNorm * 17.5;
-      const isLit = i % 2 === 0;
-      mb.addSphere(
-        tx + Math.cos(ang) * rad,
-        oy,
-        tz + Math.sin(ang) * rad,
-        isLit ? 1.15 : 1.45,
-        isLit ? 1.15 : 1.45,
-        isLit ? 1.15 : 1.45,
-        8,
-        10,
-        ornamentPalette[i % ornamentPalette.length],
-        isLit ? TexId.EMISSIVE_GLOW : TexId.METAL_BRUSHED,
-        isLit ? 0.1 : 0.38
+    for (let t = 0; t < tiers.length; t++) {
+      const tier = tiers[t];
+      const phase = t * 0.58;
+      for (let i = 0; i < tier.count; i++) {
+        const hash = Math.sin(t * 17.3 + i * 31.7);
+        const yaw = phase + i / tier.count * Math.PI * 2 + hash * 0.14;
+        const len = tier.reach * (0.94 + hash * 0.08);
+        const yOff = Math.cos(t * 11.1 + i * 23.3) * 0.4;
+        const by = tier.y + yOff;
+        const bx = tx + Math.cos(yaw) * 1.1;
+        const bz = tz + Math.sin(yaw) * 1.1;
+        addEvergreenFrond(
+          mb,
+          bx,
+          by,
+          bz,
+          yaw,
+          len,
+          tier.width,
+          tier.thick,
+          tier.droop,
+          tier.lift,
+          tier.baseC,
+          tier.tipC
+        );
+        if (tier.subSprigs) {
+          const sprigBaseDist = len * 0.3;
+          const sx = bx + Math.cos(yaw) * sprigBaseDist;
+          const sz = bz + Math.sin(yaw) * sprigBaseDist;
+          const sy = by - tier.droop * 0.22;
+          for (const side of [-1, 1]) {
+            addEvergreenFrond(
+              mb,
+              sx,
+              sy,
+              sz,
+              yaw + side * 0.46,
+              len * 0.6,
+              tier.width * 0.68,
+              tier.thick * 0.76,
+              tier.droop * 0.55,
+              tier.lift * 0.65,
+              darkenColor(tier.baseC, 0.92),
+              tier.tipC
+            );
+          }
+        }
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      const yaw = i * (Math.PI * 0.5) + 0.35;
+      addEvergreenFrond(
+        mb,
+        tx,
+        25.4,
+        tz,
+        yaw,
+        2.3,
+        1.9,
+        1.05,
+        -0.8,
+        0.3,
+        rgb(34, 98, 48),
+        rgb(56, 142, 72)
       );
     }
-    mb.addSphere(tx, 28.8, tz, 2.6, 2.6, 1.4, 8, 12, rgb(255, 236, 98), TexId.EMISSIVE_GLOW, 0.45);
-    mb.addOrientedBox(tx, 28.8, tz, 5.2, 5.2, 1.4, 0, Math.PI * 0.25, rgb(255, 244, 124), TexId.EMISSIVE_GLOW, 0.4);
-    mb.addTorus(tx, 28.8, tz, 3.6, 0.4, 14, 6, "z", rgb(255, 245, 140), TexId.EMISSIVE_GLOW, 0.25);
-    for (const [gx, gz, gw, gh, gc] of [
-      [tx - 8.5, tz + 8, 6.2, 5.2, rgb(222, 42, 48)],
-      [tx + 7.5, tz + 8.2, 5.6, 4.6, rgb(48, 128, 218)],
-      [tx - 1.5, tz + 10.2, 5, 4.2, rgb(52, 168, 86)],
-      [tx + 8.8, tz - 5.5, 5.2, 4.4, rgb(168, 64, 196)]
-    ]) {
-      mb.addBeveledBox(gx, 0.8, gz, gw, gh, gw, 0.5, gc, TexId.GIFT_WRAP, 0.55);
-      mb.addTorus(gx, 0.8 + gh + 0.5, gz, 1.3, 0.45, 8, 6, "x", rgb(255, 218, 72), TexId.SOLID, 0.35);
-      mb.addTorus(gx, 0.8 + gh + 0.5, gz, 1.3, 0.45, 8, 6, "z", rgb(255, 218, 72), TexId.SOLID, 0.35);
+    const garlandTiers = [
+      { y: 10.4, rad: 9.6, swags: 6, droop: 1.05, color: rgb(196, 30, 42) },
+      { y: 15, rad: 7.2, swags: 5, droop: 0.9, color: rgb(232, 188, 62) },
+      { y: 19.5, rad: 4.7, swags: 4, droop: 0.7, color: rgb(196, 30, 42) }
+    ];
+    for (let g2 = 0; g2 < garlandTiers.length; g2++) {
+      const gt = garlandTiers[g2];
+      const segsPerSwag = 4;
+      const totalSegs = gt.swags * segsPerSwag;
+      const gPhase = g2 * 0.52;
+      const pts = [];
+      for (let i = 0; i <= totalSegs; i++) {
+        const u = i / totalSegs;
+        const ang = gPhase + u * Math.PI * 2;
+        const swagPhase = i % segsPerSwag / segsPerSwag;
+        const sag = Math.sin(swagPhase * Math.PI) * gt.droop;
+        const rOut = gt.rad + Math.sin(swagPhase * Math.PI) * 0.35;
+        pts.push([tx + Math.cos(ang) * rOut, gt.y - sag, tz + Math.sin(ang) * rOut]);
+      }
+      for (let i = 0; i < totalSegs; i++) {
+        const p0 = pts[i];
+        const p1 = pts[i + 1];
+        mb.addSegmentCylinder(p0, p1, 0.22, 0.22, 5, gt.color, TexId.VELVET_FUR, 0, false, false);
+        if (i % 2 === 0) {
+          addGemOctahedron(mb, p1[0], p1[1], p1[2], 0.38, 0.38, 0.38, rgb(248, 210, 78), TexId.METAL_BRUSHED, 0);
+        }
+      }
+    }
+    for (let i = 0; i < 24; i++) {
+      const tNorm = i / 24;
+      const ang = i * 2.39996;
+      const rad = 12.4 - tNorm * 9.2 + Math.sin(i * 5.1) * 0.45;
+      const by = 6.2 + tNorm * 18.2;
+      const bx = tx + Math.cos(ang) * rad;
+      const bz = tz + Math.sin(ang) * rad;
+      const bulbColor = i % 3 === 0 ? rgb(255, 232, 152) : rgb(255, 208, 108);
+      addGemOctahedron(mb, bx, by, bz, 0.46, 0.62, 0.46, bulbColor, TexId.EMISSIVE_GLOW, 0);
+    }
+    const ornamentSpecs = [
+      { color: rgb(224, 38, 46), tex: TexId.METAL_BRUSHED },
+      // Crimson metallic
+      { color: rgb(246, 204, 74), tex: TexId.METAL_BRUSHED },
+      // Burnished gold
+      { color: rgb(62, 146, 232), tex: TexId.ICE_CRYSTAL },
+      // Royal sapphire glass
+      { color: rgb(236, 238, 246), tex: TexId.ICE_CRYSTAL },
+      // Pearl frost glass
+      { color: rgb(192, 64, 168), tex: TexId.SOLID }
+      // Painted plum
+    ];
+    for (let i = 0; i < 20; i++) {
+      const tNorm = i / 20;
+      const ang = 0.4 + i * 2.39996 * 1.35;
+      const rad = 12.6 * (1 - tNorm * 0.72) + 0.35;
+      const oy = 6.6 + tNorm * 17.2;
+      const ox = tx + Math.cos(ang) * rad;
+      const oz = tz + Math.sin(ang) * rad;
+      const r = 1.28 - tNorm * 0.26;
+      const spec = ornamentSpecs[i % ornamentSpecs.length];
+      mb.addSphere(ox, oy, oz, r, r, r, 4, 6, spec.color, spec.tex, 0.24);
+      mb.addCylinder(ox, oy + r * 0.86, oz, r * 0.36, r * 0.28, r * 0.42, 6, rgb(234, 194, 72), TexId.METAL_BRUSHED, 0.22);
+    }
+    mb.addCylinder(tx, 25.8, tz, 0.42, 0.26, 1.8, 8, rgb(224, 184, 66), TexId.METAL_BRUSHED, 0.22);
+    addSculptedStar3D(mb, tx, 28.6, tz, 2.55, 1.05, 0.78, rgb(248, 206, 72), TexId.METAL_BRUSHED, 0.28);
+    addSculptedStar3D(mb, tx, 28.6, tz, 1.55, 0.65, 0.86, rgb(255, 224, 118), TexId.EMISSIVE_GLOW, 0);
+    const gifts = [
+      [tx - 8.5, tz + 8, 6.2, 5.2, 5.8, 0.22, rgb(208, 36, 44), rgb(246, 206, 72)],
+      [tx + 7.5, tz + 8.2, 5.6, 4.6, 5.4, -0.35, rgb(42, 112, 198), rgb(244, 240, 228)],
+      [tx - 1.5, tz + 10.2, 5, 4.2, 4.8, 0.14, rgb(42, 148, 76), rgb(216, 42, 48)],
+      [tx + 8.8, tz - 5.5, 5.2, 4.4, 5, 0.48, rgb(148, 52, 178), rgb(246, 206, 72)],
+      [tx - 9, tz - 4.6, 4.2, 3.4, 4, -0.42, rgb(228, 178, 58), rgb(186, 28, 38)]
+    ];
+    for (const [gx, gz, gw, gh, gd, yaw, boxC, ribC] of gifts) {
+      addWrappedGiftBox(mb, gx, 0.85, gz, gw, gh, gd, yaw, boxC, ribC);
     }
   }
 
@@ -11481,6 +12373,175 @@
   }
 
   // src/rendering/models/outside/mainVilla.ts
+  function addVillaWindow(mb, cx, baseY, cz, w, h, facing, shutterColor) {
+    const trimWhite = rgb(246, 246, 250);
+    const stoneSill = rgb(162, 168, 178);
+    const glowColor = rgb(255, 232, 146);
+    const snowColor = rgb(246, 250, 255);
+    const shutterDark = darkenColor(shutterColor, 0.78);
+    const isZWall = facing === "S" || facing === "N";
+    const dir = facing === "S" || facing === "E" ? 1 : -1;
+    const placeBox = (u, v, out, bw, bh, bd, col, tex) => {
+      if (isZWall) {
+        mb.addBox(cx + u, baseY + v, cz + dir * out, bw, bh, bd, col, tex, 0);
+      } else {
+        mb.addBox(cx + dir * out, baseY + v, cz + u, bd, bh, bw, col, tex, 0);
+      }
+    };
+    placeBox(0, 0.4, 0.25, w - 1.2, h - 0.8, 0.7, glowColor, TexId.WINDOW_GLOW);
+    const frameT = 1.1;
+    placeBox(-w * 0.5 + frameT * 0.5, 0, 0.65, frameT, h, 1.3, trimWhite, TexId.WOOD_GRAIN);
+    placeBox(w * 0.5 - frameT * 0.5, 0, 0.65, frameT, h, 1.3, trimWhite, TexId.WOOD_GRAIN);
+    placeBox(0, h - frameT, 0.65, w, frameT, 1.3, trimWhite, TexId.WOOD_GRAIN);
+    placeBox(0, 0, 0.65, w, frameT * 0.85, 1.3, trimWhite, TexId.WOOD_GRAIN);
+    const innerW = w - frameT * 2;
+    const innerH = h - frameT * 1.85;
+    placeBox(0, frameT * 0.8, 0.72, 0.6, innerH, 0.55, trimWhite, TexId.SOLID);
+    placeBox(0, h * 0.52, 0.72, innerW, 0.6, 0.55, trimWhite, TexId.SOLID);
+    placeBox(0, -1.1, 1.1, w + 3, 1.25, 2.5, stoneSill, TexId.STONE_FLOOR);
+    placeBox(0, h - 0.1, 1.05, w + 3.2, 1.4, 2.2, trimWhite, TexId.WOOD_GRAIN);
+    placeBox(0, h + 1.25, 1.15, w + 2.8, 1, 2, snowColor, TexId.SNOW);
+    const sw = Math.max(2.8, w * 0.24);
+    for (const side of [-1, 1]) {
+      const su = side * (w * 0.5 + sw * 0.55);
+      placeBox(su, 0.1, 0.75, sw, h - 0.2, 1.1, shutterColor, TexId.WOOD_GRAIN);
+      placeBox(su, h * 0.32, 1.18, sw * 0.72, 0.55, 0.45, shutterDark, TexId.WOOD_GRAIN);
+      placeBox(su, h * 0.66, 1.18, sw * 0.72, 0.55, 0.45, shutterDark, TexId.WOOD_GRAIN);
+    }
+  }
+  function addCoachLantern(mb, x, y, z, mountWallZ) {
+    const brass = rgb(212, 168, 62);
+    const darkIron = rgb(44, 46, 52);
+    const glow = rgb(255, 226, 124);
+    if (mountWallZ !== void 0) {
+      const dz = z - mountWallZ;
+      mb.addBox(x, y + 1.1, mountWallZ + dz * 0.5, 0.55, 0.55, Math.abs(dz) + 0.3, darkIron, TexId.METAL_BRUSHED, 0);
+      mb.addBox(x, y + 0.5, mountWallZ + 0.15, 1.2, 2.2, 0.4, darkIron, TexId.METAL_BRUSHED, 0);
+    }
+    mb.addCylinder(x, y + 1.35, z, 1.45, 0.45, 1.15, 6, brass, TexId.METAL_BRUSHED, 0);
+    mb.addSphere(x, y + 0.15, z, 1.15, 1.45, 1.15, 5, 6, glow, TexId.EMISSIVE_GLOW, 0);
+    mb.addCylinder(x, y - 1.5, z, 0.55, 1.1, 0.6, 6, brass, TexId.METAL_BRUSHED, 0);
+  }
+  function addVillaGableRoof(mb, cx, baseY, cz, w, h, d, ridgeAlongX, roofColor, gableColor, timberColor, withRafters) {
+    const hx = w * 0.5;
+    const hz = d * 0.5;
+    const topY = baseY + h;
+    const snowWhite = rgb(246, 250, 255);
+    const snowShade = rgb(232, 240, 250);
+    const soffitColor = darkenColor(timberColor, 0.72);
+    const fasciaColor = rgb(246, 246, 250);
+    if (ridgeAlongX) {
+      const swL = [cx - hx, baseY, cz + hz];
+      const seL = [cx + hx, baseY, cz + hz];
+      const nwL = [cx - hx, baseY, cz - hz];
+      const neL = [cx + hx, baseY, cz - hz];
+      const rW = [cx - hx, topY, cz];
+      const rE = [cx + hx, topY, cz];
+      const nlen = Math.hypot(h, hz) || 1;
+      mb.addQuad(swL, seL, rE, rW, [0, hz / nlen, h / nlen], roofColor, TexId.ROOF_SLATE, 0, 6, 3);
+      mb.addQuad(neL, nwL, rW, rE, [0, hz / nlen, -h / nlen], roofColor, TexId.ROOF_SLATE, 0, 6, 3);
+      mb.addTriangle(nwL, swL, rW, gableColor, TexId.HOUSE_SIDING, 0, [-1, 0, 0]);
+      mb.addTriangle(seL, neL, rE, gableColor, TexId.HOUSE_SIDING, 0, [1, 0, 0]);
+      mb.addQuad(nwL, neL, seL, swL, [0, -1, 0], soffitColor, TexId.WOOD_GRAIN, 0, 4, 2);
+      mb.addBox(cx, baseY - 1.1, cz + hz - 0.5, w + 0.6, 1.5, 1.1, fasciaColor, TexId.WOOD_GRAIN, 0);
+      mb.addBox(cx, baseY - 1.1, cz - hz + 0.5, w + 0.6, 1.5, 1.1, fasciaColor, TexId.WOOD_GRAIN, 0);
+      if (withRafters) {
+        const rafterCount = 13;
+        for (let i = 0; i < rafterCount; i++) {
+          const rx = cx - hx + 7 + i / (rafterCount - 1) * (w - 14);
+          mb.addBox(rx, baseY - 1.5, cz + hz - 2.2, 1.3, 1.4, 4.6, timberColor, TexId.WOOD_GRAIN, 0);
+          mb.addBox(rx, baseY - 1.5, cz - hz + 2.2, 1.3, 1.4, 4.6, timberColor, TexId.WOOD_GRAIN, 0);
+        }
+      }
+      const slopeLen = Math.hypot(hz, h) + 1.6;
+      const slopeAngle = Math.atan2(h, hz);
+      for (const side of [-1, 1]) {
+        const gx = cx + side * (hx - 0.3);
+        mb.addOrientedBox(
+          gx,
+          baseY + h * 0.5,
+          cz + hz * 0.5,
+          slopeLen,
+          1.7,
+          1.6,
+          Math.PI * 0.5,
+          -slopeAngle,
+          fasciaColor,
+          TexId.WOOD_GRAIN,
+          0
+        );
+        mb.addOrientedBox(
+          gx,
+          baseY + h * 0.5,
+          cz - hz * 0.5,
+          slopeLen,
+          1.7,
+          1.6,
+          Math.PI * 0.5,
+          slopeAngle,
+          fasciaColor,
+          TexId.WOOD_GRAIN,
+          0
+        );
+        mb.addBox(gx + side * 0.4, baseY + 1, cz, 1.1, h - 1.5, 1.5, timberColor, TexId.WOOD_GRAIN, 0);
+        mb.addBox(gx + side * 0.4, baseY + h * 0.38, cz, 1.1, 1.5, d * 0.56, timberColor, TexId.WOOD_GRAIN, 0);
+        mb.addCylinder(gx + side * 0.6, topY - 1.5, cz, 0.9, 0.25, 5.2, 6, fasciaColor, TexId.WOOD_GRAIN, 0);
+        mb.addSphere(gx + side * 0.6, topY + 3.8, cz, 0.75, 0.75, 0.75, 5, 6, fasciaColor, TexId.SOLID, 0);
+      }
+      mb.addBeveledBox(cx, topY - 1.4, cz, w + 2.2, 2.5, 5.4, 0.9, snowWhite, TexId.SNOW, 0);
+      mb.addBeveledBox(cx, baseY - 0.3, cz + hz - 0.4, w + 1.4, 1.5, 3, 0.55, snowWhite, TexId.SNOW, 0);
+      mb.addBeveledBox(cx, baseY - 0.3, cz - hz + 0.4, w + 1.4, 1.5, 3, 0.55, snowShade, TexId.SNOW, 0);
+      for (let i = 0; i < 6; i++) {
+        const sx = cx - hx + 18 + i / 5 * (w - 36);
+        const sw = 18 + i % 3 * 5;
+        mb.addBeveledBox(sx, baseY + 0.5, cz + hz - 2.2, sw, 1.4, 4.2, 0.55, snowWhite, TexId.SNOW, 0);
+      }
+    } else {
+      const swL = [cx - hx, baseY, cz + hz];
+      const seL = [cx + hx, baseY, cz + hz];
+      const nwL = [cx - hx, baseY, cz - hz];
+      const neL = [cx + hx, baseY, cz - hz];
+      const rN = [cx, topY, cz - hz];
+      const rS = [cx, topY, cz + hz];
+      const nlen = Math.hypot(h, hx) || 1;
+      mb.addQuad(nwL, swL, rS, rN, [-h / nlen, hx / nlen, 0], roofColor, TexId.ROOF_SLATE, 0, 2, 2);
+      mb.addQuad(seL, neL, rN, rS, [h / nlen, hx / nlen, 0], roofColor, TexId.ROOF_SLATE, 0, 2, 2);
+      mb.addTriangle(swL, seL, rS, gableColor, TexId.HOUSE_SIDING, 0, [0, 0, 1]);
+      mb.addTriangle(neL, nwL, rN, gableColor, TexId.HOUSE_SIDING, 0, [0, 0, -1]);
+      mb.addQuad(nwL, neL, seL, swL, [0, -1, 0], soffitColor, TexId.WOOD_GRAIN, 0, 2, 1);
+      const slopeLen = Math.hypot(hx, h) + 1.2;
+      const slopeAngle = Math.atan2(h, hx);
+      mb.addOrientedBox(
+        cx - hx * 0.5,
+        baseY + h * 0.5,
+        cz + hz + 0.2,
+        slopeLen,
+        1.3,
+        1.3,
+        0,
+        slopeAngle,
+        fasciaColor,
+        TexId.WOOD_GRAIN,
+        0
+      );
+      mb.addOrientedBox(
+        cx + hx * 0.5,
+        baseY + h * 0.5,
+        cz + hz + 0.2,
+        slopeLen,
+        1.3,
+        1.3,
+        0,
+        -slopeAngle,
+        fasciaColor,
+        TexId.WOOD_GRAIN,
+        0
+      );
+      mb.addBeveledBox(cx, topY - 1.2, cz, 4.6, 2, d + 1.8, 0.7, snowWhite, TexId.SNOW, 0);
+      mb.addBeveledBox(cx - hx + 0.4, baseY - 0.2, cz, 2.2, 1.2, d + 1, 0.4, snowWhite, TexId.SNOW, 0);
+      mb.addBeveledBox(cx + hx - 0.4, baseY - 0.2, cz, 2.2, 1.2, d + 1, 0.4, snowWhite, TexId.SNOW, 0);
+    }
+  }
   function addMainVilla3D(mb, ts) {
     const x0 = 4 * ts;
     const x1 = 17 * ts;
@@ -11491,78 +12552,151 @@
     const w = x1 - x0;
     const d = z1 - z0;
     const baseY = getTerrainHeight(5 * ts, 9 * ts, "level-outside");
-    mb.addBeveledBox(cx, baseY - 4, cz, w + 4, 6.2, d + 4, 0.8, rgb(122, 126, 138), TexId.STONE_FLOOR, 0.8);
+    const stonePlinth = rgb(124, 128, 140);
+    const stoneQuoin = rgb(146, 150, 162);
+    const creamSiding = rgb(246, 222, 166);
+    const gableCream = rgb(238, 212, 152);
+    const trimWhite = rgb(248, 248, 252);
+    const trimShade = rgb(228, 232, 240);
+    const warmTimber = rgb(128, 82, 46);
+    const darkTimber = rgb(86, 52, 28);
+    const slateRoof = rgb(62, 74, 94);
+    const greenShutter = rgb(44, 108, 68);
+    const oakDoor = rgb(124, 64, 34);
+    const brass = rgb(232, 188, 68);
+    const snowWhite = rgb(246, 250, 255);
+    mb.addBeveledBox(cx, baseY - 4, cz, w + 4.8, 6.2, d + 4.8, 0.85, stonePlinth, TexId.STONE_FLOOR, 0);
+    mb.addBox(cx, baseY + 1.6, cz, w + 2.4, 0.9, d + 2.4, stoneQuoin, TexId.STONE_FLOOR, 0);
     const wallH = MAIN_HOUSE_WALL_HEIGHT;
-    mb.addBox(cx, baseY + 2, cz, w, wallH, d, rgb(246, 222, 166), TexId.HOUSE_SIDING, 0.9);
-    mb.addBox(cx, baseY + 18, cz, w + 1.6, 1.6, d + 1.6, rgb(248, 248, 252), TexId.SOLID, 0.45);
-    mb.addBox(cx, baseY + wallH + 0.5, cz, w + 2, 1.8, d + 2, rgb(248, 248, 252), TexId.SOLID, 0.45);
+    mb.addBox(cx, baseY + 2, cz, w, wallH, d, creamSiding, TexId.HOUSE_SIDING, 0);
+    mb.addBeveledBox(cx, baseY + 17.8, cz, w + 2.2, 1.8, d + 2.2, 0.45, trimWhite, TexId.WOOD_GRAIN, 0);
+    mb.addBox(cx, baseY + 17.1, cz, w + 1.4, 0.8, d + 1.4, warmTimber, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(cx, baseY + wallH + 0.2, cz, w + 2.8, 2, d + 2.8, 0.5, trimWhite, TexId.WOOD_GRAIN, 0);
+    mb.addBox(cx, baseY + wallH - 0.5, cz, w + 1.8, 0.9, d + 1.8, trimShade, TexId.WOOD_GRAIN, 0);
     for (const [tx, tz] of [
       [x0, z0],
       [x1, z0],
       [x0, z1],
       [x1, z1]
     ]) {
-      mb.addBox(tx, baseY + 2, tz, 4.4, wallH + 0.5, 4.4, rgb(248, 248, 252), TexId.SOLID, 0.55);
+      mb.addBeveledBox(tx, baseY - 2, tz, 6, 4.4, 6, 0.5, stoneQuoin, TexId.STONE_FLOOR, 0);
+      mb.addBeveledBox(tx, baseY + 2, tz, 5.4, 2.2, 5.4, 0.4, trimShade, TexId.WOOD_GRAIN, 0);
+      mb.addBeveledBox(tx, baseY + 4, tz, 4.6, wallH - 3.6, 4.6, 0.5, trimWhite, TexId.WOOD_GRAIN, 0);
+      mb.addBeveledBox(tx, baseY + wallH - 0.8, tz, 5.6, 2.2, 5.6, 0.4, trimWhite, TexId.WOOD_GRAIN, 0);
+    }
+    for (const bx of [x0 + 58, x1 - 58]) {
+      mb.addBox(bx, baseY + 2, z1 + 0.4, 2.4, wallH, 1.4, trimWhite, TexId.WOOD_GRAIN, 0);
+      mb.addBox(bx, baseY + 2, z0 - 0.4, 2.4, wallH, 1.4, trimWhite, TexId.WOOD_GRAIN, 0);
     }
     const roofBaseY = baseY + 2 + wallH;
-    mb.addGableRoof(
-      cx,
-      roofBaseY,
-      cz,
-      w + 8,
-      16,
-      d + 8,
-      true,
-      rgb(62, 74, 94),
-      rgb(238, 212, 152),
-      TexId.ROOF_SLATE,
-      0.9,
-      true
-    );
+    addVillaGableRoof(mb, cx, roofBaseY, cz, w + 8, 16, d + 8, true, slateRoof, gableCream, warmTimber, true);
     const roofWalkY = baseY + MAIN_HOUSE_ROOF_WALK_HEIGHT;
     const chimX = ROOF_CHIMNEY_BOUNDS.x + ROOF_CHIMNEY_BOUNDS.width * 0.5;
     const chimZ = ROOF_CHIMNEY_BOUNDS.y + ROOF_CHIMNEY_BOUNDS.height * 0.5;
-    mb.addBox(chimX, roofWalkY, chimZ, 16, 17, 16, rgb(188, 62, 48), TexId.BRICK_RED, 0.8);
-    mb.addBeveledBox(chimX, roofWalkY + 17, chimZ, 18.5, 2.8, 18.5, 0.6, rgb(245, 250, 255), TexId.SNOW, 0.55);
-    mb.addBox(chimX, roofWalkY + 19.3, chimZ, 11, 1.2, 11, rgb(24, 20, 24), TexId.SOLID, 0);
-    mb.addCylinder(chimX - 3, roofWalkY + 19.3, chimZ, 2, 1.8, 3.2, 10, rgb(164, 68, 44), TexId.SOLID, 0.45);
-    mb.addCylinder(chimX + 3, roofWalkY + 19.3, chimZ, 2, 1.8, 3.2, 10, rgb(164, 68, 44), TexId.SOLID, 0.45);
+    mb.addBeveledBox(chimX, roofWalkY - 1.2, chimZ, 18.2, 2, 18.2, 0.5, rgb(52, 56, 66), TexId.METAL_BRUSHED, 0);
+    mb.addBox(chimX, roofWalkY, chimZ, 16, 17, 16, rgb(188, 62, 48), TexId.BRICK_RED, 0);
+    mb.addBeveledBox(chimX, roofWalkY + 14.8, chimZ, 17.4, 1.8, 17.4, 0.4, rgb(164, 52, 40), TexId.BRICK_RED, 0);
+    mb.addBeveledBox(chimX, roofWalkY + 16.6, chimZ, 19.2, 2.8, 19.2, 0.65, snowWhite, TexId.SNOW, 0);
+    mb.addBox(chimX, roofWalkY + 19.1, chimZ, 11.4, 1, 11.4, rgb(24, 20, 24), TexId.SOLID, 0);
+    for (const fx of [chimX - 3, chimX + 3]) {
+      mb.addCylinder(fx, roofWalkY + 19.1, chimZ, 2.1, 1.75, 3.4, 10, rgb(168, 70, 44), TexId.BRICK_RED, 0);
+      mb.addCylinder(fx, roofWalkY + 22.1, chimZ, 2.25, 2.25, 0.7, 10, rgb(186, 84, 54), TexId.BRICK_RED, 0);
+    }
     addRudolphCorpse3D(mb);
-    const greenShutter = rgb(44, 108, 68);
     for (const winCol of [5.5, 14.5]) {
       const wx = (winCol + 0.5) * ts;
-      addWindowWithShutters3D(mb, wx, baseY + 7.5, z1 + 0.3, 18, 9.5, greenShutter);
-      addWindowWithShutters3D(mb, wx, baseY + 21.5, z1 + 0.3, 18, 9.5, greenShutter);
+      addVillaWindow(mb, wx, baseY + 7.5, z1, 18, 9.5, "S", greenShutter);
+      addVillaWindow(mb, wx, baseY + 21.5, z1, 18, 9.5, "S", greenShutter);
     }
-    mb.addBeveledBox(168, baseY, z1 + 5.5, 50, 4.2, 13, 0.6, rgb(164, 114, 68), TexId.WOOD_FLOOR, 0.65);
-    mb.addBeveledBox(168, baseY, z1 + 13.5, 22, 2.2, 4.5, 0.4, rgb(148, 152, 162), TexId.STONE_FLOOR, 0.5);
+    for (const wx of [x0 + 48, x1 - 48]) {
+      addVillaWindow(mb, wx, baseY + 7.5, z0, 18, 9.5, "N", greenShutter);
+      addVillaWindow(mb, wx, baseY + 21.5, z0, 18, 9.5, "N", greenShutter);
+    }
+    for (const wz of [cz - 26, cz + 26]) {
+      addVillaWindow(mb, x0, baseY + 7.5, wz, 16, 9.5, "W", greenShutter);
+      addVillaWindow(mb, x0, baseY + 21.5, wz, 16, 9.5, "W", greenShutter);
+      addVillaWindow(mb, x1, baseY + 7.5, wz, 16, 9.5, "E", greenShutter);
+      addVillaWindow(mb, x1, baseY + 21.5, wz, 16, 9.5, "E", greenShutter);
+    }
+    mb.addBeveledBox(168, baseY - 2.6, z1 + 5.5, 51, 3, 13.6, 0.5, stonePlinth, TexId.STONE_FLOOR, 0);
+    mb.addBeveledBox(168, baseY + 0.2, z1 + 5.5, 50, 4, 13, 0.55, rgb(164, 114, 68), TexId.WOOD_FLOOR, 0);
+    mb.addBeveledBox(168, baseY - 0.6, z1 + 13.5, 22, 2.8, 4.8, 0.4, stoneQuoin, TexId.STONE_FLOOR, 0);
+    mb.addBeveledBox(168, baseY - 1.4, z1 + 16.4, 24, 1.8, 3.2, 0.35, stonePlinth, TexId.STONE_FLOOR, 0);
+    for (const sx of [168 - 11.8, 168 + 11.8]) {
+      mb.addBeveledBox(sx, baseY - 1, z1 + 14.5, 2.2, 3.8, 6.2, 0.35, stonePlinth, TexId.STONE_FLOOR, 0);
+    }
     for (const colX of [146, 158, 178, 190]) {
-      mb.addCylinder(colX, baseY + 4.2, z1 + 10.5, 1.6, 1.3, 20, 12, rgb(248, 248, 252), TexId.SOLID, 0.5);
-      mb.addBox(colX, baseY + 4.2, z1 + 10.5, 3.8, 1.8, 3.8, rgb(238, 240, 246), TexId.SOLID, 0.4);
+      mb.addBox(colX, baseY + 4.2, z1 + 10.5, 4.2, 1.8, 4.2, trimShade, TexId.WOOD_GRAIN, 0);
+      mb.addCylinder(colX, baseY + 5.9, z1 + 10.5, 1.65, 1.35, 16.6, 10, trimWhite, TexId.SOLID, 0);
+      mb.addCylinder(colX, baseY + 21.8, z1 + 10.5, 1.7, 1.7, 0.65, 10, trimShade, TexId.SOLID, 0);
+      mb.addBox(colX, baseY + 22.4, z1 + 10.5, 4.2, 1.7, 4.2, trimWhite, TexId.WOOD_GRAIN, 0);
     }
-    mb.addBox(152, baseY + 8.5, z1 + 10.5, 12, 1.2, 1.4, rgb(248, 248, 252), TexId.SOLID, 0.4);
-    mb.addBox(184, baseY + 8.5, z1 + 10.5, 12, 1.2, 1.4, rgb(248, 248, 252), TexId.SOLID, 0.4);
-    mb.addGableRoof(168, baseY + 24, z1 + 5.5, 54, 7.5, 15, false, rgb(62, 74, 94), rgb(246, 222, 166), TexId.ROOF_SLATE, 0.7, false);
-    mb.addBox(168, baseY + 4.2, z1 + 0.4, 28, 19.2, 1.4, rgb(248, 248, 252), TexId.SOLID, 0.5);
-    mb.addBeveledBox(168 - 6.4, baseY + 4.2, z1 + 0.8, 12, 17.8, 1.6, 0.45, rgb(124, 64, 34), TexId.WOOD_GRAIN, 0.6);
-    mb.addBeveledBox(168 + 6.4, baseY + 4.2, z1 + 0.8, 12, 17.8, 1.6, 0.45, rgb(124, 64, 34), TexId.WOOD_GRAIN, 0.6);
-    mb.addBox(168, baseY + 4.2, z1 + 1, 0.7, 17.8, 1.7, rgb(52, 28, 16), TexId.SOLID, 0.2);
-    mb.addSphere(168 - 1.9, baseY + 12.2, z1 + 1.9, 0.7, 1.1, 0.6, 4, 6, rgb(242, 200, 74), TexId.METAL_BRUSHED, 0.3);
-    mb.addSphere(168 + 1.9, baseY + 12.2, z1 + 1.9, 0.7, 1.1, 0.6, 4, 6, rgb(242, 200, 74), TexId.METAL_BRUSHED, 0.3);
-    addFairyLightGarland3D(mb, x0 - 2, baseY + wallH + 1.2, z1 + 4.4, x1 + 2, baseY + wallH + 1.2, z1 + 4.4, 24, 1.4);
-    addIcicleRow3D(mb, x0, baseY + wallH + 1.2, z1 + 4.2, x1, baseY + wallH + 1.2, z1 + 4.2, 22);
-    addFairyLightGarland3D(mb, 142, baseY + 23.6, z1 + 12.5, 194, baseY + 23.6, z1 + 12.5, 10, 0.9);
+    for (const railCx of [152, 184]) {
+      mb.addBox(railCx, baseY + 8.6, z1 + 10.5, 11.6, 1.1, 1.6, trimWhite, TexId.WOOD_GRAIN, 0);
+      mb.addBox(railCx, baseY + 4.7, z1 + 10.5, 11.6, 0.8, 1.2, trimShade, TexId.WOOD_GRAIN, 0);
+      for (let b = -2; b <= 2; b++) {
+        mb.addBox(railCx + b * 2.1, baseY + 5.3, z1 + 10.5, 0.65, 3.4, 0.65, trimWhite, TexId.SOLID, 0);
+      }
+    }
+    for (const sideX of [146, 190]) {
+      mb.addBox(sideX, baseY + 8.6, z1 + 5.4, 1.5, 1.1, 9.6, trimWhite, TexId.WOOD_GRAIN, 0);
+      mb.addBox(sideX, baseY + 4.7, z1 + 5.4, 1.2, 0.8, 9.6, trimShade, TexId.WOOD_GRAIN, 0);
+      for (let b = -2; b <= 2; b++) {
+        mb.addBox(sideX, baseY + 5.3, z1 + 5.4 + b * 1.8, 0.65, 3.4, 0.65, trimWhite, TexId.SOLID, 0);
+      }
+    }
+    mb.addBeveledBox(168, baseY + 23, z1 + 10.5, 50, 1.5, 2.2, 0.3, trimWhite, TexId.WOOD_GRAIN, 0);
+    addVillaGableRoof(mb, 168, baseY + 24, z1 + 5.5, 54, 7.5, 15, false, slateRoof, creamSiding, warmTimber, false);
+    mb.addCylinder(168, baseY + 26.8, z1 + 13, 2.2, 2.2, 0.6, 10, warmTimber, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(168, baseY + 4.2, z1 + 0.5, 29, 19.6, 1.6, 0.35, trimWhite, TexId.WOOD_GRAIN, 0);
+    mb.addBox(168, baseY + 20.4, z1 + 0.85, 24.4, 2.2, 0.8, rgb(255, 232, 146), TexId.WINDOW_GLOW, 0);
+    for (const side of [-1, 1]) {
+      const dx = 168 + side * 6.4;
+      mb.addBeveledBox(dx, baseY + 4.2, z1 + 0.9, 12, 15.8, 1.5, 0.4, oakDoor, TexId.WOOD_GRAIN, 0);
+      mb.addBeveledBox(dx, baseY + 12.6, z1 + 1.55, 8, 5.4, 0.55, 0.2, lightenColor(oakDoor, 0.05), TexId.WOOD_GRAIN, 0);
+      mb.addBeveledBox(dx, baseY + 5.8, z1 + 1.55, 8, 5, 0.55, 0.2, lightenColor(oakDoor, 0.05), TexId.WOOD_GRAIN, 0);
+      mb.addBox(dx, baseY + 4.3, z1 + 1.65, 10.4, 1.1, 0.25, brass, TexId.METAL_BRUSHED, 0);
+    }
+    mb.addBox(168, baseY + 4.2, z1 + 1.1, 0.7, 15.8, 1.6, darkTimber, TexId.SOLID, 0);
+    mb.addSphere(168 - 1.9, baseY + 11.8, z1 + 2, 0.65, 1.05, 0.55, 5, 6, brass, TexId.METAL_BRUSHED, 0);
+    mb.addSphere(168 + 1.9, baseY + 11.8, z1 + 2, 0.65, 1.05, 0.55, 5, 6, brass, TexId.METAL_BRUSHED, 0);
     for (const lx of [146, 190]) {
-      mb.addCylinder(lx, baseY + 17.6, z1 + 11.4, 1.4, 0.6, 1.2, 8, rgb(212, 168, 62), TexId.METAL_BRUSHED, 0.3);
-      mb.addSphere(lx, baseY + 16.4, z1 + 11.4, 1.2, 1.5, 1.2, 6, 8, rgb(255, 224, 120), TexId.EMISSIVE_GLOW, 0);
+      addCoachLantern(mb, lx, baseY + 16.4, z1 + 11.6);
     }
+    addFairyLightGarland3D(mb, x0 - 2, baseY + wallH + 1.2, z1 + 4.4, x1 + 2, baseY + wallH + 1.2, z1 + 4.4, 16, 1.4);
+    addIcicleRow3D(mb, x0, baseY + wallH + 1.2, z1 + 4.2, x1, baseY + wallH + 1.2, z1 + 4.2, 16);
+    addFairyLightGarland3D(mb, 142, baseY + 23.6, z1 + 12.5, 194, baseY + 23.6, z1 + 12.5, 8, 0.9);
     const doorX = 13.5 * ts;
-    mb.addBox(doorX, baseY + 2, z1 + 0.4, 15, 19.5, 1.4, rgb(248, 248, 252), TexId.SOLID, 0.5);
-    mb.addBeveledBox(doorX, baseY + 2, z1 + 0.8, 12.5, 18, 1.6, 0.5, rgb(124, 64, 34), TexId.WOOD_GRAIN, 0.6);
-    mb.addTorus(doorX, baseY + 13.5, z1 + 2, 2.6, 0.95, 14, 8, "z", rgb(34, 128, 54), TexId.PINE_FOLIAGE, 0.4);
-    mb.addSphere(doorX, baseY + 15.8, z1 + 2.4, 1.1, 0.8, 0.7, 6, 8, rgb(224, 36, 42), TexId.SOLID, 0.3);
-    mb.addSphere(doorX - 9.5, baseY + 14.5, z1 + 1.6, 1.3, 1.8, 1.3, 6, 8, rgb(255, 228, 120), TexId.EMISSIVE_GLOW, 0.35);
-    mb.addSphere(doorX + 9.5, baseY + 14.5, z1 + 1.6, 1.3, 1.8, 1.3, 6, 8, rgb(255, 228, 120), TexId.EMISSIVE_GLOW, 0.35);
+    mb.addBeveledBox(doorX, baseY - 0.6, z1 + 2.8, 17.5, 2.6, 5.2, 0.4, stoneQuoin, TexId.STONE_FLOOR, 0);
+    mb.addBeveledBox(doorX, baseY + 2, z1 + 0.45, 15.6, 19.8, 1.5, 0.35, trimWhite, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(doorX, baseY + 2, z1 + 0.85, 12.5, 18, 1.5, 0.45, oakDoor, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(doorX, baseY + 11.4, z1 + 1.5, 8.6, 6.2, 0.5, 0.2, lightenColor(oakDoor, 0.05), TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(doorX, baseY + 3.8, z1 + 1.5, 8.6, 5.8, 0.5, 0.2, lightenColor(oakDoor, 0.05), TexId.WOOD_GRAIN, 0);
+    mb.addSphere(doorX + 4.6, baseY + 10.4, z1 + 2, 0.6, 0.6, 0.6, 5, 6, brass, TexId.METAL_BRUSHED, 0);
+    mb.addBeveledBox(doorX, baseY + 21.8, z1 + 2.4, 18, 1.5, 5.2, 0.35, warmTimber, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(doorX, baseY + 23.2, z1 + 2.5, 18.2, 1.2, 5.4, 0.45, snowWhite, TexId.SNOW, 0);
+    for (const side of [-1, 1]) {
+      mb.addBox(doorX + side * 7.6, baseY + 19.6, z1 + 2, 1.3, 2.4, 3.6, warmTimber, TexId.WOOD_GRAIN, 0);
+    }
+    mb.addTorus(doorX, baseY + 13.8, z1 + 2.05, 2.6, 0.95, 12, 6, "z", rgb(34, 128, 54), TexId.PINE_FOLIAGE, 0);
+    mb.addSphere(doorX, baseY + 16.2, z1 + 2.55, 1.15, 0.85, 0.7, 5, 6, rgb(224, 36, 42), TexId.SOLID, 0);
+    for (const ang of [0.4, 2.2, 3.8, 5.4]) {
+      mb.addSphere(
+        doorX + Math.cos(ang) * 2.5,
+        baseY + 13.8 + Math.sin(ang) * 2.5,
+        z1 + 2.75,
+        0.38,
+        0.38,
+        0.38,
+        4,
+        5,
+        rgb(228, 34, 42),
+        TexId.SOLID,
+        0
+      );
+    }
+    addCoachLantern(mb, doorX - 9.5, baseY + 14.5, z1 + 2.2, z1);
+    addCoachLantern(mb, doorX + 9.5, baseY + 14.5, z1 + 2.2, z1);
   }
 
   // src/rendering/models/outside/motorcycle.ts
@@ -11621,15 +12755,168 @@
   }
 
   // src/rendering/models/outside/pineTree.ts
+  function addOrganicTrunk(mb, cx, baseY, cz, scale, height, baseR, topR, barkColor, texId, yawOffset, rootCount, crookAmp) {
+    const s = scale;
+    const rootBark = darkenColor(barkColor, 0.84);
+    for (let i = 0; i < rootCount; i++) {
+      const ang = yawOffset + i / rootCount * Math.PI * 2 + (i % 2 === 0 ? 0.14 : -0.11);
+      const cosA = Math.cos(ang);
+      const sinA = Math.sin(ang);
+      const rootLen = baseR * (1.55 + i * 3 % 3 * 0.18);
+      mb.addSegmentCylinder(
+        [cx + cosA * baseR * 0.35, baseY + 2.1 * s, cz + sinA * baseR * 0.35],
+        [cx + cosA * rootLen, baseY - 0.15 * s, cz + sinA * rootLen],
+        baseR * 0.44,
+        baseR * 0.18,
+        5,
+        rootBark,
+        texId,
+        0,
+        false,
+        false
+      );
+    }
+    const y1 = baseY + height * 0.34;
+    const y2 = baseY + height * 0.7;
+    const y3 = baseY + height;
+    const dx1 = Math.cos(yawOffset + 0.5) * crookAmp * s;
+    const dz1 = Math.sin(yawOffset + 0.5) * crookAmp * s;
+    const dx2 = Math.cos(yawOffset + 2.8) * crookAmp * 0.75 * s;
+    const dz2 = Math.sin(yawOffset + 2.8) * crookAmp * 0.75 * s;
+    const dx3 = Math.cos(yawOffset + 1.2) * crookAmp * 0.35 * s;
+    const dz3 = Math.sin(yawOffset + 1.2) * crookAmp * 0.35 * s;
+    const r1 = baseR + (topR - baseR) * 0.38;
+    const r2 = baseR + (topR - baseR) * 0.74;
+    mb.addSegmentCylinder(
+      [cx, baseY - 0.1 * s, cz],
+      [cx + dx1, y1, cz + dz1],
+      baseR * 1.12,
+      r1,
+      7,
+      barkColor,
+      texId,
+      0,
+      false,
+      false
+    );
+    mb.addSegmentCylinder(
+      [cx + dx1, y1 - 0.25 * s, cz + dz1],
+      [cx + dx2, y2, cz + dz2],
+      r1 * 1.02,
+      r2,
+      6,
+      barkColor,
+      texId,
+      0,
+      false,
+      false
+    );
+    mb.addSegmentCylinder(
+      [cx + dx2, y2 - 0.25 * s, cz + dz2],
+      [cx + dx3, y3, cz + dz3],
+      r2 * 1.02,
+      topR,
+      5,
+      barkColor,
+      texId,
+      0,
+      false,
+      true
+    );
+    return { topX: cx + dx3, topY: y3, topZ: cz + dz3 };
+  }
+  function addBoughWhorl(mb, cx, baseY, cz, scale, yawOffset, spec, snowColor) {
+    const s = scale;
+    const darkUnder = darkenColor(spec.color, 0.78);
+    for (let i = 0; i < spec.count; i++) {
+      const jitter = Math.sin(i * 2.37 + spec.y * 0.41) * 0.16;
+      const ang = yawOffset + spec.angleOffset + i / spec.count * Math.PI * 2 + jitter;
+      const lenMul = 0.88 + (i * 7 + Math.round(spec.y)) % 5 * 0.06;
+      const yJitter = Math.cos(i * 1.9 + spec.y * 0.3) * 0.45 * s;
+      const cosA = Math.cos(ang);
+      const sinA = Math.sin(ang);
+      const len = spec.length * lenMul * s;
+      const droop = spec.droop * lenMul * s;
+      const p0x = cx + cosA * 0.55 * s;
+      const p0y = baseY + spec.y * s + yJitter;
+      const p0z = cz + sinA * 0.55 * s;
+      const p1x = cx + cosA * len;
+      const p1y = p0y - droop;
+      const p1z = cz + sinA * len;
+      const r0 = spec.rBase * s;
+      const r1 = spec.rTip * s;
+      mb.addSegmentCylinder(
+        [p0x, p0y, p0z],
+        [p1x, p1y, p1z],
+        r0,
+        r1,
+        6,
+        i % 2 === 0 ? spec.color : darkUnder,
+        TexId.PINE_FOLIAGE,
+        0,
+        false,
+        true
+      );
+      if (spec.snowCoverage > 0) {
+        const snowStartT = 0.14;
+        const snowEndT = Math.min(0.96, 0.72 + spec.snowCoverage * 0.24);
+        const sx0 = p0x + (p1x - p0x) * snowStartT;
+        const sy0 = p0y + (p1y - p0y) * snowStartT + r0 * 0.56;
+        const sz0 = p0z + (p1z - p0z) * snowStartT;
+        const sx1 = p0x + (p1x - p0x) * snowEndT;
+        const sy1 = p0y + (p1y - p0y) * snowEndT + r1 * 0.62 + 0.18 * s;
+        const sz1 = p0z + (p1z - p0z) * snowEndT;
+        mb.addSegmentCylinder(
+          [sx0, sy0, sz0],
+          [sx1, sy1, sz1],
+          r0 * 0.72 * spec.snowCoverage,
+          r1 * 0.65 * spec.snowCoverage,
+          5,
+          snowColor,
+          TexId.SNOW,
+          0,
+          false,
+          true
+        );
+      }
+    }
+  }
   function addPineTree3D(mb, cx, baseY, cz, variant, scale = 1, festiveLights = false) {
-    mb.addSphere(cx, baseY + 0.4, cz, 4.4 * scale, 1.5 * scale, 4.4 * scale, 5, 8, rgb(242, 248, 255), TexId.SNOW, 0.35);
+    const s = scale;
+    const yawOffset = (cx * 0.073 + cz * 0.119) % (Math.PI * 2);
+    mb.addSphere(cx, baseY + 0.35 * s, cz, 4.3 * s, 1.35 * s, 4.3 * s, 4, 8, rgb(242, 248, 255), TexId.SNOW, 0);
     if (variant === 0) {
-      mb.addCylinder(cx, baseY, cz, 2.5 * scale, 1.5 * scale, 9.5 * scale, 8, rgb(92, 58, 33), TexId.WOOD_GRAIN, 0.6);
-      mb.addCone(cx, baseY + 4.5 * scale, cz, 9.4 * scale, 9.5 * scale, 10, rgb(26, 88, 48), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 9.8 * scale, cz, 7.8 * scale, 9 * scale, 10, rgb(34, 108, 58), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 15 * scale, cz, 6 * scale, 8.2 * scale, 9, rgb(44, 126, 68), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 19.8 * scale, cz, 4.2 * scale, 7.2 * scale, 9, rgb(56, 142, 80), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 23 * scale, cz, 2.8 * scale, 4.8 * scale, 8, rgb(246, 250, 255), TexId.SNOW, 0.55);
+      const trunkTop = addOrganicTrunk(
+        mb,
+        cx,
+        baseY,
+        cz,
+        s,
+        23.5 * s,
+        2.2 * s,
+        0.3 * s,
+        rgb(92, 58, 33),
+        TexId.WOOD_GRAIN,
+        yawOffset,
+        4,
+        0.45
+      );
+      mb.addCone(cx, baseY + 5.2 * s, cz, 5.2 * s, 9 * s, 6, rgb(18, 62, 34), TexId.PINE_FOLIAGE, 0);
+      mb.addCone(cx, baseY + 11.2 * s, cz, 4 * s, 8.2 * s, 6, rgb(22, 74, 40), TexId.PINE_FOLIAGE, 0);
+      mb.addCone(cx, baseY + 17 * s, cz, 2.6 * s, 7 * s, 6, rgb(32, 96, 52), TexId.PINE_FOLIAGE, 0);
+      const snowCol = rgb(244, 249, 255);
+      const whorls = [
+        { y: 7.4, count: 6, length: 9.2, droop: 2.8, rBase: 2.45, rTip: 0.42, angleOffset: 0, color: rgb(26, 86, 46), snowCoverage: 0.88 },
+        { y: 11.8, count: 5, length: 7.6, droop: 2.3, rBase: 2.15, rTip: 0.38, angleOffset: 0.58, color: rgb(32, 102, 54), snowCoverage: 0.92 },
+        { y: 15.8, count: 5, length: 5.9, droop: 1.85, rBase: 1.8, rTip: 0.32, angleOffset: 1.15, color: rgb(40, 118, 64), snowCoverage: 0.96 },
+        { y: 19.5, count: 4, length: 4.1, droop: 1.35, rBase: 1.4, rTip: 0.26, angleOffset: 0.35, color: rgb(50, 134, 74), snowCoverage: 1 },
+        { y: 22.4, count: 3, length: 2.5, droop: 0.85, rBase: 1, rTip: 0.2, angleOffset: 0.95, color: rgb(58, 144, 82), snowCoverage: 1 }
+      ];
+      for (const w of whorls) {
+        addBoughWhorl(mb, cx, baseY, cz, s, yawOffset, w, snowCol);
+      }
+      mb.addCone(trunkTop.topX, baseY + 22.8 * s, trunkTop.topZ, 2.3 * s, 4.6 * s, 7, rgb(52, 138, 78), TexId.PINE_FOLIAGE, 0);
+      mb.addCone(trunkTop.topX, baseY + 24.1 * s, trunkTop.topZ, 1.75 * s, 3.6 * s, 7, rgb(246, 250, 255), TexId.SNOW, 0);
       if (festiveLights) {
         const bulbCols = [
           rgb(255, 224, 112),
@@ -11638,35 +12925,113 @@
           rgb(112, 206, 255)
         ];
         for (let i = 0; i < 8; i++) {
-          const ang = i / 8 * Math.PI * 2 + 0.3;
+          const ang = yawOffset + i / 8 * Math.PI * 2 + 0.3;
           const hT = i % 4 * 0.22;
-          const r = (7.4 - hT * 4.5) * scale;
-          const by = baseY + (7.5 + hT * 13.5) * scale;
-          mb.addSphere(cx + Math.cos(ang) * r, by, cz + Math.sin(ang) * r, 0.52 * scale, 0.52 * scale, 0.52 * scale, 5, 6, bulbCols[i % bulbCols.length], TexId.EMISSIVE_GLOW, 0);
+          const r = (7.4 - hT * 4.5) * s;
+          const by = baseY + (7.5 + hT * 13.5) * s;
+          mb.addSphere(
+            cx + Math.cos(ang) * r,
+            by,
+            cz + Math.sin(ang) * r,
+            0.52 * s,
+            0.52 * s,
+            0.52 * s,
+            4,
+            6,
+            bulbCols[i % bulbCols.length],
+            TexId.EMISSIVE_GLOW,
+            0
+          );
         }
       }
     } else if (variant === 1) {
-      addPineTree3D(mb, cx - 3.4 * scale, baseY, cz + 1.5 * scale, 0, 0.74 * scale, festiveLights);
-      addPineTree3D(mb, cx + 3.2 * scale, baseY, cz - 1.2 * scale, 2, 0.88 * scale, false);
+      addPineTree3D(mb, cx - 3.4 * s, baseY, cz + 1.5 * s, 0, 0.74 * s, festiveLights);
+      addPineTree3D(mb, cx + 3.2 * s, baseY, cz - 1.2 * s, 2, 0.88 * s, false);
     } else if (variant === 2) {
-      mb.addCylinder(cx, baseY, cz, 2.1 * scale, 1.3 * scale, 7.5 * scale, 8, rgb(84, 52, 30), TexId.WOOD_GRAIN, 0.6);
-      mb.addCone(cx, baseY + 3.8 * scale, cz, 8 * scale, 11.5 * scale, 10, rgb(32, 102, 74), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 9.8 * scale, cz, 6.2 * scale, 10.5 * scale, 10, rgb(46, 124, 92), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 15.5 * scale, cz, 4.4 * scale, 9 * scale, 9, rgb(60, 144, 108), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 20.2 * scale, cz, 2.8 * scale, 5.2 * scale, 8, rgb(244, 250, 255), TexId.SNOW, 0.55);
+      const trunkTop = addOrganicTrunk(
+        mb,
+        cx,
+        baseY,
+        cz,
+        s,
+        21.5 * s,
+        1.9 * s,
+        0.26 * s,
+        rgb(84, 52, 30),
+        TexId.WOOD_GRAIN,
+        yawOffset + 0.8,
+        3,
+        0.35
+      );
+      mb.addCone(cx, baseY + 4.8 * s, cz, 4.4 * s, 9.5 * s, 6, rgb(22, 74, 54), TexId.PINE_FOLIAGE, 0);
+      mb.addCone(cx, baseY + 11.5 * s, cz, 3.2 * s, 8.8 * s, 6, rgb(32, 96, 70), TexId.PINE_FOLIAGE, 0);
+      const snowCol = rgb(242, 249, 255);
+      const whorls = [
+        { y: 6.6, count: 5, length: 7.8, droop: 2.5, rBase: 2.15, rTip: 0.36, angleOffset: 0.2, color: rgb(30, 96, 70), snowCoverage: 0.9 },
+        { y: 11.4, count: 5, length: 6.2, droop: 2.1, rBase: 1.85, rTip: 0.32, angleOffset: 0.82, color: rgb(42, 118, 88), snowCoverage: 0.95 },
+        { y: 16, count: 4, length: 4.5, droop: 1.5, rBase: 1.45, rTip: 0.26, angleOffset: 0.15, color: rgb(54, 138, 104), snowCoverage: 1 },
+        { y: 19.8, count: 3, length: 2.8, droop: 0.95, rBase: 1.05, rTip: 0.2, angleOffset: 0.9, color: rgb(64, 150, 114), snowCoverage: 1 }
+      ];
+      for (const w of whorls) {
+        addBoughWhorl(mb, cx, baseY, cz, s, yawOffset + 0.8, w, snowCol);
+      }
+      mb.addCone(trunkTop.topX, baseY + 20.6 * s, trunkTop.topZ, 2.2 * s, 4.8 * s, 7, rgb(58, 142, 108), TexId.PINE_FOLIAGE, 0);
+      mb.addCone(trunkTop.topX, baseY + 21.9 * s, trunkTop.topZ, 1.7 * s, 3.8 * s, 7, rgb(244, 250, 255), TexId.SNOW, 0);
     } else if (variant === 3) {
-      mb.addCylinder(cx, baseY, cz, 2.3 * scale, 1.8 * scale, 9 * scale, 8, rgb(132, 70, 38), TexId.WOOD_GRAIN, 0.65);
-      mb.addOrientedBox(cx + 0.6 * scale, baseY + 13.5 * scale, cz, 2.8 * scale, 11 * scale, 2.8 * scale, 0.2, 0.14, rgb(156, 84, 44), TexId.WOOD_GRAIN, 0.6);
-      mb.addSphere(cx - 2.4 * scale, baseY + 18.5 * scale, cz + 0.8 * scale, 6.4 * scale, 3.8 * scale, 6.4 * scale, 6, 9, rgb(34, 98, 52), TexId.PINE_FOLIAGE, 0.7);
-      mb.addSphere(cx + 2.8 * scale, baseY + 20.5 * scale, cz - 1 * scale, 6 * scale, 3.6 * scale, 6 * scale, 6, 9, rgb(46, 118, 64), TexId.PINE_FOLIAGE, 0.7);
-      mb.addSphere(cx + 0.2 * scale, baseY + 22.8 * scale, cz, 5.6 * scale, 2.5 * scale, 5.6 * scale, 6, 9, rgb(246, 250, 255), TexId.SNOW, 0.55);
+      const trunkTop = addOrganicTrunk(
+        mb,
+        cx,
+        baseY,
+        cz,
+        s,
+        19 * s,
+        2.2 * s,
+        1.05 * s,
+        rgb(138, 72, 38),
+        TexId.WOOD_GRAIN,
+        yawOffset + 0.4,
+        4,
+        1.15
+      );
+      const limbBark = rgb(156, 84, 44);
+      const limb1 = [cx - 2.6 * s, baseY + 18.2 * s, cz + 0.9 * s];
+      const limb2 = [cx + 2.8 * s, baseY + 20 * s, cz - 1 * s];
+      const limb3 = [cx + 0.2 * s, baseY + 21.8 * s, cz + 1.2 * s];
+      mb.addSegmentCylinder([trunkTop.topX, baseY + 14.2 * s, trunkTop.topZ], limb1, 0.95 * s, 0.45 * s, 6, limbBark, TexId.WOOD_GRAIN, 0, false, false);
+      mb.addSegmentCylinder([trunkTop.topX, baseY + 15.8 * s, trunkTop.topZ], limb2, 0.88 * s, 0.42 * s, 6, limbBark, TexId.WOOD_GRAIN, 0, false, false);
+      mb.addSegmentCylinder([trunkTop.topX, baseY + 17.6 * s, trunkTop.topZ], limb3, 0.72 * s, 0.35 * s, 5, limbBark, TexId.WOOD_GRAIN, 0, false, false);
+      mb.addOrientedEllipsoid(limb1[0], limb1[1] + 0.4 * s, limb1[2], 6.2 * s, 3.3 * s, 5.4 * s, yawOffset + 0.3, -0.08, 4, 7, rgb(32, 96, 50), TexId.PINE_FOLIAGE, 0);
+      mb.addOrientedEllipsoid(limb2[0], limb2[1] + 0.5 * s, limb2[2], 5.8 * s, 3.1 * s, 5.2 * s, yawOffset - 0.5, 0.06, 4, 7, rgb(44, 114, 62), TexId.PINE_FOLIAGE, 0);
+      mb.addOrientedEllipsoid(limb3[0], limb3[1] + 0.3 * s, limb3[2], 5 * s, 2.7 * s, 4.8 * s, yawOffset + 1.1, -0.04, 4, 7, rgb(52, 126, 70), TexId.PINE_FOLIAGE, 0);
+      mb.addOrientedEllipsoid(limb1[0], limb1[1] + 2.4 * s, limb1[2], 5.1 * s, 1.55 * s, 4.4 * s, yawOffset + 0.3, -0.08, 4, 7, rgb(244, 249, 255), TexId.SNOW, 0);
+      mb.addOrientedEllipsoid(limb2[0], limb2[1] + 2.4 * s, limb2[2], 4.8 * s, 1.5 * s, 4.2 * s, yawOffset - 0.5, 0.06, 4, 7, rgb(246, 250, 255), TexId.SNOW, 0);
+      mb.addOrientedEllipsoid(limb3[0], limb3[1] + 2.1 * s, limb3[2], 4.2 * s, 1.35 * s, 3.9 * s, yawOffset + 1.1, -0.04, 4, 7, rgb(248, 252, 255), TexId.SNOW, 0);
     } else {
-      mb.addCylinder(cx, baseY, cz, 1.9 * scale, 1.2 * scale, 16 * scale, 8, rgb(244, 242, 238), TexId.BIRCH_BARK, 0.65);
-      mb.addOrientedBox(cx - 2.6 * scale, baseY + 13.5 * scale, cz + 0.6 * scale, 1.1 * scale, 7.5 * scale, 1.1 * scale, 0.3, 0.52, rgb(238, 235, 230), TexId.BIRCH_BARK, 0.5);
-      mb.addOrientedBox(cx + 2.6 * scale, baseY + 14.2 * scale, cz - 0.6 * scale, 1.1 * scale, 7 * scale, 1.1 * scale, -0.4, -0.48, rgb(238, 235, 230), TexId.BIRCH_BARK, 0.5);
-      mb.addSphere(cx - 2.2 * scale, baseY + 17.2 * scale, cz + 0.6 * scale, 4.4 * scale, 3.2 * scale, 4.4 * scale, 6, 9, rgb(232, 242, 252), TexId.SNOW, 0.6);
-      mb.addSphere(cx + 2.2 * scale, baseY + 18 * scale, cz - 0.6 * scale, 4.2 * scale, 3 * scale, 4.2 * scale, 6, 9, rgb(236, 245, 255), TexId.SNOW, 0.6);
-      mb.addSphere(cx, baseY + 19.6 * scale, cz, 4.8 * scale, 3.4 * scale, 4.8 * scale, 6, 9, rgb(246, 250, 255), TexId.SNOW, 0.6);
+      const trunkTop = addOrganicTrunk(
+        mb,
+        cx,
+        baseY,
+        cz,
+        s,
+        16.8 * s,
+        1.85 * s,
+        0.85 * s,
+        rgb(244, 242, 238),
+        TexId.BIRCH_BARK,
+        yawOffset + 1.2,
+        3,
+        0.75
+      );
+      const limbBark = rgb(238, 235, 230);
+      const l1 = [cx - 2.8 * s, baseY + 17.2 * s, cz + 0.8 * s];
+      const l2 = [cx + 2.7 * s, baseY + 18 * s, cz - 0.7 * s];
+      const l3 = [cx + 0.2 * s, baseY + 19.6 * s, cz + 0.5 * s];
+      mb.addSegmentCylinder([trunkTop.topX, baseY + 10.8 * s, trunkTop.topZ], l1, 0.75 * s, 0.32 * s, 6, limbBark, TexId.BIRCH_BARK, 0, false, false);
+      mb.addSegmentCylinder([trunkTop.topX, baseY + 11.6 * s, trunkTop.topZ], l2, 0.72 * s, 0.3 * s, 6, limbBark, TexId.BIRCH_BARK, 0, false, false);
+      mb.addSegmentCylinder([trunkTop.topX, baseY + 14 * s, trunkTop.topZ], l3, 0.65 * s, 0.26 * s, 5, limbBark, TexId.BIRCH_BARK, 0, false, false);
+      mb.addOrientedEllipsoid(l1[0], l1[1], l1[2], 4.4 * s, 3 * s, 4 * s, yawOffset + 0.2, 0.08, 4, 7, rgb(232, 242, 252), TexId.SNOW, 0);
+      mb.addOrientedEllipsoid(l2[0], l2[1], l2[2], 4.2 * s, 2.8 * s, 3.8 * s, yawOffset - 0.4, -0.06, 4, 7, rgb(236, 245, 255), TexId.SNOW, 0);
+      mb.addOrientedEllipsoid(l3[0], l3[1], l3[2], 4.8 * s, 3.1 * s, 4.4 * s, yawOffset + 0.8, 0.04, 4, 7, rgb(246, 250, 255), TexId.SNOW, 0);
     }
   }
 
