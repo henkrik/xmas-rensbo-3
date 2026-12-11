@@ -10284,174 +10284,534 @@
 
   // src/rendering/models/weapons/bazooka.ts
   function addBazookaGeometry3D(mb, cx, shoulderY, cz, fx, fz, rx, rz, yaw, scale = 1) {
-    const tubeOlive = rgb(72, 92, 54);
-    const muzzleDark = rgb(36, 42, 48);
-    const sightGold = rgb(228, 178, 62);
-    const rocketWarhead = rgb(212, 46, 38);
     const tx = cx + fx * 1.2 * scale + rx * 3.8 * scale;
     const ty = shoulderY + 1.4 * scale;
     const tz = cz + fz * 1.2 * scale + rz * 3.8 * scale;
-    mb.addOrientedBox(
-      tx,
-      ty,
-      tz,
-      14.5 * scale,
-      2.4 * scale,
-      2.4 * scale,
-      yaw,
-      0,
+    const rightX = -fz;
+    const rightZ = fx;
+    const pt = (f, u, r = 0) => {
+      const fs = f * scale;
+      const us = u * scale;
+      const rs = r * scale;
+      return [
+        tx + fx * fs + rightX * rs,
+        ty + us,
+        tz + fz * fs + rightZ * rs
+      ];
+    };
+    const tubeOlive = rgb(78, 98, 58);
+    const tubeOliveDark = rgb(58, 74, 44);
+    const gunmetal = rgb(54, 60, 72);
+    const steelBright = rgb(124, 134, 150);
+    const steelDark = rgb(24, 28, 36);
+    const brass = rgb(220, 174, 66);
+    const warheadRed = rgb(210, 48, 38);
+    const gripWood = rgb(96, 68, 48);
+    const lensCyan = rgb(118, 212, 238);
+    const majorOutline = 0.26 * scale;
+    const medOutline = 0.22 * scale;
+    mb.addSegmentCylinder(
+      pt(-6.6, 0),
+      pt(6.6, 0),
+      1.12 * scale,
+      1.12 * scale,
+      10,
       tubeOlive,
-      TexId.SOLID,
-      0.45 * scale
+      TexId.METAL_BRUSHED,
+      majorOutline
     );
-    mb.addOrientedBox(
-      tx + fx * 7.2 * scale,
-      ty,
-      tz + fz * 7.2 * scale,
-      1.6 * scale,
-      3 * scale,
-      3 * scale,
-      yaw,
-      0,
-      muzzleDark,
-      TexId.SOLID,
-      0.35 * scale
+    mb.addSegmentCylinder(
+      pt(-1.8, 0),
+      pt(2.6, 0),
+      1.18 * scale,
+      1.18 * scale,
+      10,
+      tubeOliveDark,
+      TexId.METAL_BRUSHED,
+      0
     );
-    mb.addOrientedBox(
-      tx - fx * 7 * scale,
-      ty,
-      tz - fz * 7 * scale,
-      1.6 * scale,
-      2.85 * scale,
-      2.85 * scale,
-      yaw,
-      0,
-      muzzleDark,
-      TexId.SOLID,
-      0.35 * scale
+    for (const bf of [-4.2, 0.2, 4.4]) {
+      mb.addSegmentCylinder(
+        pt(bf - 0.32, 0),
+        pt(bf + 0.32, 0),
+        1.26 * scale,
+        1.26 * scale,
+        10,
+        gunmetal,
+        TexId.METAL_BRUSHED,
+        medOutline
+      );
+    }
+    const [srx, sry, srz] = pt(-1.2, -1.24);
+    mb.addOrientedBox(srx, sry, srz, 2.4 * scale, 0.42 * scale, 1.35 * scale, yaw, 0, gunmetal, TexId.SOLID, medOutline);
+    mb.addSegmentCylinder(
+      pt(-8.45, 0),
+      pt(-6.55, 0),
+      1.62 * scale,
+      1.08 * scale,
+      10,
+      gunmetal,
+      TexId.METAL_BRUSHED,
+      majorOutline
     );
-    mb.addSphere(
-      tx + fx * 8.1 * scale,
-      ty,
-      tz + fz * 8.1 * scale,
-      1 * scale,
-      0.9 * scale,
-      0.9 * scale,
-      6,
-      6,
-      rocketWarhead,
-      TexId.SOLID,
-      0.25 * scale
+    mb.addSegmentCylinder(
+      pt(-8.62, 0),
+      pt(-8.36, 0),
+      1.7 * scale,
+      1.68 * scale,
+      10,
+      steelBright,
+      TexId.METAL_BRUSHED,
+      medOutline
     );
-    mb.addOrientedBox(
-      tx + fx * 1.8 * scale,
-      ty - 1.9 * scale,
-      tz + fz * 1.8 * scale,
-      1.2 * scale,
-      2.2 * scale,
-      0.9 * scale,
-      yaw,
-      0,
-      muzzleDark,
+    mb.addSegmentCylinder(
+      pt(-8.66, 0),
+      pt(-8.54, 0),
+      1.28 * scale,
+      1.28 * scale,
+      8,
+      steelDark,
       TexId.SOLID,
-      0.3 * scale
+      0
     );
-    mb.addOrientedBox(
-      tx + fx * 2.2 * scale - rx * 1.4 * scale,
-      ty + 1.35 * scale,
-      tz + fz * 2.2 * scale - rz * 1.4 * scale,
-      2.4 * scale,
-      1 * scale,
-      0.9 * scale,
-      yaw,
-      0,
-      sightGold,
+    mb.addSegmentCylinder(
+      pt(6.35, 0),
+      pt(7.45, 0),
+      1.34 * scale,
+      1.34 * scale,
+      10,
+      gunmetal,
+      TexId.METAL_BRUSHED,
+      majorOutline
+    );
+    mb.addSegmentCylinder(
+      pt(6.62, 0),
+      pt(6.98, 0),
+      1.88 * scale,
+      1.84 * scale,
+      10,
+      steelBright,
+      TexId.METAL_BRUSHED,
+      medOutline
+    );
+    mb.addSegmentCylinder(
+      pt(7.38, 0),
+      pt(7.52, 0),
+      0.96 * scale,
+      0.96 * scale,
+      8,
+      steelDark,
       TexId.SOLID,
-      0.3 * scale
+      0
     );
+    mb.addSegmentCylinder(
+      pt(7.15, 0),
+      pt(8.55, 0),
+      0.86 * scale,
+      0.42 * scale,
+      8,
+      warheadRed,
+      TexId.SOLID,
+      medOutline
+    );
+    mb.addSegmentCylinder(
+      pt(8.52, 0),
+      pt(9.18, 0),
+      0.42 * scale,
+      0.08 * scale,
+      8,
+      brass,
+      TexId.METAL_BRUSHED,
+      medOutline
+    );
+    const [fTopX, fTopY, fTopZ] = pt(7.58, 0.78);
+    mb.addOrientedBox(fTopX, fTopY, fTopZ, 0.78 * scale, 0.56 * scale, 0.1 * scale, yaw, 0, steelBright, TexId.METAL_BRUSHED, 0);
+    const [fBotX, fBotY, fBotZ] = pt(7.58, -0.78);
+    mb.addOrientedBox(fBotX, fBotY, fBotZ, 0.78 * scale, 0.56 * scale, 0.1 * scale, yaw, 0, steelBright, TexId.METAL_BRUSHED, 0);
+    for (const side of [-1, 1]) {
+      const [fsx, fsy, fsz] = pt(7.58, 0, side * 0.78);
+      mb.addOrientedBox(fsx, fsy, fsz, 0.78 * scale, 0.1 * scale, 0.56 * scale, yaw, 0, steelBright, TexId.METAL_BRUSHED, 0);
+    }
+    const [sbx, sby, sbz] = pt(2.2, 0.68, -1.05);
+    mb.addOrientedBox(sbx, sby, sbz, 1.2 * scale, 0.48 * scale, 0.92 * scale, yaw, 0, gunmetal, TexId.METAL_BRUSHED, 0);
+    mb.addSegmentCylinder(
+      pt(1.15, 1.08, -1.52),
+      pt(3.35, 1.08, -1.52),
+      0.38 * scale,
+      0.42 * scale,
+      8,
+      gunmetal,
+      TexId.METAL_BRUSHED,
+      medOutline
+    );
+    mb.addSegmentCylinder(
+      pt(3.32, 1.08, -1.52),
+      pt(3.82, 1.08, -1.52),
+      0.44 * scale,
+      0.54 * scale,
+      8,
+      brass,
+      TexId.METAL_BRUSHED,
+      medOutline
+    );
+    mb.addSegmentCylinder(
+      pt(0.82, 1.08, -1.52),
+      pt(1.18, 1.08, -1.52),
+      0.48 * scale,
+      0.4 * scale,
+      8,
+      brass,
+      TexId.METAL_BRUSHED,
+      0
+    );
+    mb.addSegmentCylinder(
+      pt(3.8, 1.08, -1.52),
+      pt(3.86, 1.08, -1.52),
+      0.4 * scale,
+      0.4 * scale,
+      8,
+      lensCyan,
+      TexId.SOLID,
+      0
+    );
+    const [tgx, tgy, tgz] = pt(1.65, -1.88);
+    mb.addOrientedBox(tgx, tgy, tgz, 1.05 * scale, 2.05 * scale, 0.78 * scale, yaw, -0.14, gunmetal, TexId.METAL_BRUSHED, medOutline);
+    for (const side of [-1, 1]) {
+      const [wx, wy, wz] = pt(1.65, -1.92, side * 0.4);
+      mb.addOrientedBox(wx, wy, wz, 0.88 * scale, 1.65 * scale, 0.12 * scale, yaw, -0.14, gripWood, TexId.SOLID, 0);
+    }
+    const [gdX, gdY, gdZ] = pt(2.45, -1.48);
+    mb.addOrientedBox(gdX, gdY, gdZ, 0.85 * scale, 0.12 * scale, 0.34 * scale, yaw, 0, gunmetal, TexId.METAL_BRUSHED, 0);
+    const [trX, trY, trZ] = pt(2.38, -1.24);
+    mb.addOrientedBox(trX, trY, trZ, 0.14 * scale, 0.38 * scale, 0.16 * scale, yaw, 0, brass, TexId.METAL_BRUSHED, 0);
+    const [fgx, fgy, fgz] = pt(4.45, -1.78);
+    mb.addOrientedBox(fgx, fgy, fgz, 0.82 * scale, 1.65 * scale, 0.7 * scale, yaw, 0.12, gunmetal, TexId.METAL_BRUSHED, medOutline);
+    for (const sf of [-4.2, 4.4]) {
+      const [sx, sy, sz] = pt(sf, -1.38);
+      mb.addOrientedBox(sx, sy, sz, 0.42 * scale, 0.34 * scale, 0.56 * scale, yaw, 0, steelBright, TexId.METAL_BRUSHED, 0);
+    }
   }
 
   // src/rendering/models/weapons/flamethrower.ts
-  function addFlamethrowerGeometry3D(mb, hx, hy, hz, dirX, dirY, dirZ, upGX, upGY, upGZ, rx, rz, yaw, gunPitch, scale = 1) {
-    const barrelDark = rgb(44, 48, 56);
-    const tankRed = rgb(212, 46, 36);
-    const brass = rgb(228, 178, 62);
-    const nozzleDark = rgb(28, 30, 36);
+  function addFlamethrowerGeometry3D(mb, hx, hy, hz, dirX, dirY, dirZ, upGX, upGY, upGZ, _rx, _rz, yaw, gunPitch, scale = 1) {
+    const rightX = dirY * upGZ - dirZ * upGY;
+    const rightY = dirZ * upGX - dirX * upGZ;
+    const rightZ = dirX * upGY - dirY * upGX;
+    const pt = (f, u, r = 0) => {
+      const fs = f * scale;
+      const us = u * scale;
+      const rs = r * scale;
+      return [
+        hx + dirX * fs + upGX * us + rightX * rs,
+        hy + dirY * fs + upGY * us + rightY * rs,
+        hz + dirZ * fs + upGZ * us + rightZ * rs
+      ];
+    };
+    const barrelDark = rgb(46, 52, 62);
+    const gunmetal = rgb(72, 80, 94);
+    const steelBright = rgb(126, 136, 154);
+    const steelDark = rgb(24, 28, 36);
+    const tankCrimson = rgb(206, 44, 38);
+    const tankHighlight = rgb(232, 74, 58);
+    const brass = rgb(222, 174, 64);
+    const brassDark = rgb(166, 120, 40);
+    const hoseCopper = rgb(172, 114, 68);
+    const gripRubber = rgb(54, 48, 46);
+    const dialCream = rgb(242, 236, 218);
+    const flameOuter = rgb(255, 136, 30);
+    const flameCore = rgb(255, 232, 132);
+    const majorOutline = 0.26 * scale;
+    const medOutline = 0.22 * scale;
+    const [rcx, rcy, rcz] = pt(0.95, 1.25);
     mb.addOrientedBox(
-      hx + dirX * 2.5 * scale + upGX * 1.2 * scale,
-      hy + dirY * 2.5 * scale + upGY * 1.2 * scale,
-      hz + dirZ * 2.5 * scale + upGZ * 1.2 * scale,
-      7.8 * scale,
-      1.7 * scale,
-      1.5 * scale,
+      rcx,
+      rcy,
+      rcz,
+      4.2 * scale,
+      1.45 * scale,
+      1.38 * scale,
       yaw,
       gunPitch,
       barrelDark,
-      TexId.SOLID,
-      0.45 * scale
+      TexId.METAL_BRUSHED,
+      majorOutline
     );
+    const [tcx, tcy, tcz] = pt(0.95, 2.04);
     mb.addOrientedBox(
-      hx + dirX * 1.4 * scale - upGX * 0.8 * scale + rx * 0.9 * scale,
-      hy + dirY * 1.4 * scale - upGY * 0.8 * scale,
-      hz + dirZ * 1.4 * scale - upGZ * 0.8 * scale + rz * 0.9 * scale,
-      4.6 * scale,
-      2.1 * scale,
-      1.9 * scale,
+      tcx,
+      tcy,
+      tcz,
+      3.9 * scale,
+      0.24 * scale,
+      1.04 * scale,
       yaw,
       gunPitch,
-      tankRed,
-      TexId.SOLID,
-      0.45 * scale
+      gunmetal,
+      TexId.METAL_BRUSHED,
+      medOutline
     );
+    const [chx, chy, chz] = pt(0.85, 2.66);
     mb.addOrientedBox(
-      hx - dirX * 0.2 * scale - upGX * 0.5 * scale,
-      hy - dirY * 0.2 * scale - upGY * 0.5 * scale,
-      hz - dirZ * 0.2 * scale - upGZ * 0.5 * scale,
-      1.3 * scale,
+      chx,
+      chy,
+      chz,
+      2.7 * scale,
+      0.24 * scale,
+      0.34 * scale,
+      yaw,
+      gunPitch,
+      gunmetal,
+      TexId.METAL_BRUSHED,
+      medOutline
+    );
+    for (const sf of [-0.25, 1.95]) {
+      const [sx, sy, sz] = pt(sf, 2.34);
+      mb.addOrientedBox(
+        sx,
+        sy,
+        sz,
+        0.34 * scale,
+        0.52 * scale,
+        0.32 * scale,
+        yaw,
+        gunPitch,
+        steelBright,
+        TexId.METAL_BRUSHED,
+        0
+      );
+    }
+    mb.addSegmentCylinder(
+      pt(3, 1.25),
+      pt(6.25, 1.25),
+      0.72 * scale,
+      0.66 * scale,
+      8,
+      gunmetal,
+      TexId.METAL_BRUSHED,
+      majorOutline
+    );
+    const [vtTopX, vtTopY, vtTopZ] = pt(4.62, 1.94);
+    mb.addOrientedBox(vtTopX, vtTopY, vtTopZ, 2.3 * scale, 0.08 * scale, 0.22 * scale, yaw, gunPitch, steelDark, TexId.SOLID, 0);
+    const [vtBotX, vtBotY, vtBotZ] = pt(4.62, 0.56);
+    mb.addOrientedBox(vtBotX, vtBotY, vtBotZ, 2.3 * scale, 0.08 * scale, 0.22 * scale, yaw, gunPitch, steelDark, TexId.SOLID, 0);
+    for (const side of [-1, 1]) {
+      const [vsx, vsy, vsz] = pt(4.62, 1.25, side * 0.69);
+      mb.addOrientedBox(vsx, vsy, vsz, 2.3 * scale, 0.22 * scale, 0.08 * scale, yaw, gunPitch, steelDark, TexId.SOLID, 0);
+    }
+    for (const bf of [3.2, 4.55, 5.85]) {
+      mb.addSegmentCylinder(
+        pt(bf - 0.18, 1.25),
+        pt(bf + 0.18, 1.25),
+        0.84 * scale,
+        0.84 * scale,
+        8,
+        brass,
+        TexId.METAL_BRUSHED,
+        medOutline
+      );
+    }
+    for (const side of [-1, 1]) {
+      const rTank = side * 0.78;
+      mb.addSegmentCylinder(
+        pt(-0.45, -0.58, rTank),
+        pt(3.15, -0.58, rTank),
+        0.72 * scale,
+        0.72 * scale,
+        8,
+        tankCrimson,
+        TexId.SOLID,
+        majorOutline
+      );
+      mb.addSegmentCylinder(
+        pt(3.15, -0.58, rTank),
+        pt(3.55, -0.58, rTank),
+        0.72 * scale,
+        0.34 * scale,
+        8,
+        tankHighlight,
+        TexId.SOLID,
+        medOutline
+      );
+      mb.addSegmentCylinder(
+        pt(-0.82, -0.58, rTank),
+        pt(-0.45, -0.58, rTank),
+        0.36 * scale,
+        0.72 * scale,
+        8,
+        tankCrimson,
+        TexId.SOLID,
+        medOutline
+      );
+      for (const sf of [0.35, 2.35]) {
+        mb.addSegmentCylinder(
+          pt(sf - 0.16, -0.58, rTank),
+          pt(sf + 0.16, -0.58, rTank),
+          0.79 * scale,
+          0.79 * scale,
+          8,
+          brass,
+          TexId.METAL_BRUSHED,
+          0
+        );
+      }
+    }
+    const [mnx, mny, mnz] = pt(1.35, 0.25);
+    mb.addOrientedBox(
+      mnx,
+      mny,
+      mnz,
       2.6 * scale,
-      1 * scale,
+      0.58 * scale,
+      1.4 * scale,
       yaw,
       gunPitch,
-      nozzleDark,
-      TexId.SOLID,
-      0.35 * scale
+      brassDark,
+      TexId.METAL_BRUSHED,
+      medOutline
     );
-    mb.addOrientedBox(
-      hx + dirX * 5.6 * scale + upGX * 1.2 * scale,
-      hy + dirY * 5.6 * scale + upGY * 1.2 * scale,
-      hz + dirZ * 5.6 * scale + upGZ * 1.2 * scale,
-      1.2 * scale,
-      2 * scale,
-      1.8 * scale,
-      yaw,
-      gunPitch,
+    mb.addSegmentCylinder(
+      pt(0.6, 0.36, -0.7),
+      pt(0.6, 0.36, -1.04),
+      0.42 * scale,
+      0.42 * scale,
+      8,
       brass,
       TexId.METAL_BRUSHED,
-      0.35 * scale
+      0
     );
+    mb.addSegmentCylinder(
+      pt(0.6, 0.36, -1.02),
+      pt(0.6, 0.36, -1.08),
+      0.32 * scale,
+      0.32 * scale,
+      8,
+      dialCream,
+      TexId.SOLID,
+      0
+    );
+    const [ndx, ndy, ndz] = pt(0.66, 0.42, -1.1);
+    mb.addOrientedBox(ndx, ndy, ndz, 0.22 * scale, 0.06 * scale, 0.04 * scale, yaw, gunPitch, tankCrimson, TexId.SOLID, 0);
+    const hosePts = [
+      pt(-0.68, -0.45, 0.84),
+      pt(-1.38, -0.15, 0.98),
+      pt(-1.55, 0.58, 0.88),
+      pt(-1.12, 1.18, 0.68)
+    ];
+    for (let i = 0; i < hosePts.length - 1; i++) {
+      mb.addSegmentCylinder(
+        hosePts[i],
+        hosePts[i + 1],
+        0.18 * scale,
+        0.18 * scale,
+        6,
+        hoseCopper,
+        TexId.METAL_BRUSHED,
+        0
+      );
+    }
+    mb.addSegmentCylinder(pt(-0.82, -0.42, 0.82), pt(-0.56, -0.48, 0.84), 0.24 * scale, 0.24 * scale, 6, brass, TexId.METAL_BRUSHED, 0);
+    mb.addSegmentCylinder(pt(-1.2, 1.18, 0.68), pt(-0.92, 1.22, 0.66), 0.24 * scale, 0.24 * scale, 6, brass, TexId.METAL_BRUSHED, 0);
+    const [rgx, rgy, rgz] = pt(-0.35, -0.45);
     mb.addOrientedBox(
-      hx + dirX * 7.2 * scale + upGX * 1.2 * scale,
-      hy + dirY * 7.2 * scale + upGY * 1.2 * scale,
-      hz + dirZ * 7.2 * scale + upGZ * 1.2 * scale,
-      2.2 * scale,
-      1.25 * scale,
-      1.25 * scale,
+      rgx,
+      rgy,
+      rgz,
+      0.96 * scale,
+      2.15 * scale,
+      0.72 * scale,
+      yaw,
+      gunPitch - 0.16,
+      gripRubber,
+      TexId.SOLID,
+      medOutline
+    );
+    const [tgx, tgy, tgz] = pt(0.42, 0.12);
+    mb.addOrientedBox(tgx, tgy, tgz, 0.88 * scale, 0.12 * scale, 0.34 * scale, yaw, gunPitch, barrelDark, TexId.METAL_BRUSHED, 0);
+    const [trx, tryY, trz] = pt(0.35, 0.38);
+    mb.addOrientedBox(trx, tryY, trz, 0.16 * scale, 0.42 * scale, 0.16 * scale, yaw, gunPitch, brass, TexId.METAL_BRUSHED, 0);
+    const [fgx, fgy, fgz] = pt(4.1, 0.02);
+    mb.addOrientedBox(
+      fgx,
+      fgy,
+      fgz,
+      0.76 * scale,
+      1.42 * scale,
+      0.66 * scale,
+      yaw,
+      gunPitch + 0.12,
+      gripRubber,
+      TexId.SOLID,
+      medOutline
+    );
+    mb.addSegmentCylinder(
+      pt(6.22, 1.25),
+      pt(7.65, 1.25),
+      0.58 * scale,
+      0.82 * scale,
+      8,
+      barrelDark,
+      TexId.METAL_BRUSHED,
+      majorOutline
+    );
+    mb.addSegmentCylinder(
+      pt(7.62, 1.25),
+      pt(7.72, 1.25),
+      0.58 * scale,
+      0.58 * scale,
+      8,
+      steelDark,
+      TexId.SOLID,
+      0
+    );
+    mb.addSegmentCylinder(
+      pt(5.85, 0.52),
+      pt(7.75, 0.56),
+      0.12 * scale,
+      0.12 * scale,
+      6,
+      brass,
+      TexId.METAL_BRUSHED,
+      0
+    );
+    mb.addSegmentCylinder(
+      pt(7.75, 0.56),
+      pt(8.22, 0.96),
+      0.12 * scale,
+      0.1 * scale,
+      6,
+      brass,
+      TexId.METAL_BRUSHED,
+      0
+    );
+    const [flx, fly, flz] = pt(8.48, 1.38);
+    mb.addOrientedEllipsoid(
+      flx,
+      fly,
+      flz,
+      0.58 * scale,
+      0.72 * scale,
+      0.46 * scale,
       yaw,
       gunPitch,
-      nozzleDark,
-      TexId.METAL_BRUSHED,
-      0.35 * scale
+      5,
+      7,
+      flameOuter,
+      TexId.EMISSIVE_GLOW,
+      0
     );
-    mb.addSphere(
-      hx + dirX * 8.6 * scale + upGX * 1.45 * scale,
-      hy + dirY * 8.6 * scale + upGY * 1.45 * scale,
-      hz + dirZ * 8.6 * scale + upGZ * 1.45 * scale,
-      0.7 * scale,
-      0.7 * scale,
-      0.7 * scale,
+    const [fcx, fcy, fcz] = pt(8.42, 1.28);
+    mb.addOrientedEllipsoid(
+      fcx,
+      fcy,
+      fcz,
+      0.32 * scale,
+      0.42 * scale,
+      0.26 * scale,
+      yaw,
+      gunPitch,
+      4,
       6,
-      6,
-      rgb(255, 168, 48),
+      flameCore,
       TexId.EMISSIVE_GLOW,
       0
     );
@@ -10459,62 +10819,251 @@
 
   // src/rendering/models/weapons/katana.ts
   function addKatanaGeometry3D(mb, hx, hy, hz, dirX, dirY, dirZ, upGX, upGY, upGZ, yaw, pitch, scale = 1) {
-    const wrapDark = rgb(24, 24, 32);
-    const goldGuard = rgb(232, 186, 62);
-    const steelBlade = rgb(224, 234, 246);
-    const steelEdge = rgb(248, 252, 255);
+    const rightX = dirY * upGZ - dirZ * upGY;
+    const rightY = dirZ * upGX - dirX * upGZ;
+    const rightZ = dirX * upGY - dirY * upGX;
+    const pt = (f, u, r = 0) => {
+      const fs = f * scale;
+      const us = u * scale;
+      const rs = r * scale;
+      return [
+        hx + dirX * fs + upGX * us + rightX * rs,
+        hy + dirY * fs + upGY * us + rightY * rs,
+        hz + dirZ * fs + upGZ * us + rightZ * rs
+      ];
+    };
+    const wrapIndigo = rgb(30, 34, 52);
+    const wrapHighlight = rgb(52, 58, 84);
+    const rayskinIvory = rgb(232, 224, 206);
+    const bronzeDark = rgb(164, 118, 42);
+    const goldBright = rgb(236, 192, 72);
+    const darkRecess = rgb(22, 24, 34);
+    const bladeSpine = rgb(146, 160, 180);
+    const bladeFlat = rgb(212, 224, 238);
+    const bladeEdge = rgb(248, 252, 255);
+    const majorOutline = 0.24 * scale;
+    const medOutline = 0.21 * scale;
+    mb.addSegmentCylinder(
+      pt(-3.42, 0),
+      pt(-3.04, 0),
+      0.42 * scale,
+      0.46 * scale,
+      8,
+      bronzeDark,
+      TexId.METAL_BRUSHED,
+      medOutline
+    );
+    mb.addSegmentCylinder(
+      pt(-3.1, 0),
+      pt(-2.96, 0),
+      0.49 * scale,
+      0.49 * scale,
+      8,
+      goldBright,
+      TexId.METAL_BRUSHED,
+      0
+    );
+    const [tkx, tky, tkz] = pt(-1.32, 0);
     mb.addOrientedBox(
-      hx - dirX * 1.4 * scale,
-      hy - dirY * 1.4 * scale,
-      hz - dirZ * 1.4 * scale,
-      3.6 * scale,
-      0.75 * scale,
-      0.75 * scale,
+      tkx,
+      tky,
+      tkz,
+      3.32 * scale,
+      0.84 * scale,
+      0.66 * scale,
       yaw,
       pitch,
-      wrapDark,
+      wrapIndigo,
       TexId.SOLID,
-      0.35 * scale
+      majorOutline
     );
+    const wrapOffsets = [-2.55, -2.02, -1.49, -0.96, -0.43];
+    for (const wf of wrapOffsets) {
+      const [bx, by, bz] = pt(wf, 0);
+      mb.addOrientedBox(
+        bx,
+        by,
+        bz,
+        0.24 * scale,
+        0.9 * scale,
+        0.72 * scale,
+        yaw,
+        pitch,
+        wrapHighlight,
+        TexId.SOLID,
+        0
+      );
+      for (const side of [-1, 1]) {
+        const [dx, dy, dz] = pt(wf + 0.26, 0, side * 0.34);
+        mb.addOrientedBox(
+          dx,
+          dy,
+          dz,
+          0.22 * scale,
+          0.28 * scale,
+          0.06 * scale,
+          yaw,
+          pitch,
+          rayskinIvory,
+          TexId.SOLID,
+          0
+        );
+      }
+    }
+    mb.addSegmentCylinder(
+      pt(0.24, 0),
+      pt(0.56, 0),
+      0.5 * scale,
+      0.54 * scale,
+      8,
+      goldBright,
+      TexId.METAL_BRUSHED,
+      medOutline
+    );
+    mb.addSegmentCylinder(
+      pt(0.56, 0),
+      pt(0.84, 0),
+      1.12 * scale,
+      1.12 * scale,
+      10,
+      bronzeDark,
+      TexId.METAL_BRUSHED,
+      majorOutline
+    );
+    mb.addSegmentCylinder(
+      pt(0.62, 0),
+      pt(0.78, 0),
+      1.22 * scale,
+      1.22 * scale,
+      10,
+      goldBright,
+      TexId.METAL_BRUSHED,
+      0
+    );
+    for (const uOff of [-0.62, 0.62]) {
+      const [sx, sy, sz] = pt(0.7, uOff);
+      mb.addOrientedBox(
+        sx,
+        sy,
+        sz,
+        0.32 * scale,
+        0.26 * scale,
+        0.38 * scale,
+        yaw,
+        pitch,
+        darkRecess,
+        TexId.SOLID,
+        0
+      );
+    }
+    const [hbx, hby, hbz] = pt(1.16, 0.04);
     mb.addOrientedBox(
-      hx + dirX * 0.65 * scale,
-      hy + dirY * 0.65 * scale,
-      hz + dirZ * 0.65 * scale,
-      0.45 * scale,
-      2.1 * scale,
-      2.1 * scale,
+      hbx,
+      hby,
+      hbz,
+      0.66 * scale,
+      1.04 * scale,
+      0.44 * scale,
       yaw,
       pitch,
-      goldGuard,
+      goldBright,
       TexId.METAL_BRUSHED,
-      0.35 * scale
+      medOutline
     );
-    mb.addOrientedBox(
-      hx + dirX * 6.8 * scale + upGX * 0.15 * scale,
-      hy + dirY * 6.8 * scale + upGY * 0.15 * scale,
-      hz + dirZ * 6.8 * scale + upGZ * 0.15 * scale,
-      11.8 * scale,
-      0.95 * scale,
-      0.32 * scale,
-      yaw,
-      pitch,
-      steelBlade,
-      TexId.METAL_BRUSHED,
-      0.4 * scale
-    );
-    mb.addOrientedBox(
-      hx + dirX * 13.4 * scale + upGX * 0.25 * scale,
-      hy + dirY * 13.4 * scale + upGY * 0.25 * scale,
-      hz + dirZ * 13.4 * scale + upGZ * 0.25 * scale,
-      2.2 * scale,
-      0.65 * scale,
-      0.26 * scale,
-      yaw,
-      pitch - 0.12,
-      steelEdge,
-      TexId.METAL_BRUSHED,
-      0.3 * scale
-    );
+    const stations = [
+      { f: 1.44, uCenter: 0.04, halfH: 0.48, spineW: 0.14, ridgeW: 0.19 },
+      { f: 3.7, uCenter: 0.07, halfH: 0.46, spineW: 0.13, ridgeW: 0.18 },
+      { f: 6.1, uCenter: 0.14, halfH: 0.44, spineW: 0.12, ridgeW: 0.17 },
+      { f: 8.5, uCenter: 0.25, halfH: 0.41, spineW: 0.11, ridgeW: 0.16 },
+      { f: 10.9, uCenter: 0.4, halfH: 0.38, spineW: 0.1, ridgeW: 0.14 },
+      { f: 13, uCenter: 0.56, halfH: 0.34, spineW: 0.09, ridgeW: 0.12 }
+    ];
+    const stationPts = (s) => {
+      const topU = s.uCenter + s.halfH;
+      const ridgeU = s.uCenter + s.halfH * 0.28;
+      const edgeU = s.uCenter - s.halfH;
+      return {
+        muneL: pt(s.f, topU, -s.spineW),
+        muneR: pt(s.f, topU, s.spineW),
+        shinL: pt(s.f, ridgeU, -s.ridgeW),
+        shinR: pt(s.f, ridgeU, s.ridgeW),
+        ha: pt(s.f, edgeU, 0)
+      };
+    };
+    const computeNormal = (a, b, c) => {
+      const ux = b[0] - a[0];
+      const uy = b[1] - a[1];
+      const uz = b[2] - a[2];
+      const vx = c[0] - a[0];
+      const vy = c[1] - a[1];
+      const vz = c[2] - a[2];
+      const nx = uy * vz - uz * vy;
+      const ny = uz * vx - ux * vz;
+      const nz = ux * vy - uy * vx;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      return [nx / len, ny / len, nz / len];
+    };
+    for (let i = 0; i < stations.length - 1; i++) {
+      const a = stationPts(stations[i]);
+      const b = stationPts(stations[i + 1]);
+      mb.addQuad(
+        a.muneL,
+        b.muneL,
+        b.muneR,
+        a.muneR,
+        computeNormal(a.muneL, b.muneL, b.muneR),
+        bladeSpine,
+        TexId.METAL_BRUSHED,
+        medOutline
+      );
+      mb.addQuad(
+        a.muneR,
+        b.muneR,
+        b.shinR,
+        a.shinR,
+        computeNormal(a.muneR, b.muneR, b.shinR),
+        bladeFlat,
+        TexId.METAL_BRUSHED,
+        medOutline
+      );
+      mb.addQuad(
+        a.shinR,
+        b.shinR,
+        b.ha,
+        a.ha,
+        computeNormal(a.shinR, b.shinR, b.ha),
+        bladeEdge,
+        TexId.METAL_BRUSHED,
+        medOutline
+      );
+      mb.addQuad(
+        a.shinL,
+        b.shinL,
+        b.muneL,
+        a.muneL,
+        computeNormal(a.shinL, b.shinL, b.muneL),
+        bladeFlat,
+        TexId.METAL_BRUSHED,
+        medOutline
+      );
+      mb.addQuad(
+        a.ha,
+        b.ha,
+        b.shinL,
+        a.shinL,
+        computeNormal(a.ha, b.ha, b.shinL),
+        bladeEdge,
+        TexId.METAL_BRUSHED,
+        medOutline
+      );
+    }
+    const last = stationPts(stations[stations.length - 1]);
+    const tip = pt(14.75, 0.88, 0);
+    mb.addTriangle(last.muneL, tip, last.muneR, bladeSpine, TexId.METAL_BRUSHED, medOutline);
+    mb.addTriangle(last.muneR, tip, last.shinR, bladeFlat, TexId.METAL_BRUSHED, medOutline);
+    mb.addTriangle(last.shinR, tip, last.ha, bladeEdge, TexId.METAL_BRUSHED, medOutline);
+    mb.addTriangle(last.shinL, tip, last.muneL, bladeFlat, TexId.METAL_BRUSHED, medOutline);
+    mb.addTriangle(last.ha, tip, last.shinL, bladeEdge, TexId.METAL_BRUSHED, medOutline);
   }
 
   // src/rendering/models/weapons/uzi.ts
@@ -16203,98 +16752,374 @@
   function addBodyArmor3D(opaque, translucent, cx, cz, elapsedTime) {
     const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 5);
     translucent.addShadowDisc(cx, 0.03, cz, 6.2 + pulse * 0.5, 6.2 + pulse * 0.5, 0.35);
-    opaque.addTorus(cx, 0.25, cz, 5.4, 0.32, 16, 6, "y", rgb(30, 58, 138), TexId.SOLID, 0.2);
+    translucent.addTorus(
+      cx,
+      0.22,
+      cz,
+      5.4,
+      0.28,
+      16,
+      5,
+      "y",
+      rgb(62, 132, 255, 0.78),
+      TexId.EMISSIVE_GLOW,
+      0
+    );
     const bob = Math.sin(elapsedTime * 3.2) * 0.55;
-    const navyMain = rgb(24, 48, 112);
-    const navyPlate = rgb(38, 72, 152);
-    const strapDark = rgb(26, 30, 38);
-    opaque.addBox(cx - 2.9, 1.4 + bob, cz - 1.5, 5.8, 5.4, 3, navyMain, TexId.FABRIC, 0.6);
-    opaque.addBox(cx - 2.1, 2.2 + bob, cz - 1.8, 4.2, 3.6, 3.6, navyPlate, TexId.SOLID, 0.5);
-    opaque.addBox(cx - 2.6, 6.8 + bob, cz - 1.2, 1.3, 1.5, 2.4, strapDark, TexId.SOLID, 0.4);
-    opaque.addBox(cx + 1.3, 6.8 + bob, cz - 1.2, 1.3, 1.5, 2.4, strapDark, TexId.SOLID, 0.4);
+    const baseY = 1.4 + bob;
+    const navyDark = rgb(20, 36, 78);
+    const navyMain = rgb(28, 50, 108);
+    const plateBlue = rgb(48, 82, 152);
+    const plateSlate = rgb(58, 76, 114);
+    const plateHighlight = rgb(78, 116, 184);
+    const strapDark = rgb(28, 34, 46);
+    const pouchNavy = rgb(32, 44, 72);
+    const brassGold = rgb(212, 174, 78);
+    const steelBuckle = rgb(164, 176, 194);
+    opaque.addBeveledBox(cx, baseY, cz, 5.2, 2, 2.8, 0.35, navyDark, TexId.FABRIC, 0.24);
+    opaque.addBeveledBox(cx, baseY + 1.85, cz, 5.8, 3.6, 3.1, 0.45, navyMain, TexId.FABRIC, 0.26);
+    for (const sx of [-1, 1]) {
+      opaque.addBox(cx + sx * 2.82, baseY + 0.35, cz, 0.45, 2.1, 2.55, strapDark, TexId.FABRIC, 0.22);
+    }
+    opaque.addBeveledBox(cx, baseY + 2.35, cz + 1.35, 4.1, 2.75, 0.75, 0.32, plateBlue, TexId.METAL_BRUSHED, 0.24);
+    opaque.addBox(cx, baseY + 2.65, cz + 1.72, 1.05, 2.1, 0.26, plateHighlight, TexId.METAL_BRUSHED, 0);
+    opaque.addOrientedBox(
+      cx,
+      baseY + 4.05,
+      cz + 1.85,
+      0.82,
+      0.82,
+      0.22,
+      0,
+      Math.PI * 0.25,
+      brassGold,
+      TexId.METAL_BRUSHED,
+      0
+    );
+    opaque.addBeveledBox(cx, baseY + 0.55, cz + 1.25, 3.5, 1.65, 0.65, 0.25, plateSlate, TexId.METAL_BRUSHED, 0.22);
+    opaque.addBeveledBox(cx, baseY + 2.35, cz - 1.35, 4.1, 2.75, 0.75, 0.32, plateBlue, TexId.METAL_BRUSHED, 0.24);
+    opaque.addBox(cx, baseY + 2.55, cz - 1.72, 0.95, 2.25, 0.26, plateHighlight, TexId.METAL_BRUSHED, 0);
+    opaque.addBeveledBox(cx, baseY + 0.55, cz - 1.25, 3.5, 1.65, 0.65, 0.25, plateSlate, TexId.METAL_BRUSHED, 0.22);
+    for (const sx of [-1, 1]) {
+      opaque.addBeveledBox(cx + sx * 2.02, baseY + 5.25, cz, 1.35, 1.45, 2.65, 0.28, strapDark, TexId.FABRIC, 0.24);
+      opaque.addOrientedBox(
+        cx + sx * 2.92,
+        baseY + 5.65,
+        cz,
+        1.65,
+        0.55,
+        2.55,
+        0,
+        -sx * 0.34,
+        plateBlue,
+        TexId.METAL_BRUSHED,
+        0.24
+      );
+      opaque.addBox(cx + sx * 2.02, baseY + 5.05, cz + 1.42, 0.76, 0.58, 0.26, brassGold, TexId.METAL_BRUSHED, 0);
+    }
+    opaque.addBeveledBox(cx, baseY + 5.45, cz - 1.15, 2.9, 1.05, 0.55, 0.18, plateSlate, TexId.METAL_BRUSHED, 0.22);
+    for (const sx of [-1, 1]) {
+      opaque.addOrientedBox(
+        cx + sx * 1.42,
+        baseY + 5.95,
+        cz - 0.35,
+        0.45,
+        0.95,
+        1.35,
+        sx * 0.28,
+        0,
+        plateSlate,
+        TexId.METAL_BRUSHED,
+        0.22
+      );
+    }
+    opaque.addBox(cx, baseY + 0.12, cz, 5.55, 0.44, 3.15, strapDark, TexId.FABRIC, 0.2);
+    for (const ox of [-1.48, 0, 1.48]) {
+      opaque.addBox(cx + ox, baseY + 0.38, cz + 1.68, 1.18, 1.38, 0.58, pouchNavy, TexId.FABRIC, 0.2);
+      opaque.addBox(cx + ox, baseY + 1.34, cz + 1.72, 1.24, 0.44, 0.64, navyMain, TexId.FABRIC, 0);
+      opaque.addBox(cx + ox, baseY + 1.16, cz + 2.02, 0.42, 0.34, 0.16, steelBuckle, TexId.METAL_BRUSHED, 0);
+    }
+    for (const sx of [-1, 1]) {
+      opaque.addBox(cx + sx * 3.08, baseY + 0.48, cz, 0.55, 1.28, 1.45, pouchNavy, TexId.FABRIC, 0);
+      opaque.addBox(cx + sx * 3.36, baseY + 1.05, cz, 0.16, 0.34, 0.44, brassGold, TexId.METAL_BRUSHED, 0);
+    }
   }
 
   // src/rendering/models/pickups/c4Explosive.ts
   function addC4Explosive3D(opaque, translucent, cx, cz, elapsedTime, fastBlink) {
-    translucent.addShadowDisc(cx, 0.02, cz, 4.6, 3.8, 0.34);
-    const c4Olive = rgb(94, 108, 74);
-    const strapDark = rgb(32, 34, 42);
-    const keypadDark = rgb(44, 52, 62);
-    opaque.addBox(cx - 2.3, 0, cz - 1.5, 4.6, 2.2, 3, c4Olive, TexId.SOLID, 0.55);
-    opaque.addBox(cx - 2.4, 2.2, cz - 0.6, 4.8, 0.4, 1.2, strapDark, TexId.SOLID, 0.35);
-    opaque.addBox(cx - 1.5, 2.2, cz - 1.2, 3, 0.7, 2.4, keypadDark, TexId.SOLID, 0.4);
+    translucent.addShadowDisc(cx, 0.02, cz, 4.8, 4, 0.34);
+    const c4Olive = rgb(98, 112, 76);
+    const c4OliveDark = rgb(82, 95, 64);
+    const strapDark = rgb(34, 38, 44);
+    const brassClasp = rgb(196, 158, 72);
+    const steelDark = rgb(52, 58, 66);
+    const keypadBody = rgb(44, 50, 58);
+    const keyCap = rgb(172, 178, 184);
+    const wireRed = rgb(198, 46, 38);
+    const wireYellow = rgb(218, 176, 44);
+    opaque.addBeveledBox(cx, 0, cz - 0.92, 4.7, 1.35, 1.68, 0.18, c4Olive, TexId.FABRIC, 0.26);
+    opaque.addBeveledBox(cx, 0, cz + 0.92, 4.7, 1.35, 1.68, 0.18, c4OliveDark, TexId.FABRIC, 0.26);
+    opaque.addBeveledBox(cx - 0.2, 1.32, cz, 4.35, 1.24, 2.08, 0.18, c4Olive, TexId.FABRIC, 0.25);
+    opaque.addBox(cx - 1.35, 0.02, cz, 0.56, 2.66, 3.68, strapDark, TexId.FABRIC, 0.24);
+    opaque.addBox(cx + 1.15, 0.02, cz, 0.56, 2.66, 3.68, strapDark, TexId.FABRIC, 0.24);
+    opaque.addBox(cx, 1.1, cz, 4.92, 0.34, 0.62, strapDark, TexId.FABRIC, 0.22);
+    opaque.addBox(cx - 1.35, 2.64, cz, 0.74, 0.24, 0.86, brassClasp, TexId.METAL_BRUSHED, 0.22);
+    opaque.addBox(cx - 1.35, 2.74, cz, 0.42, 0.18, 0.48, steelDark, TexId.METAL_BRUSHED, 0.18);
+    opaque.addBox(cx + 1.15, 2.64, cz, 0.74, 0.24, 0.86, brassClasp, TexId.METAL_BRUSHED, 0.22);
+    opaque.addBox(cx + 1.15, 2.74, cz, 0.42, 0.18, 0.48, steelDark, TexId.METAL_BRUSHED, 0.18);
+    const kpPitch = 0.22;
+    opaque.addOrientedBox(
+      cx - 0.12,
+      2.96,
+      cz + 0.06,
+      2.25,
+      0.58,
+      1.88,
+      0,
+      kpPitch,
+      keypadBody,
+      TexId.METAL_BRUSHED,
+      0.25
+    );
+    const screenColor = fastBlink ? rgb(255, 84, 52) : rgb(86, 214, 128);
+    opaque.addOrientedBox(
+      cx - 0.62,
+      3.33,
+      cz + 0.06,
+      0.72,
+      0.1,
+      1.36,
+      0,
+      kpPitch,
+      screenColor,
+      TexId.EMISSIVE_GLOW,
+      0.16
+    );
+    for (let row = 0; row < 2; row++) {
+      for (let col = 0; col < 3; col++) {
+        const bx = cx + 0.08 + row * 0.42;
+        const bz = cz - 0.42 + col * 0.46;
+        const by = 3.2 - row * 0.09;
+        opaque.addOrientedBox(bx, by, bz, 0.24, 0.12, 0.28, 0, kpPitch, keyCap, TexId.SOLID, 0.12);
+      }
+    }
     const blinkRate = fastBlink ? 14 : 3.5;
     const ledLit = Math.floor(elapsedTime * blinkRate) % 2 === 0;
+    opaque.addCylinder(cx - 0.88, 3.24, cz - 0.62, 0.28, 0.24, 0.18, 8, steelDark, TexId.METAL_BRUSHED, 0.18);
     opaque.addSphere(
-      cx + 0.75,
-      3.05,
-      cz,
-      0.48,
-      0.48,
-      0.48,
+      cx - 0.88,
+      3.48,
+      cz - 0.62,
+      0.24,
+      0.22,
+      0.24,
       6,
       6,
-      ledLit ? rgb(255, 48, 42) : rgb(110, 22, 22),
-      TexId.SOLID,
-      0.15
+      ledLit ? rgb(255, 52, 42) : rgb(98, 22, 22),
+      ledLit ? TexId.EMISSIVE_GLOW : TexId.SOLID,
+      0.16
     );
+    opaque.addSegmentCylinder(
+      [cx + 1.85, 1.98, cz - 0.32],
+      [cx + 2.48, 1.98, cz - 0.32],
+      0.22,
+      0.2,
+      8,
+      brassClasp,
+      TexId.METAL_BRUSHED,
+      0.2
+    );
+    const redPts = [
+      [cx + 0.92, 3.05, cz - 0.32],
+      [cx + 1.65, 3.32, cz - 0.72],
+      [cx + 2.45, 2.86, cz - 0.88],
+      [cx + 2.72, 2.25, cz - 0.56],
+      [cx + 2.42, 1.98, cz - 0.32]
+    ];
+    for (let i = 0; i < redPts.length - 1; i++) {
+      opaque.addSegmentCylinder(redPts[i], redPts[i + 1], 0.09, 0.09, 6, wireRed, TexId.SOLID, 0.14, false, false);
+    }
+    const yellowPts = [
+      [cx + 0.92, 3.02, cz + 0.28],
+      [cx + 1.72, 3.16, cz + 0.72],
+      [cx + 2.48, 2.55, cz + 0.45],
+      [cx + 2.42, 1.98, cz - 0.18]
+    ];
+    for (let i = 0; i < yellowPts.length - 1; i++) {
+      opaque.addSegmentCylinder(
+        yellowPts[i],
+        yellowPts[i + 1],
+        0.085,
+        0.085,
+        6,
+        wireYellow,
+        TexId.SOLID,
+        0.14,
+        false,
+        false
+      );
+    }
   }
 
   // src/rendering/models/pickups/medkit.ts
   function addMedkit3D(opaque, translucent, x, y, z, elapsedTime) {
     const bobY = z + 1.4 + Math.sin(elapsedTime * 3.2) * 0.45;
-    translucent.addShadowDisc(x, z, y, 4.8, 4.8, 0.25);
+    translucent.addShadowDisc(x, z, y, 5.1, 5.1, 0.26);
     translucent.addTorus(
       x,
-      z + 0.3,
+      z + 0.22,
       y,
-      5.8,
-      0.55,
+      5.6,
+      0.34,
       16,
-      6,
+      5,
       "y",
-      rgb(44, 224, 96, 0.82),
-      TexId.SOLID,
+      rgb(54, 232, 118, 0.78),
+      TexId.EMISSIVE_GLOW,
       0
     );
-    opaque.addBeveledBox(
-      x,
-      bobY,
-      y,
-      7,
-      4.4,
-      5.2,
-      0.45,
-      rgb(248, 250, 255),
+    const shellWhite = rgb(244, 247, 252);
+    const lidWhite = rgb(252, 253, 255);
+    const shellShadow = rgb(206, 214, 226);
+    const gasketDark = rgb(44, 50, 62);
+    const seamCrimson = rgb(196, 36, 46);
+    const metalGuard = rgb(168, 178, 192);
+    const metalDark = rgb(98, 108, 122);
+    const crossRed = rgb(224, 30, 42);
+    const medallionRim = rgb(228, 234, 242);
+    const gripSlate = rgb(52, 58, 70);
+    opaque.addBox(x, bobY, y, 6.2, 0.24, 4.3, shellShadow, TexId.SOLID, 0.22);
+    opaque.addBeveledBox(x, bobY + 0.18, y, 7.2, 2.48, 5.2, 0.45, shellWhite, TexId.SOLID, 0.26);
+    opaque.addBox(x, bobY + 2.58, y, 7.34, 0.22, 5.34, gasketDark, TexId.SOLID, 0);
+    opaque.addBox(x, bobY + 2.75, y, 7.38, 0.14, 5.38, seamCrimson, TexId.SOLID, 0);
+    opaque.addBeveledBox(x, bobY + 2.86, y, 7.2, 1.52, 5.2, 0.55, lidWhite, TexId.SOLID, 0.26);
+    opaque.addBox(x, bobY + 4.28, y, 5.7, 0.18, 3.7, lidWhite, TexId.SOLID, 0);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        opaque.addBox(
+          x + sx * 3.42,
+          bobY + 0.32,
+          y + sz * 2.42,
+          0.62,
+          3.65,
+          0.62,
+          metalGuard,
+          TexId.METAL_BRUSHED,
+          0
+        );
+        opaque.addBox(
+          x + sx * 2.7,
+          bobY - 0.08,
+          y + sz * 1.85,
+          0.85,
+          0.22,
+          0.72,
+          gasketDark,
+          TexId.SOLID,
+          0
+        );
+      }
+    }
+    for (const sx of [-1, 1]) {
+      const lx = x + sx * 2.05;
+      opaque.addBox(lx, bobY + 2.15, y + 2.66, 0.82, 1.15, 0.34, metalGuard, TexId.METAL_BRUSHED, 0);
+      opaque.addBox(lx, bobY + 2.38, y + 2.82, 0.52, 0.68, 0.22, crossRed, TexId.SOLID, 0);
+      opaque.addSegmentCylinder(
+        [lx - 0.42, bobY + 2.76, y - 2.68],
+        [lx + 0.42, bobY + 2.76, y - 2.68],
+        0.2,
+        0.2,
+        6,
+        metalDark,
+        TexId.METAL_BRUSHED,
+        0
+      );
+    }
+    for (const sx of [-1, 1]) {
+      const hx = x + sx * 2.15;
+      opaque.addBox(hx, bobY + 4.38, y, 0.56, 0.28, 0.68, metalDark, TexId.METAL_BRUSHED, 0);
+      opaque.addSegmentCylinder(
+        [hx, bobY + 4.58, y],
+        [hx - sx * 0.22, bobY + 5.42, y],
+        0.16,
+        0.16,
+        6,
+        metalGuard,
+        TexId.METAL_BRUSHED,
+        0
+      );
+    }
+    opaque.addSegmentCylinder(
+      [x - 1.98, bobY + 5.42, y],
+      [x + 1.98, bobY + 5.42, y],
+      0.26,
+      0.26,
+      8,
+      gripSlate,
       TexId.SOLID,
-      0.55
+      0.22
     );
-    opaque.addBox(x, bobY + 4.35, y, 3.8, 0.35, 1.2, rgb(228, 32, 42), TexId.SOLID, 0.2);
-    opaque.addBox(x, bobY + 4.35, y, 1.2, 0.35, 3.4, rgb(228, 32, 42), TexId.SOLID, 0.2);
-    opaque.addBox(x, bobY + 1.65, y, 3.2, 1.1, 5.45, rgb(228, 32, 42), TexId.SOLID, 0.2);
-    opaque.addBox(x, bobY + 0.8, y, 1.1, 2.8, 5.45, rgb(228, 32, 42), TexId.SOLID, 0.2);
+    opaque.addCylinder(x, bobY + 4.44, y, 1.55, 1.48, 0.16, 12, medallionRim, TexId.SOLID, 0);
+    opaque.addBox(x, bobY + 4.56, y, 2.25, 0.2, 0.74, crossRed, TexId.SOLID, 0);
+    opaque.addBox(x, bobY + 4.56, y, 0.74, 0.2, 2.25, crossRed, TexId.SOLID, 0);
+    for (const sz of [-1, 1]) {
+      const fz = y + sz * 2.64;
+      const cz = y + sz * 2.74;
+      opaque.addBox(x, bobY + 0.68, fz, 2.65, 1.85, 0.18, medallionRim, TexId.SOLID, 0);
+      opaque.addBox(x, bobY + 1.32, cz, 2.05, 0.58, 0.18, crossRed, TexId.SOLID, 0);
+      opaque.addBox(x, bobY + 0.82, cz, 0.58, 1.58, 0.18, crossRed, TexId.SOLID, 0);
+    }
   }
 
   // src/rendering/models/pickups/landmine.ts
   function addLandmine3D(opaque, translucent, pointLights, mineX, mineZ, mineState, mineTimer, elapsedTime) {
     if (mineState === "exploded") return;
-    translucent.addShadowDisc(mineX, 0, mineZ, 5, 5, 0.25);
-    opaque.addCylinder(mineX, 0, mineZ, 4.4, 4.7, 1.35, 12, rgb(66, 76, 56), TexId.SOLID, 0.55);
-    opaque.addCylinder(mineX, 1.35, mineZ, 2.7, 2.7, 0.5, 10, rgb(96, 104, 86), TexId.SOLID, 0.35);
+    translucent.addShadowDisc(mineX, 0.02, mineZ, 5.2, 5.2, 0.28);
+    const skirtDark = rgb(52, 60, 46);
+    const casingOlive = rgb(72, 82, 60);
+    const gunmetal = rgb(58, 64, 70);
+    const plateSteel = rgb(94, 102, 86);
+    const hazardYellow = rgb(232, 182, 34);
+    const hazardBlack = rgb(32, 34, 38);
+    const brass = rgb(206, 164, 68);
+    opaque.addCylinder(mineX, 0, mineZ, 4.75, 4.55, 0.55, 12, skirtDark, TexId.METAL_BRUSHED, 0.26);
+    opaque.addCylinder(mineX, 0.55, mineZ, 4.55, 4.15, 0.72, 12, casingOlive, TexId.METAL_BRUSHED, 0.26);
+    opaque.addCylinder(mineX, 1.27, mineZ, 4.15, 3.25, 0.35, 12, gunmetal, TexId.METAL_BRUSHED, 0.24);
+    for (let i = 0; i < 8; i++) {
+      const ang = i / 8 * Math.PI * 2;
+      const rx = mineX + Math.cos(ang) * 4.32;
+      const rz = mineZ + Math.sin(ang) * 4.32;
+      opaque.addOrientedBox(rx, 0.68, rz, 0.88, 1.15, 0.58, ang, 0.16, skirtDark, TexId.METAL_BRUSHED, 0.22);
+    }
+    opaque.addCylinder(mineX, 1.56, mineZ, 3.16, 3.04, 0.24, 12, hazardBlack, TexId.SOLID, 0.2);
+    for (let i = 0; i < 8; i++) {
+      const ang = (i + 0.5) / 8 * Math.PI * 2;
+      const hx = mineX + Math.cos(ang) * 2.98;
+      const hz = mineZ + Math.sin(ang) * 2.98;
+      opaque.addOrientedBox(hx, 1.7, hz, 0.42, 0.2, 0.92, ang, 0, hazardYellow, TexId.SOLID, 0.16);
+    }
+    opaque.addCylinder(mineX, 1.72, mineZ, 2.52, 2.34, 0.3, 10, plateSteel, TexId.METAL_BRUSHED, 0.24);
+    for (let i = 0; i < 4; i++) {
+      const ang = i / 4 * Math.PI * 2 + Math.PI * 0.25;
+      const px = mineX + Math.cos(ang) * 1.78;
+      const pz = mineZ + Math.sin(ang) * 1.78;
+      opaque.addCylinder(px, 1.98, pz, 0.26, 0.18, 0.62, 6, brass, TexId.METAL_BRUSHED, 0.2);
+    }
+    opaque.addTorus(mineX, 2.04, mineZ, 1.02, 0.18, 12, 6, "y", gunmetal, TexId.METAL_BRUSHED, 0.22);
     const isBlinking = mineState === "blinking";
     const fuseProgress = isBlinking ? 1 - Math.max(0, Math.min(1, mineTimer / BASEMENT_MINE_FUSE_SECONDS)) : 0;
     const ledOn = isBlinking ? Math.sin(elapsedTime * (12 + fuseProgress * 26)) > 0 : Math.sin(elapsedTime * 3.5) > 0.4;
     opaque.addSphere(
       mineX,
-      2.15,
+      2.22,
       mineZ,
-      0.85,
-      0.75,
-      0.85,
-      8,
-      8,
-      ledOn ? rgb(255, 36, 36) : rgb(84, 18, 18),
-      TexId.SOLID,
+      0.86,
+      0.72,
+      0.86,
+      7,
+      10,
+      ledOn ? rgb(255, 42, 36) : rgb(86, 18, 18),
+      ledOn ? TexId.EMISSIVE_GLOW : TexId.SOLID,
       0.2
     );
     if (isBlinking && ledOn && pointLights.length < 8) {
@@ -16312,26 +17137,145 @@
   }
 
   // src/rendering/models/vfx/fireAndExplosions.ts
+  function addFlameTongue(mb, bx, by, bz, rBase, height, leanX, leanZ, curlX, curlZ, color, segs = 5) {
+    const y0 = by;
+    const y1 = by + height * 0.34;
+    const y2 = by + height * 0.7;
+    const y3 = by + height;
+    const r0 = rBase * 0.85;
+    const r1 = rBase * 1.05;
+    const r2 = rBase * 0.52;
+    const c0x = bx;
+    const c0z = bz;
+    const c1x = bx + leanX * 0.45;
+    const c1z = bz + leanZ * 0.45;
+    const c2x = bx + leanX * 0.85 + curlX * 0.45;
+    const c2z = bz + leanZ * 0.85 + curlZ * 0.45;
+    const tipX = bx + leanX * 0.65 + curlX;
+    const tipZ = bz + leanZ * 0.65 + curlZ;
+    const step = Math.PI * 2 / segs;
+    for (let i = 0; i < segs; i++) {
+      const a0 = i * step;
+      const a1 = (i + 1) * step;
+      const cos0 = Math.cos(a0);
+      const sin0 = Math.sin(a0);
+      const cos1 = Math.cos(a1);
+      const sin1 = Math.sin(a1);
+      const midA = (a0 + a1) * 0.5;
+      const nx = Math.cos(midA);
+      const nz = Math.sin(midA);
+      const lowerNorm = [nx * 0.96, 0.28, nz * 0.96];
+      const upperNorm = [nx * 0.88, 0.47, nz * 0.88];
+      const p00 = [c0x + cos0 * r0, y0, c0z + sin0 * r0];
+      const p01 = [c0x + cos1 * r0, y0, c0z + sin1 * r0];
+      const p10 = [c1x + cos0 * r1, y1, c1z + sin0 * r1];
+      const p11 = [c1x + cos1 * r1, y1, c1z + sin1 * r1];
+      const p20 = [c2x + cos0 * r2, y2, c2z + sin0 * r2];
+      const p21 = [c2x + cos1 * r2, y2, c2z + sin1 * r2];
+      const tip = [tipX, y3, tipZ];
+      mb.addQuad(p00, p01, p11, p10, lowerNorm, color, TexId.EMISSIVE_GLOW, 0);
+      mb.addQuad(p10, p11, p21, p20, upperNorm, color, TexId.EMISSIVE_GLOW, 0);
+      mb.addTriangle(p20, p21, tip, color, TexId.EMISSIVE_GLOW, 0, upperNorm);
+    }
+  }
   function addBurningFireEffect3D(translucentMb, pointLights, cx, baseY, cz, t, scale = 1, addLight = true) {
-    for (let i = 0; i < 6; i++) {
-      const ang = t * 5.2 + i * (Math.PI * 2 / 6);
-      const orbitR = (1.6 + i % 2 * 1.3) * scale;
+    const bedPulse = 1 + Math.sin(t * 14) * 0.08;
+    translucentMb.addSphere(
+      cx,
+      baseY + 0.85 * scale,
+      cz,
+      3.1 * scale * bedPulse,
+      1.15 * scale,
+      3.1 * scale * bedPulse,
+      4,
+      6,
+      rgb(235, 68, 16, 0.72),
+      TexId.EMISSIVE_GLOW,
+      0
+    );
+    for (let i = 0; i < 2; i++) {
+      const ang = t * 4.6 + i * Math.PI;
+      const swayX = Math.cos(ang) * 0.9 * scale;
+      const swayZ = Math.sin(ang) * 0.9 * scale;
+      const coreH = (7.2 + Math.sin(t * 18 + i * 2.4) * 1.1) * scale;
+      addFlameTongue(
+        translucentMb,
+        cx + swayX * 0.3,
+        baseY + 0.6 * scale,
+        cz + swayZ * 0.3,
+        1.55 * scale,
+        coreH,
+        swayX * 0.6,
+        swayZ * 0.6,
+        -swayX * 0.8,
+        -swayZ * 0.8,
+        rgb(255, 248, 186, 0.95),
+        5
+      );
+    }
+    for (let i = 0; i < 4; i++) {
+      const ang = t * 3.4 + i * (Math.PI * 0.5);
+      const orbitR = (1.35 + i % 2 * 0.45) * scale;
       const fx = cx + Math.cos(ang) * orbitR;
       const fz = cz + Math.sin(ang) * orbitR;
-      const flicker = Math.sin(t * 15 + i * 1.9) * 1.8 * scale;
-      const flameH = Math.max(2.5, (5.8 + flicker) * scale);
-      const flameBaseY = baseY + (0.8 + i % 3 * 2.2) * scale;
-      translucentMb.addCone(
+      const flicker = Math.sin(t * 15 + i * 1.7) * 1.4 * scale;
+      const flameH = Math.max(4.5 * scale, (8.4 + flicker) * scale);
+      const leanX = Math.cos(ang) * 1.5 * scale;
+      const leanZ = Math.sin(ang) * 1.5 * scale;
+      const curlX = -Math.sin(ang) * 1.8 * scale - leanX * 0.45;
+      const curlZ = Math.cos(ang) * 1.8 * scale - leanZ * 0.45;
+      addFlameTongue(
+        translucentMb,
         fx,
-        flameBaseY,
+        baseY + (0.4 + i % 2 * 0.6) * scale,
         fz,
-        1.9 * scale,
+        1.65 * scale,
         flameH,
-        8,
-        i % 2 === 0 ? rgb(255, 128, 28, 0.92) : rgb(255, 224, 68, 0.92),
-        TexId.EMISSIVE_GLOW,
-        0
+        leanX,
+        leanZ,
+        curlX,
+        curlZ,
+        rgb(255, 174, 34, 0.88),
+        5
       );
+    }
+    for (let i = 0; i < 4; i++) {
+      const ang = -t * 2.8 + i * (Math.PI * 0.5) + 0.4;
+      const orbitR = (2.15 + i % 2 * 0.5) * scale;
+      const fx = cx + Math.cos(ang) * orbitR;
+      const fz = cz + Math.sin(ang) * orbitR;
+      const flicker = Math.sin(t * 13 + i * 2.1) * 1.3 * scale;
+      const wispH = Math.max(3.8 * scale, (6.4 + flicker) * scale);
+      const leanX = Math.cos(ang) * 2.1 * scale;
+      const leanZ = Math.sin(ang) * 2.1 * scale;
+      const curlX = Math.sin(ang) * 2.2 * scale - leanX * 0.5;
+      const curlZ = -Math.cos(ang) * 2.2 * scale - leanZ * 0.5;
+      addFlameTongue(
+        translucentMb,
+        fx,
+        baseY + 0.25 * scale,
+        fz,
+        1.3 * scale,
+        wispH,
+        leanX,
+        leanZ,
+        curlX,
+        curlZ,
+        i % 2 === 0 ? rgb(245, 78, 18, 0.8) : rgb(224, 44, 16, 0.76),
+        4
+      );
+    }
+    for (let i = 0; i < 5; i++) {
+      const phase = (t * (0.75 + i % 3 * 0.18) + i * 0.21) % 1;
+      const ang = t * 3.8 + i * 1.45 + phase * 3;
+      const r = (1.2 + phase * 2.4) * scale;
+      const ex = cx + Math.cos(ang) * r;
+      const ez = cz + Math.sin(ang) * r;
+      const ey = baseY + (2.4 + phase * 11.5) * scale;
+      const sr = 0.34 * (1 - phase * 0.55) * scale;
+      const alpha = (1 - phase) * 0.95;
+      const sparkColor = i % 2 === 0 ? rgb(255, 236, 118, alpha) : rgb(255, 138, 38, alpha);
+      translucentMb.addSphere(ex, ey, ez, sr, sr * 1.35, sr, 3, 4, sparkColor, TexId.EMISSIVE_GLOW, 0);
     }
     if (addLight) {
       pointLights.push({
@@ -16343,6 +17287,89 @@
         b: 0.16,
         radius: 75 * scale,
         intensity: 0.9 + Math.sin(t * 16) * 0.18
+      });
+    }
+  }
+  function addExplosionBurst3D(translucentMb, pointLights, cx, baseY, cz, expAlpha, t) {
+    const progress = 1 - expAlpha;
+    const radius = 4.5 + progress * 17.5;
+    const coreR = radius * 0.52 * (0.65 + expAlpha * 0.35);
+    translucentMb.addSphere(
+      cx,
+      baseY + radius * 0.42,
+      cz,
+      coreR,
+      coreR,
+      coreR,
+      6,
+      8,
+      rgb(255, 246, 178, Math.min(1, expAlpha * 1.05)),
+      TexId.EMISSIVE_GLOW,
+      0
+    );
+    for (let i = 0; i < 3; i++) {
+      const ang = i * (Math.PI * 2 / 3) + progress * 1.4;
+      const offR = radius * 0.38;
+      const lobeR = radius * (0.64 - i * 0.06);
+      translucentMb.addSphere(
+        cx + Math.cos(ang) * offR,
+        baseY + radius * (0.36 + i * 0.14),
+        cz + Math.sin(ang) * offR,
+        lobeR,
+        lobeR * 0.88,
+        lobeR,
+        6,
+        8,
+        i === 0 ? rgb(255, 162, 36, expAlpha * 0.84) : rgb(242, 86, 20, expAlpha * 0.78),
+        TexId.EMISSIVE_GLOW,
+        0
+      );
+    }
+    const ringR = radius * 1.05;
+    const tubeR = Math.max(0.35, 1.8 * expAlpha);
+    translucentMb.addTorus(
+      cx,
+      baseY + 1.4 + progress * 2.2,
+      cz,
+      ringR,
+      tubeR,
+      12,
+      5,
+      "y",
+      rgb(255, 188, 64, expAlpha * 0.72),
+      TexId.EMISSIVE_GLOW,
+      0
+    );
+    for (let i = 0; i < 5; i++) {
+      const ang = i * 1.256 + t * 0.4;
+      const dist = radius * (0.85 + progress * 0.45);
+      const sx = cx + Math.cos(ang) * dist;
+      const sz = cz + Math.sin(ang) * dist;
+      const sy = baseY + 2.5 + progress * (6 + i % 3 * 3.5);
+      translucentMb.addOrientedBox(
+        sx,
+        sy,
+        sz,
+        2.8 * expAlpha + 0.8,
+        0.42,
+        0.42,
+        ang,
+        0.35,
+        rgb(255, 224, 96, expAlpha * 0.92),
+        TexId.EMISSIVE_GLOW,
+        0
+      );
+    }
+    if (pointLights.length < 8) {
+      pointLights.unshift({
+        x: cx,
+        y: baseY + 8,
+        z: cz,
+        r: 1,
+        g: 0.56,
+        b: 0.18,
+        radius: 130,
+        intensity: 1.8 * expAlpha
       });
     }
   }
@@ -19613,11 +20640,38 @@
   }
 
   // src/rendering/models/pickups/droppedWeapons.ts
+  function addPickupGlowRings(translucent, x, y, z, radius, color, elapsedTime) {
+    const pulse = 1 + Math.sin(elapsedTime * 3.8) * 0.05;
+    translucent.addTorus(x, y + 0.32, z, radius * pulse, 0.28, 16, 6, "y", color, TexId.EMISSIVE_GLOW, 0);
+    const innerColor = [
+      Math.min(1, color[0] + 0.15),
+      Math.min(1, color[1] + 0.15),
+      Math.min(1, color[2] + 0.15),
+      color[3] * 0.55
+    ];
+    translucent.addTorus(x, y + 0.26, z, radius * 0.72, 0.16, 14, 5, "y", innerColor, TexId.EMISSIVE_GLOW, 0);
+  }
   function addPresentPickup3D(opaque, translucent, gx, gz, boxColor, ribbonColor) {
-    translucent.addShadowDisc(gx, 0, gz, 5.5, 5.5, 0.3);
-    opaque.addBeveledBox(gx, 0, gz, 8, 7, 8, 0.5, boxColor, TexId.GIFT_WRAP, 0.7);
-    opaque.addTorus(gx, 7.4, gz, 1.8, 0.55, 10, 6, "x", ribbonColor, TexId.SOLID, 0.4);
-    opaque.addTorus(gx, 7.4, gz, 1.8, 0.55, 10, 6, "z", ribbonColor, TexId.SOLID, 0.4);
+    const lidColor = lightenColor(boxColor, 0.06);
+    const ribbonShade = darkenColor(ribbonColor, 0.86);
+    const ribbonBright = lightenColor(ribbonColor, 0.1);
+    translucent.addShadowDisc(gx, 0, gz, 5.8, 5.8, 0.3);
+    opaque.addBeveledBox(gx, 0, gz, 8, 5.8, 8, 0.35, boxColor, TexId.GIFT_WRAP, 0.42);
+    opaque.addBeveledBox(gx, 5.55, gz, 8.6, 1.65, 8.6, 0.3, lidColor, TexId.GIFT_WRAP, 0.42);
+    opaque.addBox(gx, 0.05, gz, 8.22, 5.6, 1.25, ribbonShade, TexId.SOLID, 0);
+    opaque.addBox(gx, 0.05, gz, 1.25, 5.6, 8.22, ribbonShade, TexId.SOLID, 0);
+    opaque.addBox(gx, 5.58, gz, 8.78, 1.72, 1.32, ribbonColor, TexId.SOLID, 0);
+    opaque.addBox(gx, 5.58, gz, 1.32, 1.72, 8.78, ribbonColor, TexId.SOLID, 0);
+    const bowY = 7.45;
+    for (let i = 0; i < 4; i++) {
+      const a = i / 4 * Math.PI * 2 + Math.PI * 0.25;
+      const lx = gx + Math.cos(a) * 1.15;
+      const lz = gz + Math.sin(a) * 1.15;
+      opaque.addOrientedEllipsoid(lx, bowY + 0.35, lz, 1.35, 0.72, 0.56, a, 0.32, 5, 7, ribbonBright, TexId.SOLID, 0.22);
+    }
+    opaque.addSphere(gx, bowY + 0.18, gz, 0.65, 0.52, 0.65, 5, 7, ribbonColor, TexId.SOLID, 0.2);
+    opaque.addOrientedBox(gx + 1.45, 7.28, gz + 0.55, 2.1, 0.16, 0.72, 0.38, -0.1, ribbonColor, TexId.SOLID, 0);
+    opaque.addOrientedBox(gx - 1.35, 7.28, gz - 0.6, 2, 0.16, 0.72, -2.72, -0.1, ribbonColor, TexId.SOLID, 0);
   }
   function addSpaFlamethrowerPickup3D(opaque, translucent, fx, fz, elapsedTime) {
     const bobY = 3.2 + Math.sin(elapsedTime * 3.4) * 0.85;
@@ -19625,7 +20679,7 @@
     const cSpin = Math.cos(spinYaw);
     const sSpin = Math.sin(spinYaw);
     translucent.addShadowDisc(fx, 0, fz, 5.5, 5.5, 0.28);
-    translucent.addTorus(fx, 0.35, fz, 4.8, 0.45, 14, 6, "y", rgb(255, 198, 56, 0.72), TexId.SOLID, 0);
+    addPickupGlowRings(translucent, fx, 0, fz, 4.9, rgb(255, 198, 56, 0.82), elapsedTime);
     addFlamethrowerGeometry3D(
       opaque,
       fx - cSpin * 3,
@@ -19676,19 +20730,7 @@
       const cSpin = Math.cos(spinYaw);
       const sSpin = Math.sin(spinYaw);
       translucent.addShadowDisc(drop.x, drop.z, drop.y, 5.2, 5.2, 0.28);
-      translucent.addTorus(
-        drop.x,
-        drop.z + 0.35,
-        drop.y,
-        4.8,
-        0.45,
-        14,
-        6,
-        "y",
-        rgb(255, 168, 48, 0.78),
-        TexId.SOLID,
-        0
-      );
+      addPickupGlowRings(translucent, drop.x, drop.z, drop.y, 4.8, rgb(255, 168, 48, 0.82), elapsedTime);
       addFlamethrowerGeometry3D(
         opaque,
         drop.x - cSpin * 2.8,
@@ -19712,19 +20754,7 @@
       const cDrop = Math.cos(drop.yaw);
       const sDrop = Math.sin(drop.yaw);
       translucent.addShadowDisc(drop.x, drop.z, drop.y, 4.5, 4.5, 0.28);
-      translucent.addTorus(
-        drop.x,
-        drop.z + 0.3,
-        drop.y,
-        5.2,
-        0.45,
-        14,
-        6,
-        "y",
-        rgb(245, 206, 72, 0.78),
-        TexId.SOLID,
-        0
-      );
+      addPickupGlowRings(translucent, drop.x, drop.z, drop.y, 5.2, rgb(245, 206, 72, 0.82), elapsedTime);
       addKatanaGeometry3D(
         opaque,
         drop.x - cDrop * 4.5,
@@ -19748,19 +20778,7 @@
       const cSpin = Math.cos(spinYaw);
       const sSpin = Math.sin(spinYaw);
       translucent.addShadowDisc(drop.x, drop.z, drop.y, 5.4, 5.4, 0.28);
-      translucent.addTorus(
-        drop.x,
-        drop.z + 0.35,
-        drop.y,
-        5.2,
-        0.45,
-        14,
-        6,
-        "y",
-        rgb(245, 206, 72, 0.82),
-        TexId.SOLID,
-        0
-      );
+      addPickupGlowRings(translucent, drop.x, drop.z, drop.y, 5.2, rgb(245, 206, 72, 0.85), elapsedTime);
       addBazookaGeometry3D(opaque, drop.x, bobY, drop.y, cSpin, sSpin, 0, 0, spinYaw, 0.92);
     }
   }
@@ -19772,65 +20790,148 @@
       if (tile.burned) continue;
       const remaining = Math.max(0, STAIRS_WOOD_BURN_DURATION - tile.burnElapsed);
       const burnRatio = tile.burning ? Math.max(0.18, remaining / STAIRS_WOOD_BURN_DURATION) : 1;
-      const logColor = tile.burning ? rgb(76, 44, 28) : rgb(138, 86, 46);
-      const barkColor = tile.burning ? rgb(52, 28, 18) : rgb(98, 58, 30);
+      const oakColor = tile.burning ? rgb(74, 42, 26) : rgb(142, 88, 48);
+      const darkBarkColor = tile.burning ? rgb(50, 26, 16) : rgb(98, 58, 30);
+      const birchColor = tile.burning ? rgb(96, 74, 58) : rgb(216, 206, 190);
+      const plankColor = tile.burning ? rgb(82, 50, 32) : rgb(166, 114, 66);
       const lx = tile.bounds.x + tile.bounds.width * 0.5;
       const lz = tile.bounds.y + tile.bounds.height * 0.5;
       const isVertical = tile.row >= 15 && tile.row <= 18;
-      const offX = isVertical ? 2.6 : 0;
-      const offZ = isVertical ? 0 : 2.6;
-      const longX = isVertical ? 4.4 * burnRatio : 12;
-      const longZ = isVertical ? 12 : 4.4 * burnRatio;
-      const crossX = isVertical ? 12 : 4.4 * burnRatio;
-      const crossZ = isVertical ? 4.4 * burnRatio : 12;
-      opaque.addBeveledBox(
-        lx - offX,
-        0,
-        lz - offZ,
-        longX,
-        3.8 * burnRatio,
-        longZ,
-        0.45,
-        logColor,
-        TexId.WOOD_GRAIN,
-        0.55
-      );
-      opaque.addBeveledBox(
-        lx + offX,
-        0,
-        lz + offZ,
-        longX,
-        3.8 * burnRatio,
-        longZ,
-        0.45,
-        barkColor,
-        TexId.WOOD_GRAIN,
-        0.55
-      );
-      opaque.addBeveledBox(
+      const seed = (tile.col * 7 + tile.row * 13) % 5;
+      const jitter = (seed - 2) * 0.35;
+      const halfLen = 6.2;
+      const rBase = 1.95 * burnRatio;
+      const rMid = 1.78 * burnRatio;
+      const rTop = 1.55 * burnRatio;
+      const outline = 0.16;
+      const off1 = 2.65;
+      if (isVertical) {
+        opaque.addSegmentCylinder(
+          [lx - off1, rBase, lz - halfLen],
+          [lx - off1, rBase, lz + halfLen],
+          rBase,
+          rBase * 0.94,
+          6,
+          oakColor,
+          TexId.WOOD_GRAIN,
+          outline
+        );
+        opaque.addSegmentCylinder(
+          [lx + off1, rBase, lz - halfLen + 0.4],
+          [lx + off1, rBase, lz + halfLen - 0.3],
+          rBase * 0.92,
+          rBase,
+          6,
+          birchColor,
+          TexId.BIRCH_BARK,
+          outline
+        );
+      } else {
+        opaque.addSegmentCylinder(
+          [lx - halfLen, rBase, lz - off1],
+          [lx + halfLen, rBase, lz - off1],
+          rBase,
+          rBase * 0.94,
+          6,
+          oakColor,
+          TexId.WOOD_GRAIN,
+          outline
+        );
+        opaque.addSegmentCylinder(
+          [lx - halfLen + 0.4, rBase, lz + off1],
+          [lx + halfLen - 0.3, rBase, lz + off1],
+          rBase * 0.92,
+          rBase,
+          6,
+          birchColor,
+          TexId.BIRCH_BARK,
+          outline
+        );
+      }
+      const y2 = 3.55 * burnRatio + rMid * 0.72;
+      const off2 = 2.15;
+      if (isVertical) {
+        opaque.addSegmentCylinder(
+          [lx - halfLen, y2, lz - off2],
+          [lx + halfLen, y2, lz - off2 + jitter],
+          rMid,
+          rMid * 0.92,
+          6,
+          birchColor,
+          TexId.BIRCH_BARK,
+          outline
+        );
+        opaque.addSegmentCylinder(
+          [lx - halfLen + 0.5, y2, lz + off2],
+          [lx + halfLen - 0.4, y2, lz + off2 - jitter],
+          rMid * 0.9,
+          rMid,
+          6,
+          darkBarkColor,
+          TexId.WOOD_GRAIN,
+          outline
+        );
+      } else {
+        opaque.addSegmentCylinder(
+          [lx - off2, y2, lz - halfLen],
+          [lx - off2 + jitter, y2, lz + halfLen],
+          rMid,
+          rMid * 0.92,
+          6,
+          birchColor,
+          TexId.BIRCH_BARK,
+          outline
+        );
+        opaque.addSegmentCylinder(
+          [lx + off2, y2, lz - halfLen + 0.5],
+          [lx + off2 - jitter, y2, lz + halfLen - 0.4],
+          rMid * 0.9,
+          rMid,
+          6,
+          darkBarkColor,
+          TexId.WOOD_GRAIN,
+          outline
+        );
+      }
+      const yPlank = 6.9 * burnRatio;
+      const plankYaw = (isVertical ? 0.14 : Math.PI * 0.5 + 0.14) + (seed - 2) * 0.06;
+      opaque.addOrientedBox(
         lx,
-        3.6 * burnRatio,
+        yPlank,
         lz,
-        crossX,
-        3.8 * burnRatio,
-        crossZ,
-        0.45,
-        logColor,
-        TexId.WOOD_GRAIN,
-        0.55
-      );
-      opaque.addBeveledBox(
-        lx,
-        7.2 * burnRatio,
-        lz,
-        isVertical ? 8.8 : 4.2 * burnRatio,
+        11.6,
+        1.35 * burnRatio,
         3.4 * burnRatio,
-        isVertical ? 4.2 * burnRatio : 8.8,
-        0.45,
-        barkColor,
+        plankYaw,
+        0.04,
+        plankColor,
         TexId.WOOD_GRAIN,
-        0.5
+        outline
       );
+      const y3 = 8.4 * burnRatio + rTop * 0.5;
+      if (isVertical) {
+        opaque.addSegmentCylinder(
+          [lx - 4.6, y3, lz + jitter * 0.6],
+          [lx + 4.6, y3, lz - jitter * 0.6],
+          rTop,
+          rTop * 0.88,
+          6,
+          seed % 2 === 0 ? oakColor : birchColor,
+          seed % 2 === 0 ? TexId.WOOD_GRAIN : TexId.BIRCH_BARK,
+          outline
+        );
+      } else {
+        opaque.addSegmentCylinder(
+          [lx + jitter * 0.6, y3, lz - 4.6],
+          [lx - jitter * 0.6, y3, lz + 4.6],
+          rTop,
+          rTop * 0.88,
+          6,
+          seed % 2 === 0 ? oakColor : birchColor,
+          seed % 2 === 0 ? TexId.WOOD_GRAIN : TexId.BIRCH_BARK,
+          outline
+        );
+      }
       if (tile.burning) {
         addBurningFireEffect3D(
           translucent,
@@ -19853,26 +20954,85 @@
     const poly = cone.sightPolygon;
     const ox = poly[0].x;
     const oz = poly[0].y;
-    const y = 0.42;
-    const beamColor = ConeOfSight.cheatMode ? rgb(82, 224, 128, 0.48) : rgb(255, 232, 68, 0.62);
-    const edgeColor = ConeOfSight.cheatMode ? rgb(82, 245, 140, 0.85) : rgb(255, 152, 48, 0.9);
+    const sweepY = 0.28;
+    const rimY = 0.34;
+    const rimWidth = 0.72;
+    const rayHalfWidth = 0.26;
+    const beamColor = ConeOfSight.cheatMode ? rgb(88, 232, 144, 0.16) : rgb(255, 208, 88, 0.18);
+    const rimColor = ConeOfSight.cheatMode ? rgb(118, 255, 168, 0.62) : rgb(255, 186, 64, 0.64);
+    const sideRayColor = ConeOfSight.cheatMode ? rgb(118, 255, 168, 0.42) : rgb(255, 178, 60, 0.44);
+    const up = [0, 1, 0];
     for (let i = 1; i < poly.length - 1; i++) {
       const p1 = poly[i];
       const p2 = poly[i + 1];
-      translucentMb.addTriangle([ox, y, oz], [p1.x, y, p1.y], [p2.x, y, p2.y], beamColor, TexId.SOLID, 0, [0, 1, 0]);
-      translucentMb.addQuad([p1.x, y, p1.y], [p2.x, y, p2.y], [p2.x, y + 2, p2.y], [p1.x, y + 2, p1.y], [0, 1, 0], edgeColor, TexId.SOLID, 0);
+      translucentMb.addTriangle(
+        [ox, sweepY, oz],
+        [p1.x, sweepY, p1.y],
+        [p2.x, sweepY, p2.y],
+        beamColor,
+        TexId.SOLID,
+        0,
+        up
+      );
+      const d1x = ox - p1.x;
+      const d1z = oz - p1.y;
+      const l1 = Math.hypot(d1x, d1z) || 1;
+      const d2x = ox - p2.x;
+      const d2z = oz - p2.y;
+      const l2 = Math.hypot(d2x, d2z) || 1;
+      const inset1 = Math.min(rimWidth, l1 * 0.25);
+      const inset2 = Math.min(rimWidth, l2 * 0.25);
+      const p1InX = p1.x + d1x / l1 * inset1;
+      const p1InZ = p1.y + d1z / l1 * inset1;
+      const p2InX = p2.x + d2x / l2 * inset2;
+      const p2InZ = p2.y + d2z / l2 * inset2;
+      translucentMb.addQuad(
+        [p1.x, rimY, p1.y],
+        [p2.x, rimY, p2.y],
+        [p2InX, rimY, p2InZ],
+        [p1InX, rimY, p1InZ],
+        up,
+        rimColor,
+        TexId.EMISSIVE_GLOW,
+        0
+      );
     }
+    const addSideRay = (tx, tz) => {
+      const dx = tx - ox;
+      const dz = tz - oz;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.5) return;
+      const px = -dz / len * rayHalfWidth;
+      const pz = dx / len * rayHalfWidth;
+      translucentMb.addQuad(
+        [ox - px, rimY, oz - pz],
+        [ox + px, rimY, oz + pz],
+        [tx + px, rimY, tz + pz],
+        [tx - px, rimY, tz - pz],
+        up,
+        sideRayColor,
+        TexId.EMISSIVE_GLOW,
+        0
+      );
+    };
     const firstPt = poly[1];
     const lastPt = poly[poly.length - 1];
-    translucentMb.addQuad([ox, y, oz], [firstPt.x, y, firstPt.y], [firstPt.x, y + 2, firstPt.y], [ox, y + 2, oz], [0, 1, 0], edgeColor, TexId.SOLID, 0);
-    translucentMb.addQuad([lastPt.x, y, lastPt.y], [ox, y, oz], [ox, y + 2, oz], [lastPt.x, y + 2, lastPt.y], [0, 1, 0], edgeColor, TexId.SOLID, 0);
+    addSideRay(firstPt.x, firstPt.y);
+    addSideRay(lastPt.x, lastPt.y);
   }
   function addExclamationBadge3D(opaqueMb, cx, baseY, cz) {
     const ay = baseY + 19;
-    opaqueMb.addBeveledBox(cx - 1.5, ay + 2.5, cz, 1.6, 5.2, 1.6, 0.3, rgb(255, 42, 42), TexId.SOLID, 0.55);
-    opaqueMb.addSphere(cx - 1.5, ay + 0.8, cz, 0.95, 0.95, 0.95, 6, 8, rgb(255, 42, 42), TexId.SOLID, 0.45);
-    opaqueMb.addBeveledBox(cx + 1.5, ay + 2.5, cz, 1.6, 5.2, 1.6, 0.3, rgb(255, 42, 42), TexId.SOLID, 0.55);
-    opaqueMb.addSphere(cx + 1.5, ay + 0.8, cz, 0.95, 0.95, 0.95, 6, 8, rgb(255, 42, 42), TexId.SOLID, 0.45);
+    const goldRim = rgb(246, 198, 68);
+    const crimson = rgb(228, 34, 42);
+    const brightHighlight = rgb(255, 232, 136);
+    for (const dx of [-1.65, 1.65]) {
+      const bx = cx + dx;
+      opaqueMb.addBeveledBox(bx, ay + 2.35, cz, 1.85, 5.4, 1.35, 0.28, goldRim, TexId.SOLID, 0.45);
+      opaqueMb.addBeveledBox(bx, ay + 2.55, cz, 1.35, 4.9, 1.65, 0.24, crimson, TexId.EMISSIVE_GLOW, 0.35);
+      opaqueMb.addBeveledBox(bx, ay + 7.25, cz, 1.45, 0.55, 1.45, 0.16, brightHighlight, TexId.SOLID, 0.2);
+      opaqueMb.addBeveledBox(bx, ay + 0.15, cz, 1.65, 1.65, 1.3, 0.32, goldRim, TexId.SOLID, 0.4);
+      opaqueMb.addSphere(bx, ay + 0.98, cz, 0.72, 0.72, 0.88, 5, 6, crimson, TexId.EMISSIVE_GLOW, 0.25);
+    }
   }
   function addOutsideAtmosphereAndLights3D(translucent, pointLights, px, py, pz, t) {
     const houseGroundY = getTerrainHeight(5 * TILE_SIZE, 9 * TILE_SIZE, "level-outside");
@@ -19885,25 +21045,41 @@
       const sz = chimZ - phase * 6;
       const sy = chimTopY + phase * 24;
       const r = 2.2 + phase * 3.6;
-      translucent.addSphere(sx, sy, sz, r, r * 0.85, r, 8, 10, rgb(228, 236, 248, (1 - phase) * 0.52), TexId.SOLID, 0);
+      translucent.addSphere(sx, sy, sz, r, r * 0.85, r, 6, 8, rgb(228, 236, 248, (1 - phase) * 0.48), TexId.SOLID, 0);
     }
     const sparkX = DAMAGED_WIRE_HAZARD.x + DAMAGED_WIRE_HAZARD.width * 0.5;
     const sparkZ = DAMAGED_WIRE_HAZARD.y + DAMAGED_WIRE_HAZARD.height * 0.5;
     const sparkBaseY = getTerrainHeight(sparkX, sparkZ, "level-outside") + 1.5;
     for (let i = 0; i < 4; i++) {
       const ang = t * 15 + i * 1.6;
+      const sx = sparkX + Math.cos(ang) * 2.2;
+      const sy = sparkBaseY + 1.2 + Math.abs(Math.sin(ang * 1.7)) * 2.8;
+      const sz = sparkZ + Math.sin(ang) * 2.2;
       translucent.addOrientedBox(
-        sparkX + Math.cos(ang) * 2.2,
-        sparkBaseY + 1.2 + Math.abs(Math.sin(ang * 1.7)) * 2.8,
-        sparkZ + Math.sin(ang) * 2.2,
-        4.2,
-        0.55,
-        0.55,
+        sx,
+        sy,
+        sz,
+        4.4,
+        0.58,
+        0.58,
         ang,
-        0.6,
-        rgb(120, 238, 255, 0.95),
+        0.55,
+        rgb(88, 228, 255, 0.85),
         TexId.EMISSIVE_GLOW,
-        0.3
+        0
+      );
+      translucent.addOrientedBox(
+        sx,
+        sy + 0.15,
+        sz,
+        2.6,
+        0.26,
+        0.26,
+        ang + 0.25,
+        -0.45,
+        rgb(225, 252, 255, 0.95),
+        TexId.EMISSIVE_GLOW,
+        0
       );
     }
     pointLights.push({
@@ -19999,11 +21175,16 @@
     }
   }
   function addIndoorDustMotes3D(translucent, px, pz, t) {
-    for (let i = 0; i < 36; i++) {
-      const mx = px + (i * 67 % 140 - 70) + Math.sin(t * 0.8 + i) * 3;
-      const mz = pz + (i * 53 % 140 - 70) + Math.cos(t * 0.7 + i) * 3;
-      const my = 2 + (t * 2.4 + i * 3.1) % 24;
-      translucent.addSphere(mx, my, mz, 0.14, 0.14, 0.14, 4, 4, rgb(255, 228, 152, 0.58), TexId.SOLID, 0);
+    for (let i = 0; i < 28; i++) {
+      const drift = t * (0.45 + i % 3 * 0.14) + i * 1.37;
+      const mx = px + (i * 67 % 140 - 70) + Math.sin(drift) * 3.4;
+      const mz = pz + (i * 53 % 140 - 70) + Math.cos(drift * 0.85) * 3.4;
+      const my = 2.5 + (t * 1.6 + i * 3.1) % 23;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 1.9 + i * 2.1);
+      const alpha = 0.2 + pulse * 0.22;
+      const r = 0.12 + i % 3 * 0.04;
+      const moteColor = i % 2 === 0 ? rgb(255, 236, 178, alpha) : rgb(255, 218, 132, alpha);
+      translucent.addSphere(mx, my, mz, r, r, r, 3, 4, moteColor, TexId.EMISSIVE_GLOW, 0);
     }
   }
 
@@ -21401,70 +22582,60 @@
     }
     for (const bp of state.bloodParticles) {
       if (bp.levelId !== levelId) continue;
-      opaque.addSphere(bp.x, bp.z, bp.y, 0.95, 0.95, 0.95, 6, 6, rgb(176, 14, 22), TexId.SOLID, 0.15);
+      opaque.addSphere(bp.x, bp.z, bp.y, 0.95, 0.95, 0.95, 5, 6, rgb(176, 14, 22), TexId.SOLID, 0.15);
     }
     for (const exp of state.explosions) {
       if (exp.levelId !== levelId || exp.timer <= 0) continue;
       const expAlpha = Math.max(0, Math.min(1, exp.timer / Math.max(0.01, exp.maxTimer)));
-      const radius = 5 + (1 - expAlpha) * 18;
-      translucent.addSphere(
-        exp.x,
-        exp.z + radius * 0.45,
-        exp.y,
-        radius,
-        radius * 0.85,
-        radius,
-        10,
-        12,
-        rgb(255, 138, 32, expAlpha * 0.85),
-        TexId.EMISSIVE_GLOW,
-        0
-      );
-      translucent.addSphere(
-        exp.x,
-        exp.z + 10,
-        exp.y,
-        radius * 0.72,
-        radius * 0.72,
-        radius * 0.72,
-        8,
-        10,
-        rgb(255, 224, 92, expAlpha * 0.9),
-        TexId.EMISSIVE_GLOW,
-        0
-      );
-      if (pointLights.length < 8) {
-        pointLights.unshift({
-          x: exp.x,
-          y: exp.z + 8,
-          z: exp.y,
-          r: 1,
-          g: 0.56,
-          b: 0.18,
-          radius: 130,
-          intensity: 1.8 * expAlpha
-        });
-      }
+      addExplosionBurst3D(translucent, pointLights, exp.x, exp.z, exp.y, expAlpha, t);
     }
     for (const proj of state.projectiles) {
       if (proj.kind === "rocket") {
         const fx = Math.cos(proj.yaw);
         const fy = Math.sin(proj.yaw);
-        opaque.addOrientedBox(proj.x, proj.z, proj.y, 5.8, 1.7, 1.7, proj.yaw, 0, rgb(88, 108, 72), TexId.SOLID, 0.4);
-        opaque.addSphere(proj.x + fx * 3.1, proj.z, proj.y + fy * 3.1, 1.15, 1.05, 1.05, 6, 8, rgb(224, 48, 38), TexId.SOLID, 0.25);
-        opaque.addOrientedBox(proj.x - fx * 2.5, proj.z, proj.y - fy * 2.5, 1.4, 2.7, 2.7, proj.yaw, 0, rgb(36, 40, 48), TexId.SOLID, 0.25);
-        const flamePulse = 1 + Math.sin(t * 32) * 0.2;
+        opaque.addOrientedBox(proj.x, proj.z, proj.y, 5.8, 1.65, 1.65, proj.yaw, 0, rgb(84, 106, 68), TexId.SOLID, 0.38);
+        opaque.addOrientedBox(proj.x + fx * 1.9, proj.z, proj.y + fy * 1.9, 0.75, 1.85, 1.85, proj.yaw, 0, rgb(212, 174, 72), TexId.SOLID, 0.25);
+        opaque.addSphere(proj.x + fx * 3.2, proj.z, proj.y + fy * 3.2, 1.12, 1.02, 1.02, 6, 8, rgb(224, 46, 36), TexId.SOLID, 0.25);
+        opaque.addOrientedBox(proj.x - fx * 2.4, proj.z, proj.y - fy * 2.4, 1.7, 3.2, 0.32, proj.yaw, 0, rgb(42, 46, 54), TexId.SOLID, 0.2);
+        opaque.addOrientedBox(proj.x - fx * 2.4, proj.z, proj.y - fy * 2.4, 1.7, 0.32, 3.2, proj.yaw, 0, rgb(42, 46, 54), TexId.SOLID, 0.2);
+        const flamePulse = 1 + Math.sin(t * 34) * 0.22;
         translucent.addSphere(
-          proj.x - fx * 4,
+          proj.x - fx * 3.7,
           proj.z,
-          proj.y - fy * 4,
-          2.2 * flamePulse,
-          1.8 * flamePulse,
-          1.8 * flamePulse,
+          proj.y - fy * 3.7,
+          1.35 * flamePulse,
+          1.1 * flamePulse,
+          1.1 * flamePulse,
+          5,
+          6,
+          rgb(255, 248, 184, 0.95),
+          TexId.EMISSIVE_GLOW,
+          0
+        );
+        translucent.addSphere(
+          proj.x - fx * 4.8,
+          proj.z,
+          proj.y - fy * 4.8,
+          2.3 * flamePulse,
+          1.65 * flamePulse,
+          1.65 * flamePulse,
           6,
           8,
-          rgb(255, 144, 36, 0.9),
+          rgb(255, 128, 28, 0.85),
           TexId.EMISSIVE_GLOW,
+          0
+        );
+        translucent.addSphere(
+          proj.x - fx * 6.8,
+          proj.z + 0.25,
+          proj.y - fy * 6.8,
+          1.9,
+          1.7,
+          1.7,
+          5,
+          6,
+          rgb(214, 218, 224, 0.42),
+          TexId.SOLID,
           0
         );
         if (pointLights.length < 8) {
@@ -21480,9 +22651,24 @@
           });
         }
       } else if (proj.kind === "fireball") {
+        const fx = Math.cos(proj.yaw);
+        const fy = Math.sin(proj.yaw);
         const pulse = 1 + Math.sin(t * 28 + proj.x * 0.2) * 0.16;
-        translucent.addSphere(proj.x, proj.z, proj.y, 3.1 * pulse, 3.1 * pulse, 3.1 * pulse, 8, 10, rgb(255, 118, 22, 0.88), TexId.EMISSIVE_GLOW, 0);
-        opaque.addSphere(proj.x, proj.z, proj.y, 1.65 * pulse, 1.65 * pulse, 1.65 * pulse, 6, 8, rgb(255, 234, 84), TexId.EMISSIVE_GLOW, 0);
+        opaque.addSphere(proj.x, proj.z, proj.y, 1.55 * pulse, 1.55 * pulse, 1.55 * pulse, 6, 8, rgb(255, 244, 148), TexId.EMISSIVE_GLOW, 0);
+        translucent.addSphere(proj.x, proj.z, proj.y, 2.95 * pulse, 2.95 * pulse, 2.95 * pulse, 7, 8, rgb(255, 118, 22, 0.86), TexId.EMISSIVE_GLOW, 0);
+        translucent.addSphere(
+          proj.x - fx * 2.5,
+          proj.z + Math.sin(t * 24) * 0.35,
+          proj.y - fy * 2.5,
+          1.85 * pulse,
+          1.65 * pulse,
+          1.65 * pulse,
+          5,
+          6,
+          rgb(242, 62, 16, 0.72),
+          TexId.EMISSIVE_GLOW,
+          0
+        );
         if (pointLights.length < 8) {
           pointLights.unshift({
             x: proj.x,
@@ -21498,7 +22684,22 @@
       } else {
         const speedXY = Math.hypot(proj.vx, proj.vy);
         const pitch = speedXY > 1e-4 ? Math.atan2(proj.vz ?? 0, speedXY) : 0;
-        opaque.addOrientedBox(proj.x, proj.z, proj.y, 3.2, 0.8, 0.8, proj.yaw, pitch, rgb(255, 224, 96), TexId.SOLID, 0.35);
+        const fx = Math.cos(proj.yaw);
+        const fy = Math.sin(proj.yaw);
+        opaque.addOrientedBox(proj.x, proj.z, proj.y, 2.6, 0.72, 0.72, proj.yaw, pitch, rgb(246, 206, 86), TexId.SOLID, 0.3);
+        translucent.addOrientedBox(
+          proj.x - fx * 2.6,
+          proj.z,
+          proj.y - fy * 2.6,
+          4.2,
+          0.44,
+          0.44,
+          proj.yaw,
+          pitch,
+          rgb(255, 228, 128, 0.72),
+          TexId.EMISSIVE_GLOW,
+          0
+        );
       }
     }
   }

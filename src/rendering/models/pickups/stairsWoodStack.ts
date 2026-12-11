@@ -17,67 +17,157 @@ export function addStairsWoodStacks3D(
     const burnRatio = tile.burning
       ? Math.max(0.18, remaining / STAIRS_WOOD_BURN_DURATION)
       : 1;
-    const logColor = tile.burning ? rgb(76, 44, 28) : rgb(138, 86, 46);
-    const barkColor = tile.burning ? rgb(52, 28, 18) : rgb(98, 58, 30);
+
+    const oakColor = tile.burning ? rgb(74, 42, 26) : rgb(142, 88, 48);
+    const darkBarkColor = tile.burning ? rgb(50, 26, 16) : rgb(98, 58, 30);
+    const birchColor = tile.burning ? rgb(96, 74, 58) : rgb(216, 206, 190);
+    const plankColor = tile.burning ? rgb(82, 50, 32) : rgb(166, 114, 66);
 
     const lx = tile.bounds.x + tile.bounds.width * 0.5;
     const lz = tile.bounds.y + tile.bounds.height * 0.5;
     const isVertical = tile.row >= 15 && tile.row <= 18;
-    const offX = isVertical ? 2.6 : 0;
-    const offZ = isVertical ? 0 : 2.6;
-    const longX = isVertical ? 4.4 * burnRatio : 12.0;
-    const longZ = isVertical ? 12.0 : 4.4 * burnRatio;
-    const crossX = isVertical ? 12.0 : 4.4 * burnRatio;
-    const crossZ = isVertical ? 4.4 * burnRatio : 12.0;
+    const seed = (tile.col * 7 + tile.row * 13) % 5;
+    const jitter = (seed - 2) * 0.35;
+    const halfLen = 6.2;
+    const rBase = 1.95 * burnRatio;
+    const rMid = 1.78 * burnRatio;
+    const rTop = 1.55 * burnRatio;
+    const outline = 0.16;
 
-    opaque.addBeveledBox(
-      lx - offX,
-      0,
-      lz - offZ,
-      longX,
-      3.8 * burnRatio,
-      longZ,
-      0.45,
-      logColor,
-      TexId.WOOD_GRAIN,
-      0.55
-    );
-    opaque.addBeveledBox(
-      lx + offX,
-      0,
-      lz + offZ,
-      longX,
-      3.8 * burnRatio,
-      longZ,
-      0.45,
-      barkColor,
-      TexId.WOOD_GRAIN,
-      0.55
-    );
-    opaque.addBeveledBox(
+    // Layer 1: two heavy base firewood logs (birch & oak)
+    const off1 = 2.65;
+    if (isVertical) {
+      opaque.addSegmentCylinder(
+        [lx - off1, rBase, lz - halfLen],
+        [lx - off1, rBase, lz + halfLen],
+        rBase,
+        rBase * 0.94,
+        6,
+        oakColor,
+        TexId.WOOD_GRAIN,
+        outline
+      );
+      opaque.addSegmentCylinder(
+        [lx + off1, rBase, lz - halfLen + 0.4],
+        [lx + off1, rBase, lz + halfLen - 0.3],
+        rBase * 0.92,
+        rBase,
+        6,
+        birchColor,
+        TexId.BIRCH_BARK,
+        outline
+      );
+    } else {
+      opaque.addSegmentCylinder(
+        [lx - halfLen, rBase, lz - off1],
+        [lx + halfLen, rBase, lz - off1],
+        rBase,
+        rBase * 0.94,
+        6,
+        oakColor,
+        TexId.WOOD_GRAIN,
+        outline
+      );
+      opaque.addSegmentCylinder(
+        [lx - halfLen + 0.4, rBase, lz + off1],
+        [lx + halfLen - 0.3, rBase, lz + off1],
+        rBase * 0.92,
+        rBase,
+        6,
+        birchColor,
+        TexId.BIRCH_BARK,
+        outline
+      );
+    }
+
+    // Layer 2: cross-stacked split firewood logs
+    const y2 = 3.55 * burnRatio + rMid * 0.72;
+    const off2 = 2.15;
+    if (isVertical) {
+      opaque.addSegmentCylinder(
+        [lx - halfLen, y2, lz - off2],
+        [lx + halfLen, y2, lz - off2 + jitter],
+        rMid,
+        rMid * 0.92,
+        6,
+        birchColor,
+        TexId.BIRCH_BARK,
+        outline
+      );
+      opaque.addSegmentCylinder(
+        [lx - halfLen + 0.5, y2, lz + off2],
+        [lx + halfLen - 0.4, y2, lz + off2 - jitter],
+        rMid * 0.9,
+        rMid,
+        6,
+        darkBarkColor,
+        TexId.WOOD_GRAIN,
+        outline
+      );
+    } else {
+      opaque.addSegmentCylinder(
+        [lx - off2, y2, lz - halfLen],
+        [lx - off2 + jitter, y2, lz + halfLen],
+        rMid,
+        rMid * 0.92,
+        6,
+        birchColor,
+        TexId.BIRCH_BARK,
+        outline
+      );
+      opaque.addSegmentCylinder(
+        [lx + off2, y2, lz - halfLen + 0.5],
+        [lx + off2 - jitter, y2, lz + halfLen - 0.4],
+        rMid * 0.9,
+        rMid,
+        6,
+        darkBarkColor,
+        TexId.WOOD_GRAIN,
+        outline
+      );
+    }
+
+    // Layer 3: rustic timber plank + top split log forming the barricade crest
+    const yPlank = 6.9 * burnRatio;
+    const plankYaw = (isVertical ? 0.14 : Math.PI * 0.5 + 0.14) + (seed - 2) * 0.06;
+    opaque.addOrientedBox(
       lx,
-      3.6 * burnRatio,
+      yPlank,
       lz,
-      crossX,
-      3.8 * burnRatio,
-      crossZ,
-      0.45,
-      logColor,
-      TexId.WOOD_GRAIN,
-      0.55
-    );
-    opaque.addBeveledBox(
-      lx,
-      7.2 * burnRatio,
-      lz,
-      isVertical ? 8.8 : 4.2 * burnRatio,
+      11.6,
+      1.35 * burnRatio,
       3.4 * burnRatio,
-      isVertical ? 4.2 * burnRatio : 8.8,
-      0.45,
-      barkColor,
+      plankYaw,
+      0.04,
+      plankColor,
       TexId.WOOD_GRAIN,
-      0.5
+      outline
     );
+
+    const y3 = 8.4 * burnRatio + rTop * 0.5;
+    if (isVertical) {
+      opaque.addSegmentCylinder(
+        [lx - 4.6, y3, lz + jitter * 0.6],
+        [lx + 4.6, y3, lz - jitter * 0.6],
+        rTop,
+        rTop * 0.88,
+        6,
+        seed % 2 === 0 ? oakColor : birchColor,
+        seed % 2 === 0 ? TexId.WOOD_GRAIN : TexId.BIRCH_BARK,
+        outline
+      );
+    } else {
+      opaque.addSegmentCylinder(
+        [lx + jitter * 0.6, y3, lz - 4.6],
+        [lx - jitter * 0.6, y3, lz + 4.6],
+        rTop,
+        rTop * 0.88,
+        6,
+        seed % 2 === 0 ? oakColor : birchColor,
+        seed % 2 === 0 ? TexId.WOOD_GRAIN : TexId.BIRCH_BARK,
+        outline
+      );
+    }
 
     if (tile.burning) {
       addBurningFireEffect3D(
