@@ -5,7 +5,7 @@
 
 export const ATLAS_COLS = 4;
 export const ATLAS_ROWS = 6;
-export const TILE_RES = 256;
+export const TILE_RES = 512;
 export const TILE_COUNT = ATLAS_COLS * ATLAS_ROWS; // 24
 export const ATLAS_WIDTH = ATLAS_COLS * TILE_RES; // 1024
 export const ATLAS_HEIGHT = ATLAS_ROWS * TILE_RES; // 1536
@@ -155,7 +155,7 @@ function bakeTileNormals(
   strength: number
 ): void {
   const mask = TILE_RES - 1;
-  const hAt = (x: number, y: number): number => heightField[((y & mask) << 8) | (x & mask)];
+  const hAt = (x: number, y: number): number => heightField[(y & mask) * TILE_RES + (x & mask)];
 
   for (let y = 0; y < TILE_RES; y++) {
     for (let x = 0; x < TILE_RES; x++) {
