@@ -11710,60 +11710,489 @@
   }
 
   // src/rendering/models/indoor/bedroomAndOffice.ts
+  function addTurnedPost(mb, x, baseY, z, height, wood, woodDark) {
+    mb.addBox(x, baseY, z, 2, 1.4, 2, woodDark, TexId.WOOD_GRAIN, 0);
+    mb.addCylinder(x, baseY + 1.4, z, 0.92, 0.72, 0.8, 8, wood, TexId.WOOD_GRAIN, 0);
+    const shaftH = Math.max(2, height - 4);
+    mb.addCylinder(x, baseY + 2.2, z, 0.76, 0.72, shaftH, 8, wood, TexId.WOOD_GRAIN, 0);
+    const topY = baseY + 2.2 + shaftH;
+    mb.addCylinder(x, topY, z, 0.9, 0.62, 0.7, 8, woodDark, TexId.WOOD_GRAIN, 0);
+    mb.addSphere(x, topY + 1.15, z, 0.88, 0.95, 0.88, 6, 8, lightenColor(wood, 0.05), TexId.WOOD_GRAIN, 0.2);
+  }
+  function addNightstandWithLamp(mb, x, z, wood, woodDark, brass, withBooks) {
+    mb.addShadowDisc(x, 0, z, 5.2, 4.6, 0.24);
+    const lx = 3.2;
+    const lz = 2.6;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        mb.addCylinder(x + sx * lx, 0, z + sz * lz, 0.35, 0.5, 1.4, 6, woodDark, TexId.WOOD_GRAIN, 0);
+      }
+    }
+    mb.addBeveledBox(x, 1.3, z, 7.6, 5.4, 6.4, 0.3, wood, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(x, 6.6, z, 8.4, 0.7, 7.2, 0.25, lightenColor(wood, 0.04), TexId.WOOD_GRAIN, 0);
+    for (const dy of [2, 4.4]) {
+      mb.addBox(x, dy, z + 3.15, 6.2, 1.8, 0.28, darkenColor(wood, 0.88), TexId.WOOD_GRAIN, 0);
+      mb.addSphere(x, dy + 0.9, z + 3.45, 0.34, 0.34, 0.3, 5, 6, brass, TexId.METAL_BRUSHED, 0.2);
+    }
+    const lampX = x + (withBooks ? -1.4 : 1);
+    const lampZ = z - 0.5;
+    const topY = 7.3;
+    mb.addCylinder(lampX, topY, lampZ, 1.35, 1, 0.5, 8, brass, TexId.METAL_BRUSHED, 0.2);
+    mb.addSphere(lampX, topY + 1.5, lampZ, 1.15, 1.35, 1.15, 6, 8, rgb(188, 132, 92), TexId.SOLID, 0.22);
+    mb.addCylinder(lampX, topY + 2.6, lampZ, 0.28, 0.28, 0.9, 6, brass, TexId.METAL_BRUSHED, 0.2);
+    mb.addCylinder(lampX, topY + 3.1, lampZ, 2.35, 1.45, 2.8, 10, rgb(255, 224, 158), TexId.EMISSIVE_GLOW, 0.24);
+    mb.addSphere(lampX, topY + 6.05, lampZ, 0.28, 0.35, 0.28, 4, 6, brass, TexId.METAL_BRUSHED, 0.2);
+    if (withBooks) {
+      mb.addBeveledBox(x + 2, topY, z + 1, 2.8, 0.65, 2.1, 0.1, rgb(64, 92, 128), TexId.FABRIC, 0.22);
+      mb.addBeveledBox(x + 1.85, topY + 0.65, z + 0.9, 2.4, 0.55, 1.8, 0.1, rgb(164, 58, 56), TexId.FABRIC, 0.22);
+    } else {
+      mb.addCylinder(x - 1.9, topY, z + 1.2, 0.72, 0.68, 1.1, 8, rgb(228, 222, 210), TexId.SOLID, 0.22);
+    }
+  }
   function addBedroomBed3D(mb, ts) {
     const bx = 27 * ts;
     const bz = 7 * ts;
-    mb.addShadowDisc(bx, 0, bz, 17, 17, 0.34);
-    mb.addBeveledBox(bx, 0, bz, 2 * ts - 2, 4.8, 2 * ts - 2, 0.6, rgb(128, 78, 38), TexId.WOOD_GRAIN, 0.7);
-    mb.addBeveledBox(bx, 4.8, bz - ts + 2.5, 2 * ts - 2, 8.4, 3.2, 0.6, rgb(112, 66, 32), TexId.WOOD_GRAIN, 0.65);
-    mb.addBeveledBox(bx, 4.6, bz, 2 * ts - 4, 2, 2 * ts - 4, 0.6, rgb(248, 248, 252), TexId.FABRIC, 0.45);
-    mb.addBeveledBox(bx, 5.2, bz + 2.5, 2 * ts - 3.5, 2.2, 2 * ts - 9, 0.7, rgb(198, 48, 56), TexId.FABRIC, 0.55);
-    mb.addSphere(bx - 6.5, 7.2, bz - 8.5, 5.2, 1.8, 3.2, 8, 10, rgb(252, 252, 255), TexId.FABRIC, 0.45);
-    mb.addSphere(bx + 6.5, 7.2, bz - 8.5, 5.2, 1.8, 3.2, 8, 10, rgb(252, 252, 255), TexId.FABRIC, 0.45);
+    const wood = rgb(134, 82, 42);
+    const woodDark = rgb(98, 58, 28);
+    const woodTrim = rgb(156, 98, 52);
+    const brass = rgb(214, 174, 76);
+    const cream = rgb(248, 244, 236);
+    const quiltRed = rgb(186, 46, 52);
+    const quiltTrim = rgb(236, 222, 192);
+    const throwPlaid = rgb(52, 88, 72);
+    mb.addShadowDisc(bx, 0, bz, 22, 19, 0.32);
+    mb.addBox(bx, 0.06, bz + 2.5, 44, 0.22, 36, rgb(188, 152, 114), TexId.FABRIC, 0);
+    mb.addBox(bx, 0.14, bz + 2.5, 40.5, 0.18, 32.5, rgb(146, 56, 52), TexId.FABRIC, 0);
+    mb.addBox(bx, 0.2, bz + 2.5, 36.5, 0.16, 28.5, rgb(224, 206, 178), TexId.FABRIC, 0);
+    const bedW = 2 * ts - 2;
+    const bedD = 2 * ts - 2;
+    const hw = bedW * 0.5;
+    const hd = bedD * 0.5;
+    mb.addBeveledBox(bx, 1.2, bz, bedW - 1.2, 3.6, bedD - 1.2, 0.4, wood, TexId.WOOD_GRAIN, 0);
+    mb.addBox(bx, 1, bz, bedW - 0.6, 0.6, bedD - 0.6, woodDark, TexId.WOOD_GRAIN, 0);
+    addTurnedPost(mb, bx - hw + 0.8, 0, bz - hd + 1, 14.5, wood, woodDark);
+    addTurnedPost(mb, bx + hw - 0.8, 0, bz - hd + 1, 14.5, wood, woodDark);
+    addTurnedPost(mb, bx - hw + 0.8, 0, bz + hd - 1, 9.2, wood, woodDark);
+    addTurnedPost(mb, bx + hw - 0.8, 0, bz + hd - 1, 9.2, wood, woodDark);
+    const hbZ = bz - hd + 1.2;
+    mb.addBeveledBox(bx, 4.4, hbZ, bedW - 2.4, 8.2, 1.8, 0.4, wood, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(bx, 12.2, hbZ, bedW * 0.52, 1.6, 1.9, 0.45, woodTrim, TexId.WOOD_GRAIN, 0);
+    for (const px of [-8.2, 0, 8.2]) {
+      mb.addBox(bx + px, 5.8, hbZ + 0.88, 6.4, 5.2, 0.3, woodDark, TexId.WOOD_GRAIN, 0);
+      mb.addBox(bx + px, 6.3, hbZ + 1.02, 5.2, 4.2, 0.22, woodTrim, TexId.WOOD_GRAIN, 0);
+    }
+    mb.addOrientedBox(bx, 11.8, hbZ + 1.05, 1.8, 1.8, 0.35, 0, Math.PI * 0.25, brass, TexId.METAL_BRUSHED, 0);
+    const fbZ = bz + hd - 1;
+    mb.addBeveledBox(bx, 4.2, fbZ, bedW - 2.4, 3.8, 1.5, 0.35, wood, TexId.WOOD_GRAIN, 0);
+    mb.addBox(bx, 7.8, fbZ, bedW - 1.8, 0.65, 1.8, woodTrim, TexId.WOOD_GRAIN, 0);
+    for (const px of [-7.5, 7.5]) {
+      mb.addBox(bx + px, 5, fbZ + 0.72, 10, 2.1, 0.24, woodDark, TexId.WOOD_GRAIN, 0);
+    }
+    mb.addBeveledBox(bx, 4.5, bz + 0.2, bedW - 3, 2.3, bedD - 3.4, 0.55, cream, TexId.FABRIC, 0);
+    mb.addBeveledBox(bx, 5.4, bz + 2.8, bedW - 2.4, 2.2, bedD - 9.2, 0.65, quiltRed, TexId.FABRIC, 0.22);
+    mb.addBeveledBox(bx - hw + 1, 4, bz + 2.8, 1.1, 2.8, bedD - 10, 0.35, darkenColor(quiltRed, 0.92), TexId.FABRIC, 0.2);
+    mb.addBeveledBox(bx + hw - 1, 4, bz + 2.8, 1.1, 2.8, bedD - 10, 0.35, darkenColor(quiltRed, 0.92), TexId.FABRIC, 0.2);
+    mb.addBeveledBox(bx, 6.2, bz - 2.2, bedW - 2.6, 1.65, 3.4, 0.55, quiltTrim, TexId.FABRIC, 0.22);
+    mb.addBeveledBox(bx, 6.6, bz + 9.4, bedW - 2.2, 1.3, 4.8, 0.45, throwPlaid, TexId.VELVET_FUR, 0.22);
+    mb.addOrientedEllipsoid(bx - 6.6, 8.2, bz - 8.6, 3.4, 1.85, 5.4, Math.PI * 0.5, 0.32, 7, 10, cream, TexId.FABRIC, 0.24);
+    mb.addOrientedEllipsoid(bx + 6.6, 8.2, bz - 8.6, 3.4, 1.85, 5.4, Math.PI * 0.5, 0.32, 7, 10, cream, TexId.FABRIC, 0.24);
+    mb.addOrientedEllipsoid(bx, 7.9, bz - 6, 2.2, 1.45, 3.8, Math.PI * 0.5, 0.25, 6, 8, rgb(212, 152, 64), TexId.VELVET_FUR, 0.24);
+    addNightstandWithLamp(mb, bx - hw - 5.4, bz - hd + 4.4, wood, woodDark, brass, true);
+    addNightstandWithLamp(mb, bx + hw + 5.4, bz - hd + 4.4, wood, woodDark, brass, false);
   }
   function addOfficeDesk3D(mb, ts) {
     const ox = 21.5 * ts;
     const oz = 16.5 * ts;
-    mb.addShadowDisc(ox, 0, oz, 22, 16, 0.32);
-    mb.addBeveledBox(ox, 0, oz, 3 * ts - 4, 6.8, 2 * ts - 2, 0.6, rgb(142, 90, 48), TexId.WOOD_GRAIN, 0.7);
-    mb.addCylinder(ox, 6.8, oz - 4, 2.6, 0.8, 2.2, 10, rgb(52, 58, 70), TexId.SOLID, 0.4);
-    mb.addBeveledBox(ox, 8.6, oz - 4, 14, 7.5, 1.8, 0.35, rgb(36, 40, 50), TexId.WINDOW_GLOW, 0.55);
-    mb.addBeveledBox(ox, 6.8, oz + 3, 9, 0.6, 3.6, 0.2, rgb(48, 54, 66), TexId.SOLID, 0.35);
-    mb.addCylinder(ox, 0, oz + 14, 4.2, 1, 4.2, 10, rgb(44, 48, 58), TexId.SOLID, 0.45);
-    mb.addBeveledBox(ox, 4, oz + 14, 8.5, 1.6, 8.5, 0.5, rgb(58, 66, 82), TexId.FABRIC, 0.55);
-    mb.addBeveledBox(ox, 5.4, oz + 17.5, 8, 6.5, 2, 0.5, rgb(52, 60, 76), TexId.FABRIC, 0.55);
+    const walnut = rgb(118, 72, 38);
+    const walnutDark = rgb(82, 48, 24);
+    const walnutLight = rgb(144, 92, 50);
+    const brass = rgb(216, 176, 74);
+    const leatherGreen = rgb(34, 78, 56);
+    const leatherOxblood = rgb(112, 38, 36);
+    const leatherDark = rgb(78, 24, 24);
+    mb.addShadowDisc(ox, 0, oz + 4, 26, 22, 0.32);
+    mb.addBox(ox, 0.06, oz + 5.5, 52, 0.22, 42, rgb(48, 76, 60), TexId.FABRIC, 0);
+    mb.addBox(ox, 0.14, oz + 5.5, 48, 0.18, 38, rgb(138, 48, 44), TexId.FABRIC, 0);
+    mb.addBox(ox, 0.2, oz + 5.5, 43.5, 0.16, 33.5, rgb(206, 178, 128), TexId.FABRIC, 0);
+    const deskW = 3 * ts - 4;
+    const deskD = 2 * ts - 2;
+    const pedW = 11.2;
+    const pedOffset = deskW * 0.5 - pedW * 0.5 - 0.8;
+    for (const side of [-1, 1]) {
+      const px = ox + side * pedOffset;
+      mb.addBox(px, 0.2, oz, pedW + 0.8, 0.9, deskD - 1.4, walnutDark, TexId.WOOD_GRAIN, 0);
+      mb.addBeveledBox(px, 1.1, oz, pedW, 6.2, deskD - 2.2, 0.3, walnut, TexId.WOOD_GRAIN, 0);
+      for (let d = 0; d < 3; d++) {
+        const dy = 1.6 + d * 1.85;
+        mb.addBox(px, dy, oz + (deskD - 2.2) * 0.5 + 0.12, pedW - 1.6, 1.45, 0.3, walnutDark, TexId.WOOD_GRAIN, 0);
+        mb.addBox(px, dy + 0.55, oz + (deskD - 2.2) * 0.5 + 0.4, 2.4, 0.32, 0.35, brass, TexId.METAL_BRUSHED, 0.2);
+      }
+      mb.addBox(px + side * (pedW * 0.5 + 0.08), 2, oz, 0.25, 4.4, deskD - 5.4, walnutDark, TexId.WOOD_GRAIN, 0);
+    }
+    mb.addBox(ox, 1.2, oz - deskD * 0.5 + 1.8, deskW - 2.4, 6, 1.4, walnut, TexId.WOOD_GRAIN, 0);
+    mb.addBox(ox, 2, oz - deskD * 0.5 + 1.05, deskW - 6, 4.2, 0.25, walnutDark, TexId.WOOD_GRAIN, 0);
+    mb.addBox(ox, 5.8, oz + 2.5, deskW - pedW * 2 - 2, 1.4, deskD - 8, walnut, TexId.WOOD_GRAIN, 0);
+    mb.addBox(ox, 6.35, oz + 2.5 + (deskD - 8) * 0.5 + 0.2, 2.6, 0.3, 0.32, brass, TexId.METAL_BRUSHED, 0.2);
+    mb.addBeveledBox(ox, 7.2, oz, deskW + 1.2, 1.2, deskD + 0.8, 0.45, walnutLight, TexId.WOOD_GRAIN, 0);
+    const topY = 8.4;
+    mb.addBox(ox, topY, oz + 2.2, 19.6, 0.16, 11.4, brass, TexId.METAL_BRUSHED, 0);
+    mb.addBox(ox, topY + 0.08, oz + 2.2, 18.8, 0.16, 10.6, leatherGreen, TexId.FABRIC, 0);
+    const lampX = ox - 14.5;
+    const lampZ = oz - 6.8;
+    mb.addCylinder(lampX, topY, lampZ, 2.2, 1.6, 0.65, 10, brass, TexId.METAL_BRUSHED, 0.22);
+    mb.addCylinder(lampX, topY + 0.65, lampZ, 1.1, 0.6, 0.7, 8, brass, TexId.METAL_BRUSHED, 0.22);
+    mb.addSegmentCylinder([lampX, topY + 1.2, lampZ], [lampX + 0.4, topY + 5.2, lampZ - 0.6], 0.34, 0.3, 7, brass, TexId.METAL_BRUSHED, 0.2);
+    mb.addSegmentCylinder([lampX + 0.4, topY + 5.2, lampZ - 0.6], [lampX + 1.4, topY + 6.4, lampZ + 0.8], 0.3, 0.28, 7, brass, TexId.METAL_BRUSHED, 0.2);
+    mb.addOrientedBox(lampX + 1.6, topY + 6.2, lampZ + 1.2, 5.4, 1.5, 2.8, 0.32, -0.18, rgb(28, 138, 74), TexId.EMISSIVE_GLOW, 0.24);
+    mb.addOrientedBox(lampX + 1.6, topY + 5.55, lampZ + 1.2, 4.6, 0.45, 2.1, 0.32, -0.18, rgb(255, 232, 162), TexId.EMISSIVE_GLOW, 0);
+    const bookX = ox - 1.2;
+    const bookZ = oz + 1.8;
+    mb.addBox(bookX, topY + 0.22, bookZ, 9.6, 0.28, 6.4, leatherOxblood, TexId.FABRIC, 0.22);
+    mb.addOrientedBox(bookX - 2.3, topY + 0.62, bookZ, 4.4, 0.42, 5.8, 0, -0.06, rgb(246, 238, 218), TexId.SOLID, 0.2);
+    mb.addOrientedBox(bookX + 2.3, topY + 0.62, bookZ, 4.4, 0.42, 5.8, 0, 0.06, rgb(244, 236, 214), TexId.SOLID, 0.2);
+    mb.addBox(bookX + 0.2, topY + 0.86, bookZ + 1.2, 0.38, 0.08, 4.2, rgb(188, 36, 42), TexId.SOLID, 0);
+    const inkX = ox + 6.4;
+    const inkZ = oz - 0.8;
+    mb.addCylinder(inkX, topY + 0.22, inkZ, 1.05, 0.9, 1.2, 8, brass, TexId.METAL_BRUSHED, 0.22);
+    mb.addCylinder(inkX, topY + 1.42, inkZ, 0.55, 0.55, 0.35, 8, rgb(24, 28, 38), TexId.SOLID, 0.2);
+    mb.addSegmentCylinder([inkX, topY + 1.5, inkZ], [inkX + 2.2, topY + 5.2, inkZ - 1.2], 0.14, 0.08, 6, rgb(244, 240, 230), TexId.SOLID, 0.2);
+    mb.addOrientedEllipsoid(inkX + 1.65, topY + 4.3, inkZ - 0.9, 1.7, 0.42, 0.18, -0.5, 1.02, 5, 6, rgb(252, 250, 244), TexId.SOLID, 0.22);
+    const stackX = ox + 14.2;
+    const stackZ = oz - 4.2;
+    mb.addBeveledBox(stackX, topY, stackZ, 5.8, 1.15, 7.6, 0.15, rgb(138, 42, 44), TexId.FABRIC, 0.22);
+    mb.addBeveledBox(stackX - 0.3, topY + 1.15, stackZ + 0.2, 5.2, 1, 6.8, 0.15, rgb(42, 64, 102), TexId.FABRIC, 0.22);
+    mb.addBeveledBox(stackX + 0.2, topY + 2.15, stackZ - 0.2, 4.6, 0.9, 6, 0.15, rgb(44, 88, 58), TexId.FABRIC, 0.22);
+    const chX = ox;
+    const chZ = oz + 14.5;
+    mb.addShadowDisc(chX, 0, chZ, 6.8, 6.8, 0.26);
+    for (let i = 0; i < 5; i++) {
+      const ang = i / 5 * Math.PI * 2 + 0.3;
+      const fx = chX + Math.cos(ang) * 5.2;
+      const fz = chZ + Math.sin(ang) * 5.2;
+      mb.addSegmentCylinder([chX, 1.5, chZ], [fx, 0.55, fz], 0.5, 0.38, 6, walnutDark, TexId.WOOD_GRAIN, 0.2);
+      mb.addSphere(fx, 0.42, fz, 0.44, 0.42, 0.44, 5, 6, brass, TexId.METAL_BRUSHED, 0.2);
+    }
+    mb.addCylinder(chX, 1.2, chZ, 0.85, 0.72, 3.4, 8, brass, TexId.METAL_BRUSHED, 0.22);
+    mb.addBeveledBox(chX, 4.4, chZ, 10.6, 2.2, 9.8, 0.65, leatherOxblood, TexId.VELVET_FUR, 0.26);
+    mb.addBeveledBox(chX, 6.2, chZ + 4.2, 10.2, 8.2, 2.2, 0.6, leatherOxblood, TexId.VELVET_FUR, 0.26);
+    mb.addOrientedEllipsoid(chX, 14.3, chZ + 4, 1.25, 1.25, 4.8, Math.PI * 0.5, 0, 6, 8, leatherDark, TexId.VELVET_FUR, 0.24);
+    for (const bxOff of [-2.8, 0, 2.8]) {
+      for (const byOff of [8.6, 11.4]) {
+        mb.addSphere(chX + bxOff, byOff, chZ + 3.05, 0.3, 0.3, 0.22, 4, 6, leatherDark, TexId.SOLID, 0);
+      }
+    }
+    for (const sx of [-1, 1]) {
+      const ax = chX + sx * 5;
+      mb.addCylinder(ax, 6.4, chZ - 2.6, 0.42, 0.42, 3, 6, walnutDark, TexId.WOOD_GRAIN, 0.2);
+      mb.addBeveledBox(ax, 9.2, chZ + 0.6, 1.5, 1.1, 8.2, 0.35, leatherDark, TexId.VELVET_FUR, 0.24);
+    }
   }
 
   // src/rendering/models/indoor/bookshelf.ts
+  function addBookRow(mb, x0, x1, shelfY, frontZ, maxH, seed, palette) {
+    const gold = rgb(228, 188, 72);
+    let cursorX = x0 + 0.5;
+    let idx = 0;
+    while (cursorX < x1 - 3.2) {
+      const hHash = Math.abs(Math.sin(seed * 19.7 + idx * 31.3));
+      const tHash = Math.abs(Math.cos(seed * 11.3 + idx * 47.1));
+      const thick = 2 + tHash * 1.45;
+      if (cursorX + thick > x1 - 0.8) break;
+      const bookH = maxH * (0.64 + hHash * 0.3);
+      const bookD = 4.2 + idx % 3 * 0.45;
+      const color = palette[(seed + idx * 3) % palette.length];
+      const bx = cursorX + thick * 0.5;
+      const bz = frontZ - bookD * 0.5 - idx % 2 * 0.35;
+      if (idx === 4 && cursorX + thick + 2.2 < x1 - 0.8) {
+        mb.addOrientedBox(bx + 0.55, shelfY + bookH * 0.48, bz, thick, bookH, bookD, 0, -0.22, color, TexId.SOLID, 0.22);
+        cursorX += thick + 2.1;
+      } else {
+        mb.addBox(bx, shelfY, bz, thick, bookH, bookD, color, TexId.SOLID, 0.22);
+        if (idx % 3 === 0) {
+          mb.addBox(bx, shelfY + bookH * 0.72, bz + bookD * 0.5 + 0.04, thick * 0.86, 0.32, 0.14, gold, TexId.METAL_BRUSHED, 0);
+        }
+        cursorX += thick + 0.24;
+      }
+      idx++;
+    }
+  }
   function addLibraryBookshelfAndWoodRack3D(mb, ts) {
     const bx = 10 * ts;
     const bz = 7.55 * ts;
-    mb.addBox(bx, 0, bz, 6 * ts, 1.5, 13.5, rgb(88, 52, 26), TexId.WOOD_GRAIN, 0.45);
-    mb.addBeveledBox(bx, 1.5, bz, 6 * ts, 12.5, 12.8, 0.5, rgb(128, 78, 40), TexId.BOOKSHELF, 0.65);
-    mb.addBeveledBox(bx, 14, bz, 6 * ts + 1.5, 1.2, 14.2, 0.35, rgb(98, 58, 28), TexId.WOOD_GRAIN, 0.45);
-    mb.addBeveledBox(bx, 15.2, bz, 6 * ts, 12.2, 12.2, 0.5, rgb(128, 78, 40), TexId.BOOKSHELF, 0.65);
-    mb.addBeveledBox(bx, 27.4, bz, 6 * ts + 2, 1.6, 14, 0.4, rgb(92, 54, 26), TexId.WOOD_GRAIN, 0.5);
-    mb.addSphere(8.2 * ts, 16.8, bz + 4.5, 1.8, 1.8, 1.8, 8, 12, rgb(76, 158, 198), TexId.SOLID, 0.4);
-    mb.addOrientedBox(12.2 * ts, 11.5, bz + 7.2, 1.1, 22, 1.2, 0, -0.14, rgb(156, 102, 54), TexId.WOOD_GRAIN, 0.4);
-    mb.addBeveledBox(12.5 * ts, 0, 9 * ts, 14, 14.5, 2 * ts, 0.7, rgb(148, 92, 48), TexId.LOG_WALL, 0.65);
-    for (let i = 0; i < 4; i++) {
-      mb.addCylinder(12.5 * ts, 14.5, 8.3 * ts + i * 6.5, 2.2, 2.2, 2.5, 10, rgb(238, 234, 226), TexId.BIRCH_BARK, 0.4);
+    const totalW = 6 * ts;
+    const leftX = bx - totalW * 0.5;
+    const frontZ = bz + 6.2;
+    const oakDark = rgb(82, 48, 24);
+    const oakMain = rgb(108, 66, 34);
+    const oakLight = rgb(132, 84, 44);
+    const oakBack = rgb(62, 36, 18);
+    const brass = rgb(216, 176, 74);
+    mb.addBeveledBox(bx, 0, bz, totalW + 1.2, 1.6, 13.8, 0.3, oakDark, TexId.WOOD_GRAIN, 0);
+    mb.addBox(bx, 1.5, bz - 5.1, totalW - 1.2, 26, 1.4, oakBack, TexId.WOOD_GRAIN, 0);
+    const bayW = (totalW - 4 * 2.2) / 3;
+    const pilasterXs = [
+      leftX + 1.1,
+      leftX + 2.2 + bayW + 1.1,
+      leftX + 4.4 + bayW * 2 + 1.1,
+      leftX + totalW - 1.1
+    ];
+    for (const px of pilasterXs) {
+      mb.addBox(px, 1.5, bz + 0.1, 2.2, 26, 12.6, oakMain, TexId.WOOD_GRAIN, 0);
+      mb.addBox(px, 2.2, frontZ + 0.25, 1.1, 24.4, 0.55, oakLight, TexId.WOOD_GRAIN, 0);
+    }
+    for (let b = 0; b < 3; b++) {
+      const bayCenterX = leftX + 2.2 + bayW * 0.5 + b * (bayW + 2.2);
+      mb.addBox(bayCenterX, 1.6, bz + 0.4, bayW - 0.2, 3.6, 11.4, oakDark, TexId.WOOD_GRAIN, 0);
+      mb.addBox(bayCenterX - 1.4, 3.25, frontZ + 0.15, 0.5, 0.5, 0.45, brass, TexId.METAL_BRUSHED, 0.2);
+      mb.addBox(bayCenterX + 1.4, 3.25, frontZ + 0.15, 0.5, 0.5, 0.45, brass, TexId.METAL_BRUSHED, 0.2);
+    }
+    const shelfYs = [5.2, 9.6, 14, 18.6, 23];
+    for (let s = 0; s < shelfYs.length; s++) {
+      const sy = shelfYs[s];
+      const isWaist = s === 2;
+      if (isWaist) {
+        mb.addBeveledBox(bx, sy, bz + 0.35, totalW + 1.8, 1.25, 14.2, 0.24, oakLight, TexId.WOOD_GRAIN, 0);
+      } else {
+        mb.addBox(bx, sy, bz + 0.1, totalW, 0.9, 12.2, oakMain, TexId.WOOD_GRAIN, 0);
+      }
+    }
+    mb.addSegmentCylinder(
+      [leftX + 1.5, 14.65, frontZ + 1.15],
+      [leftX + totalW - 1.5, 14.65, frontZ + 1.15],
+      0.26,
+      0.26,
+      6,
+      brass,
+      TexId.METAL_BRUSHED,
+      0.2
+    );
+    mb.addBeveledBox(bx, 27.3, bz + 0.2, totalW + 1.2, 0.9, 13.4, 0.25, oakMain, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(bx, 28.1, bz + 0.35, totalW + 2.6, 1, 14.4, 0.32, oakDark, TexId.WOOD_GRAIN, 0);
+    const bookPalette = [
+      rgb(164, 38, 42),
+      // Burgundy
+      rgb(38, 92, 56),
+      // Forest green
+      rgb(42, 68, 118),
+      // Navy
+      rgb(184, 132, 48),
+      // Ochre
+      rgb(92, 52, 34),
+      // Espresso leather
+      rgb(46, 108, 112),
+      // Teal
+      rgb(218, 202, 174)
+      // Cream parchment
+    ];
+    const openShelfLevels = [
+      { y: 6.1, maxH: 3.2 },
+      { y: 10.5, maxH: 3.2 },
+      { y: 15.25, maxH: 3.1 },
+      { y: 19.5, maxH: 3.2 },
+      { y: 23.9, maxH: 3.1 }
+    ];
+    for (let b = 0; b < 3; b++) {
+      const x0 = leftX + 2.2 + b * (bayW + 2.2);
+      const x1 = x0 + bayW;
+      for (let l = 0; l < openShelfLevels.length; l++) {
+        const lvl = openShelfLevels[l];
+        if (b === 0 && l === 2) {
+          addBookRow(mb, x0 + 9.5, x1, lvl.y, frontZ - 0.3, lvl.maxH, b * 7 + l * 13, bookPalette);
+        } else if (b === 1 && l === 2) {
+          addBookRow(mb, x0, x0 + 13.5, lvl.y, frontZ - 0.3, lvl.maxH, b * 7 + l * 13, bookPalette);
+        } else {
+          addBookRow(mb, x0, x1, lvl.y, frontZ - 0.3, lvl.maxH, b * 7 + l * 13, bookPalette);
+        }
+      }
+    }
+    const gx = leftX + 6.4;
+    const gy = 15.25;
+    const gz = frontZ - 2.6;
+    mb.addCylinder(gx, gy, gz, 1.35, 0.95, 0.45, 8, oakDark, TexId.WOOD_GRAIN, 0.22);
+    mb.addCylinder(gx, gy + 0.42, gz, 0.32, 0.28, 0.85, 6, brass, TexId.METAL_BRUSHED, 0.22);
+    mb.addTorus(gx, gy + 2.55, gz, 1.85, 0.18, 10, 5, "z", brass, TexId.METAL_BRUSHED, 0.22);
+    mb.addSphere(gx, gy + 2.55, gz, 1.55, 1.55, 1.55, 6, 8, rgb(76, 152, 188), TexId.SOLID, 0.24);
+    const sx = leftX + 2.2 + bayW + 2.2 + 17.5;
+    mb.addSegmentCylinder([sx - 2.2, 15.65, gz + 0.8], [sx + 2.2, 15.65, gz - 0.4], 0.42, 0.42, 6, rgb(242, 228, 196), TexId.SOLID, 0.22);
+    mb.addSegmentCylinder([sx - 1.8, 15.65, gz - 0.9], [sx + 2.4, 15.65, gz - 1.6], 0.42, 0.42, 6, rgb(236, 220, 186), TexId.SOLID, 0.22);
+    mb.addCylinder(sx, 15.25, gz + 0.2, 0.48, 0.48, 0.35, 6, rgb(198, 34, 42), TexId.VELVET_FUR, 0.2);
+    const cx = sx + 5.8;
+    mb.addCylinder(cx, 15.25, gz, 0.95, 0.72, 0.35, 7, brass, TexId.METAL_BRUSHED, 0.22);
+    mb.addCylinder(cx, 15.55, gz, 0.45, 0.42, 1.85, 7, rgb(248, 236, 206), TexId.SOLID, 0.22);
+    mb.addSphere(cx, 17.85, gz, 0.32, 0.55, 0.32, 4, 6, rgb(255, 214, 96), TexId.EMISSIVE_GLOW, 0);
+    const ladX = 12.2 * ts;
+    const ladTopZ = frontZ + 1.15;
+    const ladBotZ = frontZ + 4.4;
+    const ladW = 3.2;
+    for (const side of [-1, 1]) {
+      const railX = ladX + side * (ladW * 0.5);
+      mb.addSegmentCylinder([railX, 0.2, ladBotZ], [railX, 15.1, ladTopZ], 0.38, 0.36, 6, oakLight, TexId.WOOD_GRAIN, 0.22);
+      mb.addSphere(railX, 14.85, ladTopZ, 0.42, 0.42, 0.42, 4, 6, brass, TexId.METAL_BRUSHED, 0.22);
+    }
+    for (let r = 0; r < 6; r++) {
+      const t = (r + 0.6) / 6.5;
+      const ry = 0.2 + t * 14.4;
+      const rz2 = ladBotZ + t * (ladTopZ - ladBotZ);
+      mb.addBox(ladX, ry, rz2, ladW + 0.2, 0.38, 0.85, oakMain, TexId.WOOD_GRAIN, 0.22);
+    }
+    const rx = 12.5 * ts;
+    const rz = 9 * ts;
+    const rackW = 13.6;
+    const rackD = 2 * ts - 1.2;
+    const rackH = 14.6;
+    const ironDark = rgb(44, 46, 52);
+    mb.addBox(rx, 0.4, rz, rackW, 0.65, rackD, ironDark, TexId.METAL_BRUSHED, 0);
+    for (const sz of [-1, 1]) {
+      const endZ = rz + sz * (rackD * 0.5 - 0.5);
+      mb.addBox(rx - rackW * 0.44, 0, endZ, 0.85, rackH, 0.85, ironDark, TexId.METAL_BRUSHED, 0);
+      mb.addBox(rx + rackW * 0.44, 0, endZ, 0.85, rackH, 0.85, ironDark, TexId.METAL_BRUSHED, 0);
+      mb.addBox(rx, rackH - 0.6, endZ, rackW, 0.75, 0.85, ironDark, TexId.METAL_BRUSHED, 0);
+      mb.addBox(rx, rackH * 0.48, endZ, rackW, 0.55, 0.65, ironDark, TexId.METAL_BRUSHED, 0);
+    }
+    const birchBark = rgb(236, 230, 218);
+    const oakBark = rgb(124, 78, 42);
+    const rows = 4;
+    const colsPerRow = 6;
+    for (let row = 0; row < rows; row++) {
+      const ly = 2.3 + row * 2.95;
+      const count = row % 2 === 0 ? colsPerRow : colsPerRow - 1;
+      const startZ = rz - (count - 1) * 4.5 * 0.5;
+      for (let c = 0; c < count; c++) {
+        const lz = startZ + c * 4.5 + Math.sin(row * 7 + c * 13) * 0.22;
+        const rad = 1.42 + (row + c) % 3 * 0.14;
+        const isBirch = (row + c) % 2 === 0;
+        const barkC = isBirch ? birchBark : darkenColor(oakBark, 0.92 + c % 2 * 0.12);
+        const barkTex = isBirch ? TexId.BIRCH_BARK : TexId.WOOD_GRAIN;
+        const halfLen = rackW * 0.46;
+        mb.addSegmentCylinder([rx - halfLen, ly, lz], [rx + halfLen, ly, lz], rad, rad * 0.96, 6, barkC, barkTex, 0.22);
+      }
     }
   }
 
   // src/rendering/models/indoor/chessTable.ts
+  function addChessPiece(mb, x, baseY, z, kind, color, facingZ) {
+    const outline = 0.22;
+    const trim = lightenColor(color, 0.08);
+    if (kind === "pawn") {
+      mb.addCylinder(x, baseY, z, 0.56, 0.42, 0.32, 6, color, TexId.SOLID, outline);
+      mb.addCylinder(x, baseY + 0.32, z, 0.34, 0.18, 0.85, 6, color, TexId.SOLID, outline);
+      mb.addSphere(x, baseY + 1.38, z, 0.34, 0.36, 0.34, 4, 6, trim, TexId.SOLID, outline);
+      return;
+    }
+    mb.addCylinder(x, baseY, z, 0.64, 0.46, 0.38, 6, color, TexId.SOLID, outline);
+    if (kind === "rook") {
+      mb.addCylinder(x, baseY + 0.38, z, 0.4, 0.34, 1.25, 6, color, TexId.SOLID, outline);
+      mb.addCylinder(x, baseY + 1.63, z, 0.46, 0.48, 0.36, 6, trim, TexId.SOLID, outline);
+      for (const [dx, dz] of [[-0.28, 0], [0.28, 0], [0, -0.28], [0, 0.28]]) {
+        mb.addBox(x + dx, baseY + 1.98, z + dz, 0.22, 0.26, 0.22, trim, TexId.SOLID, 0.18);
+      }
+      return;
+    }
+    if (kind === "knight") {
+      mb.addSegmentCylinder([x, baseY + 0.38, z], [x, baseY + 1.55, z + facingZ * 0.18], 0.38, 0.28, 6, color, TexId.SOLID, outline);
+      mb.addOrientedBox(x, baseY + 1.72, z + facingZ * 0.32, 0.42, 0.54, 0.78, 0, facingZ * 0.38, trim, TexId.SOLID, outline);
+      mb.addCone(x - 0.12, baseY + 2, z + facingZ * 0.05, 0.11, 0.3, 5, trim, TexId.SOLID, 0.18);
+      mb.addCone(x + 0.12, baseY + 2, z + facingZ * 0.05, 0.11, 0.3, 5, trim, TexId.SOLID, 0.18);
+      return;
+    }
+    if (kind === "bishop") {
+      mb.addCylinder(x, baseY + 0.38, z, 0.38, 0.22, 1.32, 6, color, TexId.SOLID, outline);
+      mb.addSphere(x, baseY + 1.98, z, 0.34, 0.52, 0.34, 4, 6, trim, TexId.SOLID, outline);
+      mb.addSphere(x, baseY + 2.54, z, 0.14, 0.14, 0.14, 4, 5, trim, TexId.SOLID, 0.18);
+      return;
+    }
+    if (kind === "queen") {
+      mb.addCylinder(x, baseY + 0.38, z, 0.42, 0.24, 1.55, 6, color, TexId.SOLID, outline);
+      mb.addCylinder(x, baseY + 1.93, z, 0.28, 0.48, 0.45, 6, trim, TexId.SOLID, outline);
+      mb.addSphere(x, baseY + 2.54, z, 0.26, 0.26, 0.26, 4, 6, trim, TexId.SOLID, outline);
+      return;
+    }
+    mb.addCylinder(x, baseY + 0.38, z, 0.44, 0.26, 1.72, 6, color, TexId.SOLID, outline);
+    mb.addCylinder(x, baseY + 2.1, z, 0.32, 0.46, 0.4, 6, trim, TexId.SOLID, outline);
+    mb.addBox(x, baseY + 2.5, z, 0.16, 0.56, 0.16, trim, TexId.SOLID, 0.18);
+    mb.addBox(x, baseY + 2.74, z, 0.46, 0.15, 0.15, trim, TexId.SOLID, 0.18);
+  }
+  function addChessStool(mb, x, z, wood, woodDark, velvet) {
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        mb.addSegmentCylinder(
+          [x + sx * 2.5, 0.24, z + sz * 2.5],
+          [x + sx * 1.9, 4.2, z + sz * 1.9],
+          0.34,
+          0.42,
+          6,
+          woodDark,
+          TexId.WOOD_GRAIN,
+          0.2
+        );
+      }
+    }
+    mb.addCylinder(x, 4, z, 3.3, 3.4, 0.75, 10, wood, TexId.WOOD_GRAIN, 0.22);
+    mb.addCylinder(x, 4.75, z, 3.2, 2.9, 0.9, 10, velvet, TexId.VELVET_FUR, 0.24);
+  }
   function addChessTable3D(mb, ts) {
     const cx = 9 * ts;
     const cz = 17.5 * ts;
-    mb.addShadowDisc(cx, 0, cz, 14, 11, 0.32);
-    mb.addCylinder(cx, 0, cz, 5.5, 2.2, 1.6, 12, rgb(112, 68, 36), TexId.WOOD_GRAIN, 0.5);
-    mb.addCylinder(cx, 1.6, cz, 2.2, 2.2, 4.4, 12, rgb(112, 68, 36), TexId.WOOD_GRAIN, 0.5);
-    mb.addBeveledBox(cx, 5.8, cz, 22, 1.2, 16, 0.4, rgb(134, 82, 44), TexId.WOOD_GRAIN, 0.65);
-    mb.addBox(cx, 6.9, cz, 13.5, 0.5, 13.5, rgb(245, 236, 212), TexId.CHESSBOARD, 0.35);
-    for (let p = -4; p <= 4; p += 2.6) {
-      mb.addCone(cx + p, 7.4, cz - 4.2, 0.85, 2.6, 8, rgb(248, 216, 92), TexId.SOLID, 0.3);
-      mb.addCone(cx + p, 7.4, cz + 4.2, 0.85, 2.6, 8, rgb(76, 82, 96), TexId.SOLID, 0.3);
+    const wood = rgb(124, 74, 38);
+    const woodDark = rgb(86, 48, 22);
+    const woodTrim = rgb(154, 96, 50);
+    const brass = rgb(218, 178, 76);
+    const ivoryPiece = rgb(246, 232, 184);
+    const ebonyPiece = rgb(58, 62, 74);
+    mb.addBox(cx, 0.04, cz, 38, 0.16, 22, rgb(136, 48, 46), TexId.FABRIC, 0);
+    mb.addBox(cx, 0.12, cz, 34.8, 0.14, 18.8, rgb(48, 78, 60), TexId.FABRIC, 0);
+    mb.addBox(cx, 0.18, cz, 31.2, 0.12, 15.2, rgb(214, 192, 148), TexId.FABRIC, 0);
+    for (let i = 0; i < 4; i++) {
+      const ang = i / 4 * Math.PI * 2 + Math.PI * 0.25;
+      const fx = cx + Math.cos(ang) * 5.6;
+      const fz = cz + Math.sin(ang) * 4.8;
+      mb.addSegmentCylinder([cx, 1.5, cz], [fx, 0.45, fz], 0.9, 0.55, 6, woodDark, TexId.WOOD_GRAIN, 0.22);
+      mb.addSphere(fx, 0.45, fz, 0.62, 0.48, 0.62, 4, 6, brass, TexId.METAL_BRUSHED, 0.2);
     }
+    mb.addCylinder(cx, 0.8, cz, 2.6, 1.8, 1.2, 10, woodDark, TexId.WOOD_GRAIN, 0.22);
+    mb.addSphere(cx, 2.7, cz, 2.15, 1.25, 2.15, 6, 10, wood, TexId.WOOD_GRAIN, 0.22);
+    mb.addCylinder(cx, 3.6, cz, 1.35, 1.75, 2.2, 10, wood, TexId.WOOD_GRAIN, 0.22);
+    mb.addCylinder(cx, 5.4, cz, 2.4, 3.2, 0.6, 10, woodDark, TexId.WOOD_GRAIN, 0.22);
+    mb.addBeveledBox(cx, 5.8, cz, 22, 1.3, 16.4, 0.45, wood, TexId.WOOD_GRAIN, 0.24);
+    mb.addBox(cx, 7.02, cz, 14.4, 0.18, 14.4, brass, TexId.METAL_BRUSHED, 0.2);
+    mb.addBox(cx, 7.12, cz, 13.6, 0.24, 13.6, rgb(245, 236, 212), TexId.CHESSBOARD, 0.2);
+    mb.addBox(cx - 8.8, 7.1, cz, 2.4, 0.22, 13.6, darkenColor(woodTrim, 0.92), TexId.WOOD_GRAIN, 0.2);
+    mb.addBox(cx + 8.8, 7.1, cz, 2.4, 0.22, 13.6, darkenColor(woodTrim, 0.92), TexId.WOOD_GRAIN, 0.2);
+    const boardY = 7.36;
+    const sq = (col, row) => [
+      cx + (col - 3.5) * 1.65,
+      cz + (row - 3.5) * 1.65
+    ];
+    const ivoryLayout = [
+      [4, 0, "king"],
+      [3, 1, "queen"],
+      [0, 0, "rook"],
+      [7, 0, "rook"],
+      [2, 1, "bishop"],
+      [5, 2, "knight"],
+      [1, 2, "pawn"],
+      [4, 3, "pawn"]
+    ];
+    for (const [col, row, kind] of ivoryLayout) {
+      const [px, pz] = sq(col, row);
+      addChessPiece(mb, px, boardY, pz, kind, ivoryPiece, 1);
+    }
+    const ebonyLayout = [
+      [4, 7, "king"],
+      [3, 6, "queen"],
+      [0, 7, "rook"],
+      [7, 7, "rook"],
+      [5, 6, "bishop"],
+      [2, 5, "knight"],
+      [6, 5, "pawn"],
+      [3, 4, "pawn"]
+    ];
+    for (const [col, row, kind] of ebonyLayout) {
+      const [px, pz] = sq(col, row);
+      addChessPiece(mb, px, boardY, pz, kind, ebonyPiece, -1);
+    }
+    addChessStool(mb, cx - 14.2, cz, wood, woodDark, rgb(148, 42, 46));
+    addChessStool(mb, cx + 14.2, cz, wood, woodDark, rgb(42, 86, 64));
   }
 
   // src/rendering/models/indoor/christmasTree.ts
@@ -12111,151 +12540,672 @@
   }
 
   // src/rendering/models/indoor/coatRack.ts
+  var WOOD_OAK = rgb(122, 76, 40);
+  var WOOD_DARK = rgb(88, 52, 26);
+  var BRASS = rgb(214, 174, 88);
+  var IRON = rgb(48, 52, 62);
+  var FUR_CREAM = rgb(240, 234, 222);
+  function addWinterBoot(mb, x, z, yaw, leather, sole) {
+    const ol = 0.22;
+    const cx = Math.cos(yaw);
+    const sz = Math.sin(yaw);
+    mb.addOrientedBox(x + cx * 0.7, 0.45, z + sz * 0.7, 3.6, 0.8, 1.75, yaw, 0, sole, TexId.SOLID, ol);
+    mb.addOrientedEllipsoid(x + cx * 1.45, 1.25, z + sz * 1.45, 1.4, 0.85, 0.92, yaw, 0, 4, 6, leather, TexId.FABRIC, ol);
+    mb.addCylinder(x - cx * 0.35, 0.8, z - sz * 0.35, 0.95, 1.08, 3.6, 6, leather, TexId.FABRIC, ol);
+    mb.addCylinder(x - cx * 0.35, 4.25, z - sz * 0.35, 1.22, 1.22, 0.72, 6, FUR_CREAM, TexId.VELVET_FUR, ol);
+  }
   function addHallwayCoatRack3D(mb, ts) {
     const rackX = 14.08 * ts;
     const rackZ = 18 * ts;
-    const wood = rgb(118, 72, 38);
-    const chrome = rgb(214, 222, 234);
-    mb.addBeveledBox(rackX + 0.5, 19.2, rackZ, 1.4, 2.4, 26, 0.25, wood, TexId.WOOD_GRAIN, 0.5);
-    mb.addBeveledBox(rackX + 2.2, 21.6, rackZ, 4.6, 0.9, 26, 0.25, wood, TexId.WOOD_GRAIN, 0.45);
+    const ol = 0.24;
+    mb.addBeveledBox(rackX + 0.5, 18.9, rackZ, 1.4, 2.8, 26.4, 0.25, WOOD_OAK, TexId.WOOD_GRAIN, ol);
+    mb.addBox(rackX + 1.1, 19.3, rackZ, 0.35, 1.6, 24.8, lightenColor(WOOD_OAK, 0.06), TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(rackX + 2.3, 21.7, rackZ, 4.8, 0.95, 26.8, 0.25, WOOD_OAK, TexId.WOOD_GRAIN, ol);
     for (const bz of [rackZ - 9.5, rackZ + 9.5]) {
-      mb.addOrientedBox(rackX + 1.8, 20.1, bz, 3.2, 0.7, 0.7, 0, -0.7, rgb(48, 52, 62), TexId.SOLID, 0.3);
+      mb.addOrientedBox(rackX + 1.9, 20.1, bz, 3.3, 0.65, 0.65, 0, -0.72, IRON, TexId.METAL_BRUSHED, 0.22);
     }
+    mb.addSphere(rackX + 2.4, 23.2, rackZ - 6.8, 1.75, 1.25, 1.75, 4, 6, rgb(164, 46, 48), TexId.FABRIC, ol);
+    mb.addBox(rackX + 2.4, 24.3, rackZ - 6.8, 0.9, 0.85, 0.9, FUR_CREAM, TexId.VELVET_FUR, 0.2);
+    mb.addBox(rackX + 2.4, 22.65, rackZ + 6.5, 3.8, 2.8, 6.2, rgb(174, 134, 84), TexId.WOOD_GRAIN, ol);
     const coatConfigs = [
-      { z: rackZ - 7.8, coat: rgb(182, 44, 46), accent: rgb(238, 232, 222) },
-      { z: rackZ, coat: rgb(42, 68, 114), accent: rgb(196, 172, 118) },
-      { z: rackZ + 7.8, coat: null, accent: wood }
-      // empty visible triangular hanger
+      { z: rackZ - 7.8, coat: rgb(176, 42, 46), accent: FUR_CREAM },
+      { z: rackZ, coat: rgb(38, 62, 106), accent: rgb(196, 172, 118), hasScarf: true },
+      { z: rackZ + 7.8, coat: null, accent: WOOD_OAK, hasScarf: true }
     ];
     for (const cfg of coatConfigs) {
-      mb.addCylinder(rackX + 1.4, 19.6, cfg.z, 0.35, 0.45, 1.4, 8, chrome, TexId.SOLID, 0.3);
-      mb.addTorus(rackX + 2.4, 18.9, cfg.z, 0.65, 0.18, 8, 6, "x", chrome, TexId.SOLID, 0.25);
-      mb.addOrientedBox(rackX + 2.5, 17.5, cfg.z - 1.6, 0.55, 0.65, 3.8, Math.PI * 0.5, 0.42, wood, TexId.WOOD_GRAIN, 0.35);
-      mb.addOrientedBox(rackX + 2.5, 17.5, cfg.z + 1.6, 0.55, 0.65, 3.8, Math.PI * 0.5, -0.42, wood, TexId.WOOD_GRAIN, 0.35);
-      mb.addBox(rackX + 2.5, 16.5, cfg.z, 0.5, 0.5, 6.2, wood, TexId.WOOD_GRAIN, 0.3);
+      mb.addCylinder(rackX + 1.45, 19.65, cfg.z, 0.32, 0.42, 1.35, 6, BRASS, TexId.METAL_BRUSHED, 0.22);
+      mb.addBox(rackX + 2.5, 19.9, cfg.z, 0.55, 0.55, 0.55, BRASS, TexId.METAL_BRUSHED, 0.2);
+      mb.addSegmentCylinder(
+        [rackX + 2.45, 19.6, cfg.z],
+        [rackX + 2.45, 18.2, cfg.z],
+        0.16,
+        0.16,
+        5,
+        BRASS,
+        TexId.METAL_BRUSHED,
+        0.2
+      );
+      mb.addOrientedBox(rackX + 2.55, 17.5, cfg.z - 1.65, 0.5, 0.6, 3.8, Math.PI * 0.5, 0.42, WOOD_OAK, TexId.WOOD_GRAIN, 0.22);
+      mb.addOrientedBox(rackX + 2.55, 17.5, cfg.z + 1.65, 0.5, 0.6, 3.8, Math.PI * 0.5, -0.42, WOOD_OAK, TexId.WOOD_GRAIN, 0.22);
+      mb.addBox(rackX + 2.55, 16.5, cfg.z, 0.45, 0.45, 6.2, WOOD_OAK, TexId.WOOD_GRAIN, 0.22);
       if (cfg.coat) {
-        mb.addBeveledBox(rackX + 2.7, 8.2, cfg.z, 2.2, 9.2, 5.2, 0.45, cfg.coat, TexId.FABRIC, 0.55);
-        mb.addOrientedBox(rackX + 2.7, 12.2, cfg.z - 2.6, 1.5, 6.8, 1.5, Math.PI * 0.5, 0.14, cfg.coat, TexId.FABRIC, 0.45);
-        mb.addOrientedBox(rackX + 2.7, 12.2, cfg.z + 2.6, 1.5, 6.8, 1.5, Math.PI * 0.5, -0.14, cfg.coat, TexId.FABRIC, 0.45);
-        mb.addBox(rackX + 3.7, 15.6, cfg.z, 0.5, 2.2, 2.4, cfg.accent, TexId.FABRIC, 0.3);
+        mb.addBeveledBox(rackX + 2.8, 7.6, cfg.z, 2.35, 9.6, 5.4, 0.5, cfg.coat, TexId.FABRIC, ol);
+        mb.addSegmentCylinder(
+          [rackX + 2.75, 16.4, cfg.z - 2.6],
+          [rackX + 2.85, 9.4, cfg.z - 3.3],
+          0.95,
+          0.82,
+          6,
+          cfg.coat,
+          TexId.FABRIC,
+          ol
+        );
+        mb.addSegmentCylinder(
+          [rackX + 2.75, 16.4, cfg.z + 2.6],
+          [rackX + 2.85, 9.4, cfg.z + 3.3],
+          0.95,
+          0.82,
+          6,
+          cfg.coat,
+          TexId.FABRIC,
+          ol
+        );
+        mb.addCylinder(rackX + 3, 16.45, cfg.z, 1.55, 1.65, 1.05, 7, cfg.accent, TexId.VELVET_FUR, 0.22);
+        for (const by of [14.8, 12.6, 10.4]) {
+          mb.addBox(rackX + 4.05, by, cfg.z, 0.36, 0.36, 0.36, BRASS, TexId.METAL_BRUSHED, 0.2);
+        }
+        if (cfg.hasScarf) {
+          mb.addBox(rackX + 4.15, 10.4, cfg.z - 0.7, 0.65, 6.2, 1.35, rgb(186, 52, 48), TexId.FABRIC, 0.22);
+          mb.addBox(rackX + 4.2, 11.2, cfg.z - 0.7, 0.7, 0.45, 1.4, FUR_CREAM, TexId.FABRIC, 0);
+          mb.addBox(rackX + 4.2, 13.4, cfg.z - 0.7, 0.7, 0.45, 1.4, FUR_CREAM, TexId.FABRIC, 0);
+        }
+      } else if (cfg.hasScarf) {
+        mb.addBox(rackX + 2.85, 10.2, cfg.z - 0.8, 0.75, 6.6, 1.45, rgb(48, 108, 86), TexId.FABRIC, 0.22);
+        mb.addBox(rackX + 2.85, 11.4, cfg.z + 0.8, 0.75, 5.4, 1.45, rgb(48, 108, 86), TexId.FABRIC, 0.22);
+        mb.addBox(rackX + 2.9, 11.2, cfg.z - 0.8, 0.8, 0.45, 1.5, FUR_CREAM, TexId.FABRIC, 0);
       }
     }
+    mb.addBox(rackX + 3.4, 0, rackZ, 5.4, 0.35, 19, IRON, TexId.SOLID, 0);
+    addWinterBoot(mb, rackX + 3.2, rackZ - 6.4, 0.12, rgb(128, 74, 40), rgb(44, 38, 36));
+    addWinterBoot(mb, rackX + 3.2, rackZ - 3.9, -0.06, rgb(128, 74, 40), rgb(44, 38, 36));
+    addWinterBoot(mb, rackX + 3.2, rackZ + 3.6, 0.08, rgb(44, 78, 64), rgb(38, 42, 46));
+    addWinterBoot(mb, rackX + 3.2, rackZ + 6.1, -0.1, rgb(44, 78, 64), rgb(38, 42, 46));
     const tx = 14.55 * ts;
     const tz = 17.28 * ts;
-    mb.addShadowDisc(tx, 0, tz, 4.2, 4.2, 0.26);
+    mb.addShadowDisc(tx, 0, tz, 4.3, 4.3, 0.26);
+    mb.addCylinder(tx, 1.1, tz, 1.25, 0.95, 2.8, 8, WOOD_DARK, TexId.WOOD_GRAIN, ol);
+    mb.addCylinder(tx, 3.85, tz, 1.18, 1.18, 0.65, 8, WOOD_OAK, TexId.WOOD_GRAIN, ol);
+    mb.addCylinder(tx, 4.5, tz, 0.92, 0.68, 13.7, 8, WOOD_OAK, TexId.WOOD_GRAIN, ol);
+    mb.addCylinder(tx, 10.9, tz, 1.05, 1.05, 0.6, 8, WOOD_DARK, TexId.WOOD_GRAIN, ol);
+    mb.addCylinder(tx, 18.2, tz, 0.88, 0.55, 1.1, 8, WOOD_DARK, TexId.WOOD_GRAIN, ol);
     for (let i = 0; i < 4; i++) {
       const a = i * Math.PI / 2 + Math.PI / 4;
-      mb.addOrientedBox(
-        tx + Math.cos(a) * 1.9,
-        1.2,
-        tz + Math.sin(a) * 1.9,
-        3.6,
-        1.1,
-        0.95,
-        a,
-        0.48,
-        wood,
-        TexId.WOOD_GRAIN,
-        0.45
-      );
-      mb.addOrientedBox(
-        tx + Math.cos(a) * 1.5,
-        17.8,
-        tz + Math.sin(a) * 1.5,
-        2.8,
-        0.65,
-        0.65,
-        a,
-        -0.55,
-        wood,
-        TexId.WOOD_GRAIN,
-        0.35
-      );
-      mb.addSphere(tx + Math.cos(a) * 2.7, 18.8, tz + Math.sin(a) * 2.7, 0.45, 0.45, 0.45, 6, 6, chrome, TexId.SOLID, 0.25);
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const footMid = [tx + ca * 2.1, 1.6, tz + sa * 2.1];
+      const footEnd = [tx + ca * 3.5, 0.35, tz + sa * 3.5];
+      mb.addSegmentCylinder([tx + ca * 0.7, 2.6, tz + sa * 0.7], footMid, 0.55, 0.45, 5, WOOD_OAK, TexId.WOOD_GRAIN, ol);
+      mb.addSegmentCylinder(footMid, footEnd, 0.45, 0.34, 5, WOOD_DARK, TexId.WOOD_GRAIN, ol);
+      mb.addBox(footEnd[0], 0.1, footEnd[2], 0.72, 0.55, 0.72, BRASS, TexId.METAL_BRUSHED, 0.2);
+      const hookMid = [tx + ca * 1.9, 17.3, tz + sa * 1.9];
+      const hookTip = [tx + ca * 2.85, 18.7, tz + sa * 2.85];
+      mb.addSegmentCylinder([tx + ca * 0.65, 17.8, tz + sa * 0.65], hookMid, 0.24, 0.2, 5, BRASS, TexId.METAL_BRUSHED, 0.22);
+      mb.addSegmentCylinder(hookMid, hookTip, 0.2, 0.18, 5, BRASS, TexId.METAL_BRUSHED, 0.22);
+      mb.addBox(hookTip[0], hookTip[1] - 0.2, hookTip[2], 0.52, 0.52, 0.52, BRASS, TexId.METAL_BRUSHED, 0.2);
     }
-    mb.addCylinder(tx, 1.2, tz, 0.95, 0.65, 17.8, 10, wood, TexId.WOOD_GRAIN, 0.55);
-    mb.addCylinder(tx, 19.2, tz, 3.1, 3.1, 0.45, 12, rgb(38, 40, 48), TexId.FABRIC, 0.45);
-    mb.addCylinder(tx, 19.65, tz, 1.95, 1.7, 2.1, 12, rgb(44, 46, 56), TexId.FABRIC, 0.45);
-    mb.addCylinder(tx, 19.75, tz, 2.02, 2.02, 0.5, 12, rgb(168, 42, 44), TexId.SOLID, 0.25);
+    mb.addCylinder(tx, 19.25, tz, 3.15, 3.15, 0.42, 10, rgb(38, 40, 48), TexId.FABRIC, ol);
+    mb.addCylinder(tx, 19.65, tz, 1.98, 1.68, 2.15, 10, rgb(44, 46, 56), TexId.FABRIC, ol);
+    mb.addCylinder(tx, 19.75, tz, 2.04, 2.04, 0.48, 10, rgb(168, 42, 44), TexId.SOLID, 0.2);
+    mb.addBox(tx, 21.75, tz, 2.2, 0.25, 0.6, darkenColor(rgb(44, 46, 56), 0.78), TexId.FABRIC, 0);
   }
 
   // src/rendering/models/indoor/tuftedCouch.ts
   function addTuftedCouch3D(mb, cx, cz, w, d, facing, fabricColor, pillowColor) {
     mb.addShadowDisc(cx, 0, cz, w * 0.54, d * 0.54, 0.32);
+    const isEast = facing === "east";
+    const isNorth = facing === "north";
+    const span = isEast ? d : w;
+    const depth = isEast ? w : d;
+    const toWorld = (u, v) => {
+      if (isEast) return [cx + v, cz + u];
+      if (isNorth) return [cx - u, cz - v];
+      return [cx + u, cz + v];
+    };
+    const addLocalBox = (u, baseY, v, su, h, sv, color, texId, outlineScale) => {
+      const [wx, wz] = toWorld(u, v);
+      const bw = isEast ? sv : su;
+      const bd = isEast ? su : sv;
+      mb.addBox(wx, baseY, wz, bw, h, bd, color, texId, outlineScale);
+    };
+    const addLocalBeveledBox = (u, baseY, v, su, h, sv, bevel, color, texId, outlineScale) => {
+      const [wx, wz] = toWorld(u, v);
+      const bw = isEast ? sv : su;
+      const bd = isEast ? su : sv;
+      mb.addBeveledBox(wx, baseY, wz, bw, h, bd, bevel, color, texId, outlineScale);
+    };
     const darkFabric = darkenColor(fabricColor, 0.84);
-    mb.addBeveledBox(cx, 0.6, cz, w, 4.8, d, 0.9, fabricColor, TexId.FABRIC, 0.65);
-    if (facing === "east") {
-      mb.addBeveledBox(cx - w * 0.34, 4.8, cz, w * 0.32, 7.7, d, 1, darkFabric, TexId.FABRIC, 0.65);
-      mb.addTorus(cx + 1, 5.5, cz - d * 0.44, 2, 1.2, 10, 8, "x", darkFabric, TexId.FABRIC, 0.5);
-      mb.addTorus(cx + 1, 5.5, cz + d * 0.44, 2, 1.2, 10, 8, "x", darkFabric, TexId.FABRIC, 0.5);
-      mb.addSphere(cx + 0.5, 6.2, cz - d * 0.25, 1.8, 2.2, 3, 8, 10, pillowColor, TexId.FABRIC, 0.45);
-      mb.addSphere(cx + 0.5, 6.2, cz + d * 0.25, 1.8, 2.2, 3, 8, 10, pillowColor, TexId.FABRIC, 0.45);
-    } else {
-      mb.addBeveledBox(cx, 4.8, cz - d * 0.34, w, 7.7, d * 0.32, 1, darkFabric, TexId.FABRIC, 0.65);
-      mb.addTorus(cx - w * 0.44, 5.5, cz + 1, 2, 1.2, 10, 8, "z", darkFabric, TexId.FABRIC, 0.5);
-      mb.addTorus(cx + w * 0.44, 5.5, cz + 1, 2, 1.2, 10, 8, "z", darkFabric, TexId.FABRIC, 0.5);
-      mb.addSphere(cx - w * 0.26, 6.2, cz + 0.5, 3.2, 2.2, 1.8, 8, 10, pillowColor, TexId.FABRIC, 0.45);
-      mb.addSphere(cx + w * 0.26, 6.2, cz + 0.5, 3.2, 2.2, 1.8, 8, 10, pillowColor, TexId.FABRIC, 0.45);
+    const deepFabric = darkenColor(fabricColor, 0.72);
+    const lightFabric = lightenColor(fabricColor, 0.06);
+    const pipingColor = darkenColor(fabricColor, 0.76);
+    const woodOak = rgb(94, 56, 30);
+    const brass = rgb(212, 172, 74);
+    const armThick = Math.min(3.4, span * 0.14);
+    const innerSpan = Math.max(8, span - armThick * 2);
+    const backThick = depth * 0.28;
+    const backV = -depth * 0.5 + backThick * 0.5;
+    const seatDepth = depth - backThick * 0.85;
+    const seatV = depth * 0.5 - seatDepth * 0.5;
+    const legU = span * 0.44;
+    const legV = depth * 0.4;
+    for (const su of [-1, 1]) {
+      for (const sv of [-1, 1]) {
+        const [lx, lz] = toWorld(su * legU, sv * legV);
+        mb.addCylinder(lx, 0, lz, 0.48, 0.56, 0.35, 7, brass, TexId.METAL_BRUSHED, 0.22);
+        mb.addCylinder(lx, 0.32, lz, 0.56, 0.88, 1.25, 7, woodOak, TexId.WOOD_GRAIN, 0.24);
+      }
     }
+    addLocalBeveledBox(0, 1.35, 0, span - 0.8, 1.25, depth - 0.8, 0.25, woodOak, TexId.WOOD_GRAIN, 0.24);
+    addLocalBeveledBox(0, 2.35, 0.2, span - 0.4, 1.55, depth - 0.5, 0.3, darkFabric, TexId.FABRIC, 0.26);
+    addLocalBox(0, 2.45, depth * 0.5 - 0.22, span - 1.2, 0.28, 0.35, pipingColor, TexId.FABRIC, 0.22);
+    const cushionCount = span >= 30 ? 3 : 2;
+    const gap = 0.45;
+    const cushionW = (innerSpan - gap * (cushionCount - 1)) / cushionCount;
+    for (let i = 0; i < cushionCount; i++) {
+      const cu = -innerSpan * 0.5 + cushionW * 0.5 + i * (cushionW + gap);
+      addLocalBeveledBox(cu, 3.7, seatV + 0.2, cushionW, 2.25, seatDepth - 0.3, 0.65, fabricColor, TexId.FABRIC, 0.26);
+      addLocalBeveledBox(cu, 5.55, seatV + 0.1, cushionW - 1.1, 0.55, seatDepth - 1.5, 0.25, lightFabric, TexId.FABRIC, 0.22);
+      addLocalBox(cu, 5.45, depth * 0.5 - 0.12, cushionW - 0.4, 0.24, 0.32, pipingColor, TexId.FABRIC, 0.22);
+    }
+    addLocalBeveledBox(0, 3.8, backV - 0.25, span - 0.6, 8.6, backThick, 0.85, darkFabric, TexId.FABRIC, 0.28);
+    for (let i = 0; i < cushionCount; i++) {
+      const bu = -innerSpan * 0.5 + cushionW * 0.5 + i * (cushionW + gap);
+      addLocalBeveledBox(bu, 5.7, backV + backThick * 0.36, cushionW - 0.2, 6.2, backThick * 0.52, 0.65, fabricColor, TexId.FABRIC, 0.26);
+    }
+    const [crStartX, crStartZ] = toWorld(-span * 0.47, backV - 0.1);
+    const [crEndX, crEndZ] = toWorld(span * 0.47, backV - 0.1);
+    mb.addSegmentCylinder([crStartX, 12.15, crStartZ], [crEndX, 12.15, crEndZ], 1.15, 1.15, 8, lightFabric, TexId.FABRIC, 0.26);
+    const tuftCols = cushionCount * 2;
+    const tuftV = backV + backThick * 0.64;
+    for (let row = 0; row < 2; row++) {
+      const ty = row === 0 ? 7.6 : 10.1;
+      const cols = row === 0 ? tuftCols : tuftCols - 1;
+      for (let c = 0; c < cols; c++) {
+        const tu = -innerSpan * 0.4 + (cols > 1 ? c / (cols - 1) * (innerSpan * 0.8) : 0);
+        const [bx, bz] = toWorld(tu, tuftV);
+        mb.addSphere(bx, ty, bz, 0.42, 0.42, 0.42, 4, 6, deepFabric, TexId.FABRIC, 0);
+        const [btnX, btnZ] = toWorld(tu, tuftV + 0.15);
+        mb.addSphere(btnX, ty, btnZ, 0.26, 0.26, 0.26, 4, 6, lightenColor(fabricColor, 0.08), TexId.FABRIC, 0.22);
+      }
+    }
+    for (const side of [-1, 1]) {
+      const au = side * (span * 0.5 - armThick * 0.5);
+      addLocalBeveledBox(au, 3.6, 0.15, armThick * 0.88, 4.2, depth - 0.8, 0.45, darkFabric, TexId.FABRIC, 0.26);
+      const [rBackX, rBackZ] = toWorld(au + side * 0.18, -depth * 0.46);
+      const [rFrontX, rFrontZ] = toWorld(au + side * 0.18, depth * 0.46);
+      mb.addSegmentCylinder([rBackX, 7.9, rBackZ], [rFrontX, 7.9, rFrontZ], armThick * 0.58, armThick * 0.62, 10, fabricColor, TexId.FABRIC, 0.26);
+      const [capX, capZ] = toWorld(au + side * 0.18, depth * 0.48);
+      mb.addSphere(capX, 7.9, capZ, 0.52, 0.52, 0.52, 4, 6, pipingColor, TexId.FABRIC, 0.22);
+    }
+    const baseYaw = isEast ? 0 : isNorth ? -Math.PI * 0.5 : Math.PI * 0.5;
+    const pV = backV + backThick * 0.88;
+    for (const side of [-1, 1]) {
+      const pu = side * (innerSpan * 0.36);
+      const [px, pz] = toWorld(pu, pV);
+      const pColor = side === -1 ? pillowColor : lightenColor(pillowColor, 0.06);
+      mb.addOrientedEllipsoid(px, 7.6, pz, 1.45, 2.35, 2.65, baseYaw + side * 0.38, -0.18, 6, 8, pColor, TexId.VELVET_FUR, 0.24);
+    }
+    const throwU = innerSpan * 0.5 + armThick * 0.45;
+    const throwColor = rgb(214, 186, 134);
+    const throwStripe = rgb(176, 44, 48);
+    addLocalBeveledBox(throwU, 8.85, 0.4, armThick * 1.15, 0.55, depth * 0.44, 0.2, throwColor, TexId.FABRIC, 0.24);
+    addLocalBeveledBox(throwU + armThick * 0.52, 5.3, 0.4, 0.48, 3.8, depth * 0.42, 0.16, throwColor, TexId.FABRIC, 0.24);
+    addLocalBox(throwU + armThick * 0.58, 5.7, 0.4, 0.42, 0.48, depth * 0.42, throwStripe, TexId.FABRIC, 0.22);
   }
 
   // src/rendering/models/indoor/diningRoom.ts
+  function addDiningChair3D(mb, cx, cz, facingX) {
+    const oak = rgb(126, 74, 38);
+    const darkOak = rgb(104, 60, 30);
+    const cushion = rgb(172, 42, 46);
+    const trim = rgb(146, 86, 44);
+    const legOut = 0.22;
+    const backX = cx - facingX * 2.1;
+    const frontX = cx + facingX * 2.1;
+    for (const lx of [frontX, backX]) {
+      for (const lz of [cz - 2.6, cz + 2.6]) {
+        mb.addBox(lx, 0, lz, 0.72, 4.3, 0.72, darkOak, TexId.WOOD_GRAIN, legOut);
+      }
+    }
+    mb.addBox(cx, 1.4, cz - 2.6, 4.2, 0.45, 0.45, darkOak, TexId.WOOD_GRAIN, 0);
+    mb.addBox(cx, 1.4, cz + 2.6, 4.2, 0.45, 0.45, darkOak, TexId.WOOD_GRAIN, 0);
+    mb.addBox(cx, 1.4, cz, 0.45, 0.45, 5.2, darkOak, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(cx, 4.1, cz, 5.4, 0.75, 6.4, 0.18, oak, TexId.WOOD_GRAIN, 0.24);
+    mb.addBeveledBox(cx + facingX * 0.15, 4.8, cz, 4.5, 0.72, 5.4, 0.28, cushion, TexId.VELVET_FUR, 0.22);
+    mb.addBox(backX, 4.7, cz - 2.6, 0.78, 6.6, 0.78, darkOak, TexId.WOOD_GRAIN, 0.24);
+    mb.addBox(backX, 4.7, cz + 2.6, 0.78, 6.6, 0.78, darkOak, TexId.WOOD_GRAIN, 0.24);
+    mb.addSphere(backX, 11.45, cz - 2.6, 0.48, 0.55, 0.48, 4, 6, trim, TexId.WOOD_GRAIN, 0.2);
+    mb.addSphere(backX, 11.45, cz + 2.6, 0.48, 0.55, 0.48, 4, 6, trim, TexId.WOOD_GRAIN, 0.2);
+    mb.addBeveledBox(backX, 10.1, cz, 0.72, 1.15, 5.6, 0.22, oak, TexId.WOOD_GRAIN, 0.24);
+    mb.addBox(backX, 11.15, cz, 0.65, 0.48, 2.8, trim, TexId.WOOD_GRAIN, 0.2);
+    mb.addBox(backX, 6.2, cz, 0.55, 0.65, 4.8, darkOak, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(backX, 6.6, cz, 0.52, 3.6, 1.5, 0.14, trim, TexId.WOOD_GRAIN, 0.2);
+  }
+  function addCandelabrum3D(mb, cx, baseY, cz) {
+    const brass = rgb(236, 194, 72);
+    const darkBrass = rgb(196, 152, 48);
+    const wax = rgb(252, 246, 232);
+    const flame = rgb(255, 214, 84);
+    mb.addCylinder(cx, baseY, cz, 2.2, 1.65, 0.55, 10, darkBrass, TexId.METAL_BRUSHED, 0.22);
+    mb.addCylinder(cx, baseY + 0.5, cz, 1.3, 0.55, 0.75, 10, brass, TexId.METAL_BRUSHED, 0.22);
+    mb.addCylinder(cx, baseY + 1.2, cz, 0.45, 0.38, 3.4, 8, brass, TexId.METAL_BRUSHED, 0.22);
+    mb.addSphere(cx, baseY + 2.7, cz, 0.72, 0.62, 0.72, 4, 6, brass, TexId.METAL_BRUSHED, 0.2);
+    for (const dir of [-1, 1]) {
+      const p0 = [cx, baseY + 2.8, cz];
+      const p1 = [cx, baseY + 2.35, cz + dir * 2.1];
+      const p2 = [cx, baseY + 3.75, cz + dir * 3.85];
+      mb.addSegmentCylinder(p0, p1, 0.26, 0.22, 6, brass, TexId.METAL_BRUSHED, 0.2);
+      mb.addSegmentCylinder(p1, p2, 0.22, 0.22, 6, brass, TexId.METAL_BRUSHED, 0.2);
+    }
+    const branches = [
+      { z: cz, y: baseY + 4.5, h: 2.8 },
+      { z: cz - 3.85, y: baseY + 3.75, h: 2.3 },
+      { z: cz + 3.85, y: baseY + 3.75, h: 2.3 }
+    ];
+    for (const b of branches) {
+      mb.addCylinder(cx, b.y, b.z, 0.55, 0.95, 0.42, 8, darkBrass, TexId.METAL_BRUSHED, 0.22);
+      mb.addCylinder(cx, b.y + 0.4, b.z, 0.36, 0.33, b.h, 8, wax, TexId.SOLID, 0.2);
+      mb.addSphere(cx, b.y + 0.4 + b.h + 0.55, b.z, 0.36, 0.72, 0.36, 4, 6, flame, TexId.EMISSIVE_GLOW, 0);
+    }
+  }
+  function addPlaceSetting3D(mb, px, topY, pz, side) {
+    const porcelain = rgb(248, 250, 254);
+    const innerRim = rgb(228, 238, 248);
+    const napkin = rgb(176, 38, 42);
+    const brass = rgb(238, 198, 78);
+    mb.addCylinder(px, topY, pz, 2.95, 3.25, 0.28, 10, porcelain, TexId.SOLID, 0.22);
+    mb.addCylinder(px, topY + 0.26, pz, 1.95, 2.15, 0.22, 8, innerRim, TexId.SOLID, 0.2);
+    mb.addBox(px, topY + 0.02, pz - side * 4.1, 2.8, 0.28, 1.4, napkin, TexId.FABRIC, 0.2);
+    const gx = px - side * 2.4;
+    const gz = pz + side * 2.6;
+    mb.addCylinder(gx, topY, gz, 0.75, 0.55, 0.22, 7, brass, TexId.METAL_BRUSHED, 0.2);
+    mb.addCylinder(gx, topY + 0.2, gz, 0.18, 0.18, 1.05, 6, brass, TexId.METAL_BRUSHED, 0.2);
+    mb.addCylinder(gx, topY + 1.2, gz, 0.35, 0.78, 1.05, 7, brass, TexId.METAL_BRUSHED, 0.22);
+  }
+  function addTurnedLeg3D(mb, lx, lz, topY) {
+    const darkOak = rgb(110, 64, 32);
+    const oak = rgb(134, 80, 42);
+    mb.addBox(lx, topY - 1.5, lz, 1.7, 1.5, 1.7, darkOak, TexId.WOOD_GRAIN, 0);
+    mb.addCylinder(lx, 1.2, lz, 0.72, 0.92, topY - 2.7, 8, oak, TexId.WOOD_GRAIN, 0.22);
+    mb.addCylinder(lx, 2.6, lz, 1.05, 1.05, 0.55, 8, darkOak, TexId.WOOD_GRAIN, 0.2);
+    mb.addCylinder(lx, 0, lz, 0.95, 0.68, 1.25, 8, darkOak, TexId.WOOD_GRAIN, 0.22);
+  }
   function addDiningHutchAndTable3D(mb, ts) {
-    mb.addBeveledBox(2.5 * ts, 0, 7 * ts, 14.5, 8.8, 2 * ts, 0.6, rgb(134, 82, 42), TexId.WOOD_GRAIN, 0.65);
-    mb.addBeveledBox(2.45 * ts, 8.8, 7 * ts, 13.5, 1.2, 2 * ts + 0.5, 0.3, rgb(112, 68, 36), TexId.WOOD_GRAIN, 0.45);
-    mb.addBeveledBox(2.35 * ts, 10, 7 * ts, 10.5, 14.5, 2 * ts - 2, 0.5, rgb(148, 94, 50), TexId.BOOKSHELF, 0.65);
-    mb.addBeveledBox(2.35 * ts, 24.5, 7 * ts, 11.8, 1.8, 2 * ts - 0.5, 0.4, rgb(104, 62, 32), TexId.WOOD_GRAIN, 0.5);
+    const oak = rgb(138, 86, 44);
+    const darkOak = rgb(104, 62, 32);
+    const lightOak = rgb(156, 98, 52);
+    const brass = rgb(232, 192, 74);
+    const porcelain = rgb(246, 249, 254);
+    const ceramicBlue = rgb(88, 136, 184);
+    const hx = 2.5 * ts;
+    const hz = 7 * ts;
+    const hutchD = 2 * ts;
+    mb.addBox(hx, 0, hz, 14.2, 1.2, hutchD - 0.6, darkOak, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(hx, 1.2, hz, 14.5, 7.6, hutchD, 0.4, oak, TexId.WOOD_GRAIN, 0);
+    for (const dz of [-9.6, 0, 9.6]) {
+      mb.addBox(hx + 7.25, 2, hz + dz, 0.45, 6, 8.2, darkOak, TexId.WOOD_GRAIN, 0);
+      mb.addBox(hx + 7.45, 2.6, hz + dz, 0.3, 4.8, 6.8, lightOak, TexId.WOOD_GRAIN, 0);
+      mb.addSphere(hx + 7.75, 5.4, hz + dz - 2.4, 0.36, 0.36, 0.36, 4, 6, brass, TexId.METAL_BRUSHED, 0.2);
+    }
+    mb.addBeveledBox(2.48 * ts, 8.8, hz, 15.2, 1.2, hutchD + 0.8, 0.3, darkOak, TexId.WOOD_GRAIN, 0);
+    const ux = 2.35 * ts;
+    const uw = 10.5;
+    const ud = hutchD - 1.8;
+    mb.addBox(ux - uw * 0.5 + 0.6, 10, hz, 1.2, 14.4, ud, darkOak, TexId.WOOD_GRAIN, 0);
+    mb.addBox(ux, 10, hz - ud * 0.5 + 0.6, uw, 14.4, 1.2, oak, TexId.WOOD_GRAIN, 0);
+    mb.addBox(ux, 10, hz + ud * 0.5 - 0.6, uw, 14.4, 1.2, oak, TexId.WOOD_GRAIN, 0);
+    mb.addBox(ux, 14.6, hz, uw - 1.2, 0.7, ud - 2, oak, TexId.WOOD_GRAIN, 0);
+    mb.addBox(ux, 19.4, hz, uw - 1.2, 0.7, ud - 2, oak, TexId.WOOD_GRAIN, 0);
+    for (const dz of [-8.2, 0, 8.2]) {
+      mb.addCylinder(ux + 0.6, 10, hz + dz, 2.6, 2.8, 0.45, 8, porcelain, TexId.SOLID, 0);
+      mb.addCylinder(ux + 0.6, 10.45, hz + dz, 2.5, 2.7, 0.45, 8, porcelain, TexId.SOLID, 0);
+      mb.addCylinder(ux + 0.6, 10.9, hz + dz, 2.3, 2.5, 0.45, 8, ceramicBlue, TexId.SOLID, 0);
+      mb.addCylinder(ux + 0.8, 15.3, hz + dz, 1.4, 2.2, 1.8, 8, porcelain, TexId.SOLID, 0);
+      mb.addCylinder(ux + 0.8, 20.1, hz + dz, 1.2, 0.9, 2.8, 8, ceramicBlue, TexId.SOLID, 0);
+    }
+    const frontX = ux + uw * 0.5 - 0.35;
+    for (const mz of [-ud * 0.5 + 1, -ud * 0.17, ud * 0.17, ud * 0.5 - 1]) {
+      mb.addBox(frontX, 10, hz + mz, 0.7, 14.4, 0.75, darkOak, TexId.WOOD_GRAIN, 0);
+    }
+    for (const my of [10, 14.6, 19.4, 23.8]) {
+      mb.addBox(frontX, my, hz, 0.7, 0.65, ud, darkOak, TexId.WOOD_GRAIN, 0);
+    }
+    mb.addBeveledBox(ux, 24.4, hz, uw + 1.8, 1.8, hutchD - 0.2, 0.4, darkOak, TexId.WOOD_GRAIN, 0);
     const tx = 5 * ts;
     const tz = 8 * ts;
+    const tableW = 2 * ts - 2;
+    const tableD = 4 * ts - 4;
     mb.addShadowDisc(tx, 0, tz, 17, 32, 0.34);
-    mb.addBeveledBox(tx, 0, tz, 2 * ts - 2, 6.8, 4 * ts - 4, 0.7, rgb(148, 92, 48), TexId.WOOD_GRAIN, 0.75);
-    mb.addBeveledBox(tx, 6.7, tz, 12, 0.5, 4 * ts - 8, 0.2, rgb(250, 246, 242), TexId.FABRIC, 0.35);
-    mb.addCylinder(tx, 7.2, tz, 2, 0.7, 4.5, 10, rgb(250, 214, 78), TexId.METAL_BRUSHED, 0.4);
-    mb.addSphere(tx, 12.2, tz, 0.75, 1.4, 0.75, 6, 8, rgb(255, 208, 72), TexId.EMISSIVE_GLOW, 0.2);
-    for (const rowOff of [-18, 0, 18]) {
-      mb.addCylinder(tx - 8, 7.1, tz + rowOff, 3.2, 3.4, 0.5, 12, rgb(250, 252, 255), TexId.SOLID, 0.3);
-      mb.addCylinder(tx + 8, 7.1, tz + rowOff, 3.2, 3.4, 0.5, 12, rgb(250, 252, 255), TexId.SOLID, 0.3);
-      mb.addBeveledBox(tx - 15.5, 0, tz + rowOff, 4.5, 4.5, 6.5, 0.4, rgb(124, 74, 38), TexId.WOOD_GRAIN, 0.5);
-      mb.addBeveledBox(tx - 17.2, 4.5, tz + rowOff, 1.4, 5.5, 6.5, 0.3, rgb(112, 66, 32), TexId.WOOD_GRAIN, 0.5);
-      mb.addBeveledBox(tx + 15.5, 0, tz + rowOff, 4.5, 4.5, 6.5, 0.4, rgb(124, 74, 38), TexId.WOOD_GRAIN, 0.5);
-      mb.addBeveledBox(tx + 17.2, 4.5, tz + rowOff, 1.4, 5.5, 6.5, 0.3, rgb(112, 66, 32), TexId.WOOD_GRAIN, 0.5);
+    for (const lx of [tx - 11.5, tx + 11.5]) {
+      for (const lz of [tz - 25.5, tz + 25.5]) {
+        addTurnedLeg3D(mb, lx, lz, 6);
+      }
     }
+    mb.addBox(tx - 11.5, 1.5, tz, 0.85, 0.85, 51, darkOak, TexId.WOOD_GRAIN, 0);
+    mb.addBox(tx + 11.5, 1.5, tz, 0.85, 0.85, 51, darkOak, TexId.WOOD_GRAIN, 0);
+    mb.addBox(tx, 1.5, tz - 25.5, 23, 0.85, 0.85, darkOak, TexId.WOOD_GRAIN, 0);
+    mb.addBox(tx, 1.5, tz + 25.5, 23, 0.85, 0.85, darkOak, TexId.WOOD_GRAIN, 0);
+    mb.addBox(tx, 4.9, tz, tableW - 4.2, 1.2, tableD - 5.2, darkOak, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(tx - 9.8, 6, tz, 9.6, 0.95, tableD, 0.25, lightOak, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(tx, 6, tz, 9.8, 0.95, tableD, 0.25, oak, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(tx + 9.8, 6, tz, 9.6, 0.95, tableD, 0.25, lightOak, TexId.WOOD_GRAIN, 0);
+    const linen = rgb(248, 243, 234);
+    const crimson = rgb(176, 38, 42);
+    mb.addBeveledBox(tx, 6.92, tz, 9.6, 0.26, tableD + 0.4, 0.1, linen, TexId.FABRIC, 0.2);
+    mb.addBox(tx - 4.3, 6.96, tz, 0.65, 0.26, tableD + 0.4, crimson, TexId.FABRIC, 0);
+    mb.addBox(tx + 4.3, 6.96, tz, 0.65, 0.26, tableD + 0.4, crimson, TexId.FABRIC, 0);
+    for (const dz of [-1, 1]) {
+      const ez = tz + dz * (tableD * 0.5 + 0.25);
+      mb.addBox(tx, 4.7, ez, 9.4, 2.35, 0.45, linen, TexId.FABRIC, 0.2);
+      mb.addBox(tx, 4.5, ez, 9.4, 0.35, 0.5, brass, TexId.METAL_BRUSHED, 0);
+    }
+    addCandelabrum3D(mb, tx, 7.16, tz);
+    for (const rowOff of [-18, 0, 18]) {
+      addPlaceSetting3D(mb, tx - 8.6, 6.95, tz + rowOff, -1);
+      addPlaceSetting3D(mb, tx + 8.6, 6.95, tz + rowOff, 1);
+      addDiningChair3D(mb, tx - 15.5, tz + rowOff, 1);
+      addDiningChair3D(mb, tx + 15.5, tz + rowOff, -1);
+    }
+  }
+  function addUpstairsArmchair3D(mb, cx, cz, facingX, baseColor, backColor, pillowColor) {
+    const darkOak = rgb(104, 62, 32);
+    mb.addShadowDisc(cx, 0, cz, 8.5, 8.5, 0.3);
+    for (const fx of [-5.2, 5.2]) {
+      for (const fz of [-5.2, 5.2]) {
+        mb.addCylinder(cx + fx, 0, cz + fz, 0.65, 0.85, 1.3, 6, darkOak, TexId.WOOD_GRAIN, 0.2);
+      }
+    }
+    mb.addBeveledBox(cx, 1.2, cz, 14.2, 2.6, 14.2, 0.5, backColor, TexId.FABRIC, 0);
+    mb.addBeveledBox(cx + facingX * 0.8, 3.6, cz, 11.2, 2.4, 10.6, 0.7, baseColor, TexId.VELVET_FUR, 0.22);
+    mb.addBeveledBox(cx, 3.4, cz - 6, 13.6, 4.2, 2.6, 0.6, backColor, TexId.FABRIC, 0);
+    mb.addBeveledBox(cx, 3.4, cz + 6, 13.6, 4.2, 2.6, 0.6, backColor, TexId.FABRIC, 0);
+    mb.addBeveledBox(cx - facingX * 5.2, 3.6, cz, 4, 8.8, 14.2, 0.8, backColor, TexId.VELVET_FUR, 0);
+    mb.addOrientedBox(cx - facingX * 2.2, 7.2, cz + 1.8, 1.8, 3.8, 4.4, 0, facingX * 0.22, pillowColor, TexId.FABRIC, 0.22);
   }
   function addUpstairsLivingSeating3D(mb, ts) {
     addTuftedCouch3D(mb, 5.5 * ts, 11.5 * ts, 3 * ts - 2, 15, "south", rgb(214, 84, 58), rgb(248, 206, 68));
-    mb.addShadowDisc(2.5 * ts, 0, 12.5 * ts, 8.5, 8.5, 0.3);
-    mb.addBeveledBox(2.5 * ts, 0.5, 12.5 * ts, 14.5, 5.2, 14.5, 0.9, rgb(236, 178, 52), TexId.FABRIC, 0.65);
-    mb.addBeveledBox(2.1 * ts, 5.2, 12.5 * ts, 4.2, 7.3, 14.5, 0.8, rgb(214, 156, 38), TexId.FABRIC, 0.65);
-    mb.addShadowDisc(7.5 * ts, 0, 13.5 * ts, 8.5, 8.5, 0.3);
-    mb.addBeveledBox(7.5 * ts, 0.5, 13.5 * ts, 14.5, 5.2, 14.5, 0.9, rgb(68, 156, 124), TexId.FABRIC, 0.65);
-    mb.addBeveledBox(7.9 * ts, 5.2, 13.5 * ts, 4.2, 7.3, 14.5, 0.8, rgb(52, 134, 104), TexId.FABRIC, 0.65);
+    addUpstairsArmchair3D(
+      mb,
+      2.5 * ts,
+      12.5 * ts,
+      1,
+      rgb(236, 178, 52),
+      rgb(214, 156, 38),
+      rgb(184, 52, 48)
+    );
+    addUpstairsArmchair3D(
+      mb,
+      7.5 * ts,
+      13.5 * ts,
+      -1,
+      rgb(68, 156, 124),
+      rgb(52, 134, 104),
+      rgb(246, 206, 86)
+    );
   }
   function addTableRoomTable3D(mb, ts) {
-    mb.addShadowDisc(12 * ts, 0, 18 * ts, 16, 16, 0.32);
-    mb.addBeveledBox(12 * ts, 0, 18 * ts, 2 * ts - 2, 6.8, 2 * ts - 2, 0.6, rgb(148, 92, 48), TexId.WOOD_GRAIN, 0.7);
+    const cx = 12 * ts;
+    const cz = 18 * ts;
+    const size = 2 * ts - 2;
+    const oak = rgb(148, 92, 48);
+    const darkOak = rgb(110, 64, 32);
+    mb.addShadowDisc(cx, 0, cz, 16, 16, 0.32);
+    for (const lx of [cx - 11.2, cx + 11.2]) {
+      for (const lz of [cz - 11.2, cz + 11.2]) {
+        addTurnedLeg3D(mb, lx, lz, 6);
+      }
+    }
+    mb.addBox(cx, 4.9, cz, size - 4.4, 1.2, size - 4.4, darkOak, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(cx, 6, cz, size, 0.95, size, 0.35, oak, TexId.WOOD_GRAIN, 0);
+    mb.addBox(cx, 6.95, cz, 7.5, 0.22, size - 3, rgb(246, 240, 230), TexId.FABRIC, 0.2);
+    mb.addCylinder(cx, 7.15, cz, 1.3, 0.85, 0.45, 8, rgb(232, 192, 74), TexId.METAL_BRUSHED, 0.22);
+    mb.addCylinder(cx, 7.6, cz, 0.45, 0.42, 2.2, 8, rgb(252, 246, 232), TexId.SOLID, 0.2);
+    mb.addSphere(cx, 10.25, cz, 0.36, 0.65, 0.36, 4, 6, rgb(255, 214, 84), TexId.EMISSIVE_GLOW, 0);
   }
 
   // src/rendering/models/indoor/fireplace.ts
+  function normalize33(x, y, z) {
+    const len = Math.hypot(x, y, z) || 1;
+    return [x / len, y / len, z / len];
+  }
+  function addSculptedFlame(mb, bx, by, bz, radius, height, leanX, leanZ, color) {
+    const r0 = radius * 0.62;
+    const r1 = radius;
+    const r2 = radius * 0.48;
+    const y0 = by;
+    const y1 = by + height * 0.34;
+    const y2 = by + height * 0.72;
+    const y3 = by + height;
+    const cx1 = bx + leanX * 0.25;
+    const cz1 = bz + leanZ * 0.25;
+    const cx2 = bx + leanX * 0.72;
+    const cz2 = bz + leanZ * 0.72;
+    const tip = [bx + leanX, y3, bz + leanZ];
+    const ring = (cx, y, cz, r) => [
+      [cx + r, y, cz],
+      [cx, y, cz + r],
+      [cx - r, y, cz],
+      [cx, y, cz - r]
+    ];
+    const bRing = ring(bx, y0, bz, r0);
+    const mRing = ring(cx1, y1, cz1, r1);
+    const uRing = ring(cx2, y2, cz2, r2);
+    const dirs = [
+      [1, 0, 0],
+      [0, 0, 1],
+      [-1, 0, 0],
+      [0, 0, -1]
+    ];
+    const baseC = darkenColor(color, 0.92);
+    const tipC = lightenColor(color, 0.08);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      const nOut = normalize33(dirs[i][0] + dirs[j][0], 0.28, dirs[i][2] + dirs[j][2]);
+      mb.addQuad(bRing[i], bRing[j], mRing[j], mRing[i], nOut, baseC, TexId.EMISSIVE_GLOW, 0);
+      mb.addQuad(mRing[i], mRing[j], uRing[j], uRing[i], nOut, color, TexId.EMISSIVE_GLOW, 0);
+      const nTip = normalize33(dirs[i][0] + dirs[j][0], 0.65, dirs[i][2] + dirs[j][2]);
+      mb.addTriangle(uRing[i], uRing[j], tip, tipC, TexId.EMISSIVE_GLOW, 0, nTip);
+    }
+  }
+  function addOcta(mb, cx, cy, cz, rx, ry, rz, color, texId, outlineScale) {
+    const top = [cx, cy + ry, cz];
+    const bot = [cx, cy - ry, cz];
+    const ring = [
+      [cx + rx, cy, cz],
+      [cx, cy, cz + rz],
+      [cx - rx, cy, cz],
+      [cx, cy, cz - rz]
+    ];
+    const ringN = [
+      [1, 0, 0],
+      [0, 0, 1],
+      [-1, 0, 0],
+      [0, 0, -1]
+    ];
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      const nTop = normalize33(ringN[i][0] + ringN[j][0], 0.9, ringN[i][2] + ringN[j][2]);
+      const nBot = normalize33(ringN[i][0] + ringN[j][0], -0.9, ringN[i][2] + ringN[j][2]);
+      mb.addTriangle(top, ring[j], ring[i], lightenColor(color, 0.05), texId, outlineScale, nTop);
+      mb.addTriangle(bot, ring[i], ring[j], darkenColor(color, 0.85), texId, outlineScale, nBot);
+    }
+  }
+  function addMantelCandle(mb, cx, baseY, cz, radius, height, waxColor) {
+    const brass = rgb(214, 174, 72);
+    mb.addCylinder(cx, baseY, cz, radius * 1.48, radius * 1.25, 0.35, 8, brass, TexId.METAL_BRUSHED, 0.24);
+    mb.addCylinder(cx, baseY + 0.32, cz, radius * 1.08, radius * 1.02, 0.28, 8, darkenColor(brass, 0.88), TexId.METAL_BRUSHED, 0.22);
+    mb.addCylinder(cx, baseY + 0.55, cz, radius, radius * 0.96, height, 8, waxColor, TexId.SOLID, 0.24);
+    mb.addCylinder(cx, baseY + 0.55 + height, cz, 0.08, 0.06, 0.32, 5, rgb(36, 28, 24), TexId.SOLID, 0);
+    addSculptedFlame(mb, cx, baseY + 0.72 + height, cz, radius * 0.52, 1.35, 0.05, 0.04, rgb(255, 206, 84));
+    addOcta(mb, cx, baseY + 1.1 + height, cz, radius * 0.26, 0.42, radius * 0.26, rgb(255, 246, 196), TexId.EMISSIVE_GLOW, 0);
+  }
+  function addHangingStocking(mb, x, topY, z, bodyColor, cuffColor) {
+    mb.addBox(x - 0.15, topY + 0.1, z, 0.6, 0.45, 0.45, rgb(216, 178, 76), TexId.METAL_BRUSHED, 0.22);
+    mb.addBeveledBox(x - 0.35, topY - 1, z, 1.15, 1.05, 2, 0.22, cuffColor, TexId.VELVET_FUR, 0.24);
+    mb.addBeveledBox(x - 0.35, topY - 3.6, z, 0.95, 2.65, 1.65, 0.2, bodyColor, TexId.FABRIC, 0.24);
+    mb.addBeveledBox(x - 0.35, topY - 4.4, z + 0.55, 0.95, 1.25, 2.35, 0.28, darkenColor(bodyColor, 0.94), TexId.FABRIC, 0.24);
+    mb.addSphere(x - 0.35, topY - 3.8, z + 1.65, 0.48, 0.58, 0.48, 4, 6, cuffColor, TexId.VELVET_FUR, 0.22);
+  }
   function addBasementFireplace3D(mb, ts) {
     const fx = 12 * ts;
     const fz = 12 * ts;
-    mb.addBeveledBox(fx, 0, fz, 2 * ts + 1.5, 2, 2 * ts + 2.5, 0.4, rgb(118, 122, 132), TexId.STONE_FLOOR, 0.55);
-    mb.addBox(fx, 2, fz, 2 * ts, 14.2, 2 * ts, rgb(186, 62, 48), TexId.BRICK_RED, 0.7);
-    mb.addBeveledBox(fx, 16.2, fz, 2 * ts + 4, 2.2, 2 * ts + 4, 0.5, rgb(108, 68, 38), TexId.WOOD_GRAIN, 0.6);
-    mb.addTorus(11 * ts - 0.5, 15.8, fz, 6.5, 1.2, 12, 8, "x", rgb(36, 124, 54), TexId.PINE_FOLIAGE, 0.4);
-    for (let g2 = -2; g2 <= 2; g2++) {
-      mb.addSphere(11 * ts - 1.5, 15.6 - Math.abs(g2) * 0.6, fz + g2 * 2.8, 0.48, 0.48, 0.48, 5, 6, g2 % 2 === 0 ? rgb(255, 86, 76) : rgb(255, 220, 104), TexId.EMISSIVE_GLOW, 0);
+    const westFaceX = 11 * ts;
+    const stoneBase = rgb(118, 122, 132);
+    const stoneLight = rgb(138, 142, 152);
+    const stoneDark = rgb(94, 98, 108);
+    const brickMain = rgb(174, 64, 48);
+    const brickWarm = rgb(190, 76, 54);
+    const brickDark = rgb(142, 50, 38);
+    const sootBrick = rgb(44, 34, 32);
+    const oakRich = rgb(108, 66, 36);
+    const oakDark = rgb(78, 46, 24);
+    const oakLight = rgb(128, 82, 46);
+    const ironDark = rgb(44, 46, 52);
+    const brass = rgb(216, 176, 74);
+    mb.addBeveledBox(fx - 0.4, 0, fz, 2 * ts + 2.4, 1.15, 2 * ts + 3.2, 0.32, stoneDark, TexId.STONE_FLOOR, 0);
+    mb.addBeveledBox(fx - 0.2, 1.1, fz, 2 * ts + 1.4, 0.95, 2 * ts + 2.2, 0.28, stoneBase, TexId.STONE_FLOOR, 0);
+    for (let i = -2; i <= 2; i++) {
+      const flagC = i % 2 === 0 ? stoneLight : stoneBase;
+      mb.addBeveledBox(westFaceX - 1.55, 0.05, fz + i * 6.2, 3.6, 1.85, 5.8, 0.22, flagC, TexId.STONE_FLOOR, 0);
     }
-    mb.addCylinder(11 * ts + 1, 18.4, fz - 10, 0.8, 0.8, 3.2, 8, rgb(248, 214, 92), TexId.SOLID, 0.3);
-    mb.addCylinder(11 * ts + 1, 18.4, fz + 10, 0.8, 0.8, 3.2, 8, rgb(248, 214, 92), TexId.SOLID, 0.3);
-    mb.addBox(fx + 2, 18.4, fz, 2 * ts - 4, 11.8, 2 * ts - 4, rgb(186, 62, 48), TexId.BRICK_RED, 0.65);
-    mb.addBox(11 * ts + 1.2, 20.6, fz, 1.8, 7.2, 14, rgb(212, 174, 72), TexId.METAL_BRUSHED, 0.35);
-    mb.addBox(11 * ts + 0.9, 21.4, fz, 1.6, 5.6, 11.2, rgb(196, 224, 242), TexId.ICE_CRYSTAL, 0.25);
-    mb.addBeveledBox(fx + 2, 30.2, fz, 2 * ts - 2, 1.8, 2 * ts - 2, 0.35, rgb(118, 122, 132), TexId.STONE_FLOOR, 0.45);
-    mb.addBox(11 * ts - 0.4, 2, fz, 1.6, 10.5, 17, rgb(24, 18, 18), TexId.SOLID, 0);
-    mb.addSphere(11.3 * ts, 2.8, fz, 2.5, 1.4, 6.5, 6, 10, rgb(255, 102, 28), TexId.EMISSIVE_GLOW, 0.3);
-    mb.addSphere(11 * ts + 1, 22, fz - 10, 0.5, 0.9, 0.5, 5, 6, rgb(255, 220, 96), TexId.EMISSIVE_GLOW, 0);
-    mb.addSphere(11 * ts + 1, 22, fz + 10, 0.5, 0.9, 0.5, 5, 6, rgb(255, 220, 96), TexId.EMISSIVE_GLOW, 0);
+    mb.addBox(fx + 3.6, 2, fz, 2 * ts - 7.2, 14.2, 2 * ts, brickMain, TexId.BRICK_RED, 0);
+    const pierD = 7.4;
+    mb.addBox(westFaceX + 3.6, 2, fz - (ts - pierD * 0.5), 7.2, 14.2, pierD, brickMain, TexId.BRICK_RED, 0);
+    mb.addBox(westFaceX + 3.6, 2, fz + (ts - pierD * 0.5), 7.2, 14.2, pierD, brickMain, TexId.BRICK_RED, 0);
+    mb.addBox(westFaceX + 3.6, 12.6, fz, 7.2, 3.6, 2 * ts - pierD * 2 + 0.4, brickMain, TexId.BRICK_RED, 0);
+    mb.addBox(westFaceX + 6.9, 2, fz, 0.9, 10.6, 17.4, sootBrick, TexId.BRICK_RED, 0);
+    mb.addBox(westFaceX + 3.8, 2, fz - 8.4, 6.6, 10.6, 0.7, darkenColor(sootBrick, 0.85), TexId.BRICK_RED, 0);
+    mb.addBox(westFaceX + 3.8, 2, fz + 8.4, 6.6, 10.6, 0.7, darkenColor(sootBrick, 0.85), TexId.BRICK_RED, 0);
+    mb.addBox(westFaceX + 3.8, 1.95, fz, 6.8, 0.35, 17.2, rgb(52, 42, 40), TexId.STONE_FLOOR, 0);
+    for (let v = -3; v <= 3; v++) {
+      const archLift = (1 - Math.abs(v) / 3.5) * 0.45;
+      const vColor = v % 2 === 0 ? brickWarm : brickDark;
+      mb.addBeveledBox(westFaceX - 0.25, 12.2 + archLift, fz + v * 2.45, 1, 1.55, 2.15, 0.16, vColor, TexId.BRICK_RED, 0);
+    }
+    for (let q = 0; q < 4; q++) {
+      const qy = 2.6 + q * 3.1;
+      const qColor = q % 2 === 0 ? brickWarm : brickDark;
+      mb.addBeveledBox(westFaceX - 0.15, qy, fz - ts + 1.3, 1.1, 2.1, 2.8, 0.15, qColor, TexId.BRICK_RED, 0);
+      mb.addBeveledBox(westFaceX - 0.15, qy, fz + ts - 1.3, 1.1, 2.1, 2.8, 0.15, qColor, TexId.BRICK_RED, 0);
+    }
+    const fireX = westFaceX + 4.2;
+    mb.addBox(fireX, 2.7, fz, 4.4, 0.32, 11.4, ironDark, TexId.METAL_BRUSHED, 0.22);
+    for (let b = -2; b <= 2; b++) {
+      mb.addBox(fireX - 2.15, 2.2, fz + b * 2.4, 0.35, 1.65, 0.38, ironDark, TexId.METAL_BRUSHED, 0.22);
+    }
+    for (const side of [-1, 1]) {
+      const az = fz + side * 6.4;
+      mb.addBox(fireX - 2.1, 2.15, az, 0.7, 0.55, 1.4, ironDark, TexId.METAL_BRUSHED, 0.22);
+      mb.addCylinder(fireX - 2.2, 2.4, az, 0.38, 0.28, 2.8, 6, ironDark, TexId.METAL_BRUSHED, 0.22);
+      mb.addSphere(fireX - 2.2, 5.45, az, 0.58, 0.62, 0.58, 5, 6, brass, TexId.METAL_BRUSHED, 0.24);
+    }
+    mb.addSphere(fireX + 0.2, 2.65, fz, 2.4, 0.95, 5.6, 5, 8, rgb(255, 84, 22), TexId.EMISSIVE_GLOW, 0);
+    const coals = [
+      [fireX - 0.9, 2.6, fz - 3.4, 0.65],
+      [fireX - 1.1, 2.55, fz - 1.2, 0.72],
+      [fireX - 0.8, 2.65, fz + 1.4, 0.68],
+      [fireX - 1, 2.55, fz + 3.6, 0.62],
+      [fireX + 0.6, 2.8, fz - 2.2, 0.78],
+      [fireX + 0.5, 2.85, fz + 0.3, 0.82],
+      [fireX + 0.7, 2.75, fz + 2.5, 0.72]
+    ];
+    for (let i = 0; i < coals.length; i++) {
+      const [cx, cy, cz, cr] = coals[i];
+      const coalC = i % 2 === 0 ? rgb(255, 118, 26) : rgb(255, 68, 16);
+      addOcta(mb, cx, cy, cz, cr, cr * 0.65, cr * 0.9, coalC, TexId.EMISSIVE_GLOW, 0);
+    }
+    const charBark = rgb(48, 30, 22);
+    const charDark = rgb(34, 22, 18);
+    mb.addSegmentCylinder([fireX - 0.4, 3.2, fz - 4.8], [fireX + 0.8, 3.4, fz + 4.4], 0.92, 0.86, 7, charBark, TexId.WOOD_GRAIN, 0.22);
+    mb.addSegmentCylinder([fireX + 0.9, 3.3, fz - 4.2], [fireX - 0.3, 3.5, fz + 4.8], 0.88, 0.82, 7, charDark, TexId.WOOD_GRAIN, 0.22);
+    mb.addSegmentCylinder([fireX - 0.7, 3.7, fz - 3.6], [fireX + 0.4, 5.1, fz + 1.8], 0.78, 0.7, 7, charBark, TexId.WOOD_GRAIN, 0.22);
+    mb.addSegmentCylinder([fireX + 0.5, 3.8, fz + 3.8], [fireX - 0.5, 5.3, fz - 1.4], 0.74, 0.68, 7, charDark, TexId.WOOD_GRAIN, 0.22);
+    const flameOuter = rgb(242, 78, 20);
+    const flameMid = rgb(252, 146, 32);
+    const flameCore = rgb(255, 208, 92);
+    addSculptedFlame(mb, fireX + 0.1, 3.6, fz, 1.35, 4.4, 0.25, 0.35, flameOuter);
+    addSculptedFlame(mb, fireX - 0.05, 3.8, fz + 0.1, 0.9, 3.2, 0.18, 0.22, flameMid);
+    addSculptedFlame(mb, fireX - 0.1, 4, fz + 0.05, 0.5, 2, 0.12, 0.12, flameCore);
+    addSculptedFlame(mb, fireX + 0.25, 3.5, fz - 2.3, 0.95, 3.3, 0.2, -0.35, flameOuter);
+    addSculptedFlame(mb, fireX + 0.1, 3.7, fz - 2.2, 0.6, 2.3, 0.12, -0.22, flameMid);
+    addSculptedFlame(mb, fireX + 0.25, 3.5, fz + 2.2, 1, 3.5, 0.2, 0.38, flameOuter);
+    addSculptedFlame(mb, fireX + 0.1, 3.7, fz + 2.1, 0.62, 2.4, 0.12, 0.24, flameMid);
+    mb.addBeveledBox(fx - 0.4, 15.5, fz, 2 * ts + 2.6, 0.85, 2 * ts + 2.8, 0.2, oakDark, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(fx - 0.5, 16.3, fz, 2 * ts + 4.2, 1.45, 2 * ts + 4.2, 0.35, oakRich, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(fx - 0.6, 17.65, fz, 2 * ts + 4.8, 0.75, 2 * ts + 4.8, 0.25, oakLight, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(westFaceX - 2.65, 16.45, fz, 0.65, 1.15, 6.2, 0.18, oakLight, TexId.WOOD_GRAIN, 0);
+    for (const side of [-1, 1]) {
+      const cz = fz + side * 12.2;
+      mb.addBeveledBox(westFaceX - 1.3, 14.3, cz, 2.6, 1.3, 2.6, 0.22, oakRich, TexId.WOOD_GRAIN, 0);
+      mb.addBeveledBox(westFaceX - 0.85, 13, cz, 1.75, 1.35, 2.2, 0.2, oakDark, TexId.WOOD_GRAIN, 0);
+      mb.addBeveledBox(westFaceX - 0.5, 11.8, cz, 1.1, 1.25, 1.8, 0.18, oakRich, TexId.WOOD_GRAIN, 0);
+    }
+    const pineDeep = rgb(22, 82, 38);
+    const pineBright = rgb(36, 114, 52);
+    const garlandX = westFaceX - 2.85;
+    const swagPts = [];
+    const swagSegs = 10;
+    for (let i = 0; i <= swagSegs; i++) {
+      const u = i / swagSegs;
+      const z = fz - 13.5 + u * 27;
+      const sag = Math.sin(u * Math.PI) * 1.65;
+      swagPts.push([garlandX, 16.5 - sag, z]);
+    }
+    for (let i = 0; i < swagSegs; i++) {
+      mb.addSegmentCylinder(swagPts[i], swagPts[i + 1], 0.78, 0.78, 6, i % 2 === 0 ? pineDeep : pineBright, TexId.PINE_FOLIAGE, 0, true, true);
+      if (i % 2 === 1) {
+        const p = swagPts[i];
+        addOcta(mb, p[0] - 0.65, p[1] - 0.15, p[2], 0.42, 0.42, 0.42, rgb(224, 38, 44), TexId.SOLID, 0.22);
+        addOcta(mb, p[0] - 0.55, p[1] + 0.35, p[2] + 0.65, 0.32, 0.38, 0.32, rgb(255, 224, 112), TexId.EMISSIVE_GLOW, 0);
+      }
+    }
+    mb.addBeveledBox(garlandX - 0.7, 14.55, fz, 0.65, 0.95, 1.1, 0.15, rgb(198, 28, 38), TexId.VELVET_FUR, 0.24);
+    mb.addOrientedBox(garlandX - 0.75, 14.9, fz - 1.15, 0.55, 0.85, 1.6, 0, 0.22, rgb(216, 36, 46), TexId.VELVET_FUR, 0.24);
+    mb.addOrientedBox(garlandX - 0.75, 14.9, fz + 1.15, 0.55, 0.85, 1.6, 0, -0.22, rgb(216, 36, 46), TexId.VELVET_FUR, 0.24);
+    addHangingStocking(mb, westFaceX - 2.2, 15.4, fz - 8.2, rgb(198, 32, 42), rgb(246, 240, 228));
+    addHangingStocking(mb, westFaceX - 2.2, 15.4, fz + 8.2, rgb(34, 124, 62), rgb(246, 240, 228));
+    addMantelCandle(mb, westFaceX - 0.2, 18.4, fz - 11.4, 0.85, 3.3, rgb(248, 236, 206));
+    addMantelCandle(mb, westFaceX - 1.2, 18.4, fz - 9.2, 0.68, 2.2, rgb(232, 74, 62));
+    addMantelCandle(mb, westFaceX - 0.2, 18.4, fz + 11.4, 0.85, 3.3, rgb(248, 236, 206));
+    addMantelCandle(mb, westFaceX - 1.2, 18.4, fz + 9.2, 0.68, 2.2, rgb(232, 74, 62));
+    mb.addBox(fx + 2, 18.4, fz, 2 * ts - 4, 11.8, 2 * ts - 4, brickMain, TexId.BRICK_RED, 0);
+    mb.addBeveledBox(fx + 1.4, 18.35, fz, 2 * ts - 2.8, 0.9, 2 * ts - 2.8, 0.25, brickDark, TexId.BRICK_RED, 0);
+    mb.addBeveledBox(fx + 2, 30.2, fz, 2 * ts - 2, 1.8, 2 * ts - 2, 0.35, stoneBase, TexId.STONE_FLOOR, 0);
+    const mirrorX = westFaceX + 1.5;
+    mb.addBeveledBox(mirrorX, 20.3, fz, 1.4, 8, 15, 0.32, brass, TexId.METAL_BRUSHED, 0.26);
+    mb.addBox(mirrorX - 0.35, 21, fz, 0.95, 6.6, 13.4, darkenColor(brass, 0.78), TexId.METAL_BRUSHED, 0.22);
+    mb.addBox(mirrorX - 0.55, 21.35, fz, 0.7, 5.9, 12.2, rgb(166, 178, 192), TexId.METAL_BRUSHED, 0.22);
+    for (const sy of [20.8, 27.8]) {
+      for (const sz of [fz - 6.9, fz + 6.9]) {
+        mb.addSphere(mirrorX - 0.65, sy, sz, 0.45, 0.55, 0.55, 4, 6, lightenColor(brass, 0.08), TexId.METAL_BRUSHED, 0.22);
+      }
+    }
+    mb.addTorus(mirrorX - 0.9, 27.6, fz, 1.85, 0.55, 10, 6, "x", pineBright, TexId.PINE_FOLIAGE, 0);
+    mb.addBeveledBox(mirrorX - 1.35, 25.4, fz, 0.45, 0.85, 1.15, 0.14, rgb(210, 34, 42), TexId.VELVET_FUR, 0.24);
+    for (let b = 0; b < 4; b++) {
+      const ang = b / 4 * Math.PI * 2 + 0.4;
+      addOcta(
+        mb,
+        mirrorX - 1.35,
+        27.6 + Math.sin(ang) * 1.85,
+        fz + Math.cos(ang) * 1.85,
+        0.28,
+        0.28,
+        0.28,
+        rgb(228, 38, 46),
+        TexId.SOLID,
+        0.22
+      );
+    }
   }
 
   // src/rendering/models/indoor/indoorArchitecture.ts
@@ -12269,44 +13219,54 @@
     const trimDRail = hasWallZ ? ts : ts + 0.45;
     const crownW = hasWallX ? trimW : trimW + 0.1;
     if (blackened) {
-      mb.addBox(cx, 0, cz, ts + 0.1, wallHeight, ts + 0.1, rgb(18, 18, 22), TexId.SOLID, 0.35);
+      mb.addBox(cx, 0, cz, ts + 0.1, wallHeight, ts + 0.1, rgb(18, 18, 22), TexId.SOLID, 0);
       return;
     }
-    mb.addBox(cx, 0, cz, trimW, 1.8, trimDBase, rgb(110, 72, 42), TexId.WOOD_GRAIN, 0.35);
-    mb.addBox(cx, 1.8, cz, ts, wainscotH - 1.8, ts, rgb(228, 220, 206), TexId.WOOD_GRAIN, 0.45);
+    mb.addBox(cx, 0, cz, trimW, 1.65, trimDBase, rgb(102, 64, 36), TexId.WOOD_GRAIN, 0);
+    mb.addBox(cx, 1.65, cz, hasWallX ? trimW : trimW - 0.12, 0.4, hasWallZ ? ts : ts + 0.2, rgb(124, 80, 46), TexId.WOOD_GRAIN, 0);
+    mb.addBox(cx, 2.05, cz, ts, wainscotH - 2.25, ts, rgb(228, 220, 206), TexId.WOOD_GRAIN, 0);
     if (!hasWallZ) {
-      mb.addBox(cx, 3, cz, ts * 0.72, 6.2, ts + 0.28, rgb(242, 236, 224), TexId.SOLID, 0.25);
+      mb.addBox(cx, 2.85, cz, ts * 0.76, 6.7, ts + 0.14, rgb(206, 196, 180), TexId.WOOD_GRAIN, 0);
+      mb.addBeveledBox(cx, 3.2, cz, ts * 0.66, 6, ts + 0.3, 0.16, rgb(242, 236, 224), TexId.SOLID, 0);
     }
     if (!hasWallX) {
-      mb.addBox(cx, 3, cz, ts + 0.28, 6.2, ts * 0.72, rgb(242, 236, 224), TexId.SOLID, 0.25);
+      mb.addBox(cx, 2.85, cz, ts + 0.14, 6.7, ts * 0.76, rgb(206, 196, 180), TexId.WOOD_GRAIN, 0);
+      mb.addBeveledBox(cx, 3.2, cz, ts + 0.3, 6, ts * 0.66, 0.16, rgb(242, 236, 224), TexId.SOLID, 0);
     }
-    mb.addBox(cx, 10.6, cz, trimW, 1.2, trimDRail, rgb(146, 98, 56), TexId.WOOD_GRAIN, 0.35);
+    mb.addBeveledBox(cx, 10.4, cz, trimW, 1.4, trimDRail, 0.22, rgb(146, 98, 56), TexId.WOOD_GRAIN, 0);
     const midStart = 11.8;
-    const midTop = wallHeight - 1.8;
+    const midTop = wallHeight - 2;
     const midHeight = Math.max(4, midTop - midStart);
     const lowerTierH = midHeight * 0.5;
     const upperTierH = midHeight - lowerTierH;
-    mb.addBox(cx, midStart, cz, ts, lowerTierH, ts, rgb(236, 226, 208), TexId.INTERIOR_WALL, 0.55);
-    mb.addBox(cx, midStart + lowerTierH, cz, ts, upperTierH, ts, rgb(236, 226, 208), TexId.INTERIOR_WALL, 0.55);
-    mb.addBeveledBox(cx, midTop, cz, crownW, 1.8, trimDRail, 0.35, rgb(92, 60, 38), TexId.WOOD_GRAIN, 0.45);
+    mb.addBox(cx, midStart, cz, ts, lowerTierH, ts, rgb(236, 226, 208), TexId.INTERIOR_WALL, 0);
+    mb.addBox(cx, midStart + lowerTierH, cz, ts, upperTierH, ts, rgb(236, 226, 208), TexId.INTERIOR_WALL, 0);
+    mb.addBox(cx, midTop, cz, crownW, 0.6, hasWallZ ? ts : ts + 0.25, rgb(116, 76, 46), TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(cx, midTop + 0.55, cz, crownW, 1.45, trimDRail, 0.32, rgb(92, 60, 38), TexId.WOOD_GRAIN, 0);
   }
   function addWindowWallTile3D(mb, cx, cz, ts, wallHeight, kind, blackened = false) {
     const sillY = 7.4;
     const headerY = 25.4;
     const soot = rgb(20, 20, 26);
-    mb.addBox(cx, 0, cz, ts + 0.25, 1.6, ts + 0.3, blackened ? soot : rgb(110, 72, 42), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.35);
-    mb.addBox(cx, 1.6, cz, ts, sillY - 1.6, ts, blackened ? soot : rgb(228, 220, 206), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
-    mb.addBeveledBox(cx, sillY, cz, ts + 0.2, 1.2, ts + 1.4, 0.3, blackened ? soot : rgb(138, 92, 52), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
-    mb.addBox(cx, headerY, cz, ts, wallHeight - headerY - 1.8, ts, blackened ? soot : rgb(236, 226, 208), blackened ? TexId.SOLID : TexId.INTERIOR_WALL, 0.55);
-    mb.addBeveledBox(cx, wallHeight - 1.8, cz, ts + 0.25, 1.8, ts + 0.45, 0.35, blackened ? soot : rgb(92, 60, 38), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
-    const openH = headerY - (sillY + 1.2);
-    const frameColor = blackened ? soot : rgb(116, 74, 42);
+    mb.addBox(cx, 0, cz, ts + 0.25, 1.65, ts + 0.3, blackened ? soot : rgb(102, 64, 36), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0);
+    mb.addBox(cx, 1.65, cz, ts, sillY - 1.65, ts, blackened ? soot : rgb(228, 220, 206), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0);
+    mb.addBox(cx, sillY - 0.85, cz, ts - 0.4, 0.85, ts + 0.55, blackened ? soot : rgb(116, 74, 42), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(cx, sillY, cz, ts + 0.3, 1.25, ts + 1.5, 0.28, blackened ? soot : rgb(138, 92, 52), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0);
+    mb.addBox(cx, headerY, cz, ts, wallHeight - headerY - 2, ts, blackened ? soot : rgb(236, 226, 208), blackened ? TexId.SOLID : TexId.INTERIOR_WALL, 0);
+    mb.addBox(cx, wallHeight - 2, cz, ts + 0.15, 0.6, ts + 0.25, blackened ? soot : rgb(116, 76, 46), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(cx, wallHeight - 1.45, cz, ts + 0.25, 1.45, ts + 0.45, 0.32, blackened ? soot : rgb(92, 60, 38), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0);
+    const openY = sillY + 1.25;
+    const openH = headerY - openY;
+    const casingColor = blackened ? soot : rgb(110, 70, 40);
+    const sashColor = blackened ? soot : rgb(134, 88, 50);
     const frameTex = blackened ? TexId.SOLID : TexId.WOOD_GRAIN;
-    mb.addBox(cx - ts * 0.45, sillY + 1.2, cz, 1.6, openH, 5.2, frameColor, frameTex, 0.4);
-    mb.addBox(cx + ts * 0.45, sillY + 1.2, cz, 1.6, openH, 5.2, frameColor, frameTex, 0.4);
-    mb.addBox(cx, sillY + 1.2 + openH * 0.55, cz, ts - 1.6, 1.1, 3.6, frameColor, frameTex, 0.3);
+    mb.addBox(cx - ts * 0.44, openY, cz, 1.8, openH, ts * 0.58, casingColor, frameTex, 0);
+    mb.addBox(cx + ts * 0.44, openY, cz, 1.8, openH, ts * 0.58, casingColor, frameTex, 0);
+    mb.addBeveledBox(cx, headerY - 1, cz, ts, 1.1, ts * 0.64, 0.18, casingColor, frameTex, 0);
+    mb.addBox(cx, openY + openH * 0.52, cz, ts - 2.4, 0.9, 3.2, sashColor, frameTex, 0);
+    mb.addBox(cx, openY, cz, 0.85, openH - 0.8, 3, sashColor, frameTex, 0);
     if (kind !== "window-north-transparent") {
-      mb.addBox(cx, sillY + 1.2, cz, ts - 2.6, openH - 0.2, 2.2, blackened ? rgb(28, 28, 34) : rgb(252, 232, 158), blackened ? TexId.SOLID : TexId.WINDOW_GLOW, 0.35);
+      mb.addBox(cx, openY, cz, ts - 2.8, openH - 0.8, 1.8, blackened ? rgb(28, 28, 34) : rgb(252, 232, 158), blackened ? TexId.SOLID : TexId.WINDOW_GLOW, 0);
     }
   }
   function addDoorWallLintelTile3D(mb, col, row, ts, wallHeight, side, blackened = false) {
@@ -12325,49 +13285,98 @@
       0
     );
     const jambX = side === "door-left" ? col * ts + 1.1 : (col + 1) * ts - 1.1;
-    mb.addBox(jambX, 0, cz, 2.2, doorHeight, ts * 0.85, blackened ? soot : rgb(104, 66, 36), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
-    mb.addBeveledBox(cx, doorHeight, cz, ts, 1.4, ts + 0.5, 0.25, blackened ? soot : rgb(104, 66, 36), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
-    const lintelY = doorHeight + 1.4;
-    const lintelH = Math.max(1.5, wallHeight - 1.8 - lintelY);
-    mb.addBox(cx, lintelY, cz, ts, lintelH, ts, blackened ? soot : rgb(236, 226, 208), blackened ? TexId.SOLID : TexId.INTERIOR_WALL, 0.55);
-    mb.addBeveledBox(cx, wallHeight - 1.8, cz, ts + 0.2, 1.8, ts + 0.45, 0.35, blackened ? soot : rgb(92, 60, 38), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
+    const stopX = side === "door-left" ? col * ts + 2 : (col + 1) * ts - 2;
+    const woodColor = blackened ? soot : rgb(104, 66, 36);
+    const trimColor = blackened ? soot : rgb(124, 80, 44);
+    const woodTex = blackened ? TexId.SOLID : TexId.WOOD_GRAIN;
+    mb.addBox(jambX, 0, cz, 2.2, doorHeight, ts * 0.92, woodColor, woodTex, 0);
+    mb.addBox(stopX, 0, cz, 0.55, doorHeight, ts * 0.55, trimColor, woodTex, 0);
+    mb.addBeveledBox(cx, doorHeight, cz, ts, 1.5, ts + 0.6, 0.25, woodColor, woodTex, 0);
+    const lintelY = doorHeight + 1.5;
+    const lintelH = Math.max(1.5, wallHeight - 2 - lintelY);
+    mb.addBox(cx, lintelY, cz, ts, lintelH, ts, blackened ? soot : rgb(236, 226, 208), blackened ? TexId.SOLID : TexId.INTERIOR_WALL, 0);
+    mb.addBox(cx, wallHeight - 2, cz, ts + 0.15, 0.6, ts + 0.25, blackened ? soot : rgb(116, 76, 46), woodTex, 0);
+    mb.addBeveledBox(cx, wallHeight - 1.45, cz, ts + 0.2, 1.45, ts + 0.45, 0.32, blackened ? soot : rgb(92, 60, 38), woodTex, 0);
   }
   function addDoorwayFrameAndHeader3D(mb, col, row, ts, wallHeight = INDOOR_WALL_HEIGHT) {
     const cx = col * ts + ts * 0.5;
     const cz = row * ts + ts * 0.5;
     const doorHeight = 24.4;
-    mb.addBox(col * ts + 0.9, 0, cz, 1.8, doorHeight, ts * 0.92, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
-    mb.addBox((col + 1) * ts - 0.9, 0, cz, 1.8, doorHeight, ts * 0.92, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
-    mb.addBeveledBox(cx, doorHeight, cz, ts, 1.4, ts + 0.5, 0.25, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
-    const lintelY = doorHeight + 1.4;
-    const lintelH = Math.max(1.5, wallHeight - 1.8 - lintelY);
-    mb.addBox(cx, lintelY, cz, ts, lintelH, ts, rgb(236, 226, 208), TexId.INTERIOR_WALL, 0.55);
-    mb.addBeveledBox(cx, wallHeight - 1.8, cz, ts + 0.2, 1.8, ts + 0.45, 0.35, rgb(92, 60, 38), TexId.WOOD_GRAIN, 0.45);
+    mb.addBox(col * ts + 0.9, 0, cz, 1.8, doorHeight, ts * 0.94, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0);
+    mb.addBox((col + 1) * ts - 0.9, 0, cz, 1.8, doorHeight, ts * 0.94, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0);
+    mb.addBox(col * ts + 0.9, 0, cz, 2.05, 2.1, ts + 0.25, rgb(88, 54, 30), TexId.WOOD_GRAIN, 0);
+    mb.addBox((col + 1) * ts - 0.9, 0, cz, 2.05, 2.1, ts + 0.25, rgb(88, 54, 30), TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(cx, doorHeight, cz, ts + 0.2, 1.5, ts + 0.6, 0.25, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0);
+    const lintelY = doorHeight + 1.5;
+    const lintelH = Math.max(1.5, wallHeight - 2 - lintelY);
+    mb.addBox(cx, lintelY, cz, ts, lintelH, ts, rgb(236, 226, 208), TexId.INTERIOR_WALL, 0);
+    mb.addBox(cx, wallHeight - 2, cz, ts + 0.15, 0.6, ts + 0.25, rgb(116, 76, 46), TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(cx, wallHeight - 1.45, cz, ts + 0.2, 1.45, ts + 0.45, 0.32, rgb(92, 60, 38), TexId.WOOD_GRAIN, 0);
   }
   function addLockedDoubleDoor3D(mb, cx, cz, ts, blackened = false) {
     const leafW = ts - 2.6;
     const leafH = 24;
     const soot = rgb(20, 20, 26);
+    const woodTex = blackened ? TexId.SOLID : TexId.WOOD_GRAIN;
     for (const offsetX of [-ts * 0.5 + 0.9, ts * 0.5 - 0.9]) {
       const lx = cx + offsetX;
-      mb.addBeveledBox(lx, 0, cz, leafW, leafH, 3.8, 0.4, blackened ? soot : rgb(124, 68, 34), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.65);
-      mb.addBox(lx, 2.4, cz, leafW * 0.68, 7.2, 4.4, blackened ? rgb(28, 28, 34) : rgb(146, 86, 46), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.3);
-      mb.addBox(lx, 12.2, cz, leafW * 0.68, 9.2, 4.4, blackened ? rgb(28, 28, 34) : rgb(146, 86, 46), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.3);
+      mb.addBeveledBox(lx, 0, cz, leafW, leafH, 3.6, 0.35, blackened ? soot : rgb(124, 68, 34), woodTex, 0);
+      mb.addBox(lx, 2.2, cz, leafW * 0.74, 7.6, 4, blackened ? rgb(24, 24, 30) : rgb(98, 52, 26), woodTex, 0);
+      mb.addBeveledBox(lx, 2.55, cz, leafW * 0.62, 6.9, 4.35, 0.16, blackened ? rgb(32, 32, 38) : rgb(148, 88, 48), woodTex, 0);
+      mb.addBox(lx, 12, cz, leafW * 0.74, 9.6, 4, blackened ? rgb(24, 24, 30) : rgb(98, 52, 26), woodTex, 0);
+      mb.addBeveledBox(lx, 12.35, cz, leafW * 0.62, 8.9, 4.35, 0.16, blackened ? rgb(32, 32, 38) : rgb(148, 88, 48), woodTex, 0);
     }
-    for (const dz of [-2.4, 2.4]) {
-      mb.addSphere(cx - 2.4, 11.2, cz + dz, 0.9, 0.9, 0.9, 6, 8, blackened ? rgb(48, 48, 54) : rgb(250, 214, 72), TexId.SOLID, 0.35);
-      mb.addSphere(cx + 2.4, 11.2, cz + dz, 0.9, 0.9, 0.9, 6, 8, blackened ? rgb(48, 48, 54) : rgb(250, 214, 72), TexId.SOLID, 0.35);
+    const brass = blackened ? rgb(48, 48, 54) : rgb(228, 188, 68);
+    const brassTex = blackened ? TexId.SOLID : TexId.METAL_BRUSHED;
+    for (const dz of [-2, 2]) {
+      const dir = dz > 0 ? 1 : -1;
+      for (const side of [-1, 1]) {
+        const hx = cx + side * 2.2;
+        mb.addBox(hx, 9.8, cz + dz, 0.95, 2.8, 0.35, brass, brassTex, 0.18);
+        mb.addSegmentCylinder([hx, 11.2, cz + dz], [hx, 11.2, cz + dz + dir * 0.85], 0.28, 0.28, 6, brass, brassTex, 0.18);
+        mb.addSegmentCylinder([hx, 11.2, cz + dz + dir * 0.8], [hx + side * 1.55, 11.15, cz + dz + dir * 0.8], 0.24, 0.2, 6, brass, brassTex, 0.18);
+      }
     }
   }
   function addCeilingChandelier3D(mb, cx, cz, ceilingY = INDOOR_WALL_HEIGHT) {
-    mb.addCylinder(cx, ceilingY - 1, cz, 2.2, 1, 1, 10, rgb(212, 174, 74), TexId.METAL_BRUSHED, 0.35);
-    mb.addCylinder(cx, ceilingY - 4.2, cz, 0.45, 0.45, 3.4, 8, rgb(196, 158, 66), TexId.METAL_BRUSHED, 0.3);
-    mb.addTorus(cx, ceilingY - 4.3, cz, 3.6, 0.45, 12, 6, "y", rgb(224, 182, 74), TexId.METAL_BRUSHED, 0.35);
-    for (let i = 0; i < 4; i++) {
-      const ang = i * Math.PI / 2;
-      const gx = cx + Math.cos(ang) * 3.6;
-      const gz = cz + Math.sin(ang) * 3.6;
-      mb.addSphere(gx, ceilingY - 4.9, gz, 1.15, 1.3, 1.15, 6, 8, rgb(255, 232, 150), TexId.EMISSIVE_GLOW, 0.25);
+    const brass = rgb(218, 178, 72);
+    const brightBrass = rgb(236, 198, 92);
+    const darkIron = rgb(46, 44, 52);
+    const waxCream = rgb(246, 238, 214);
+    const amberGlow = rgb(255, 224, 138);
+    mb.addCylinder(cx, ceilingY - 0.55, cz, 2.55, 2.25, 0.55, 10, brass, TexId.METAL_BRUSHED, 0.22);
+    mb.addCylinder(cx, ceilingY - 1.05, cz, 1.7, 1.15, 0.55, 10, darkIron, TexId.METAL_BRUSHED, 0.22);
+    mb.addCylinder(cx, ceilingY - 1.45, cz, 0.85, 0.55, 0.45, 8, brightBrass, TexId.METAL_BRUSHED, 0.2);
+    mb.addCylinder(cx, ceilingY - 4.8, cz, 0.28, 0.28, 3.45, 8, darkIron, TexId.METAL_BRUSHED, 0.2);
+    for (let b = 0; b < 3; b++) {
+      const by = ceilingY - 1.95 - b * 0.85;
+      mb.addSphere(cx, by, cz, 0.46, 0.36, 0.46, 5, 6, brass, TexId.METAL_BRUSHED, 0.2);
+    }
+    mb.addCylinder(cx, ceilingY - 5.25, cz, 1.15, 0.65, 0.75, 10, brass, TexId.METAL_BRUSHED, 0.22);
+    mb.addCylinder(cx, ceilingY - 5.75, cz, 0.65, 0.95, 0.55, 10, darkIron, TexId.METAL_BRUSHED, 0.22);
+    mb.addSphere(cx, ceilingY - 6.1, cz, 0.55, 0.65, 0.55, 5, 8, brightBrass, TexId.METAL_BRUSHED, 0.22);
+    mb.addTorus(cx, ceilingY - 4.75, cz, 3.35, 0.26, 14, 6, "y", darkIron, TexId.METAL_BRUSHED, 0.22);
+    mb.addTorus(cx, ceilingY - 4.75, cz, 2.75, 0.16, 14, 6, "y", brass, TexId.METAL_BRUSHED, 0.2);
+    const armCount = 6;
+    for (let i = 0; i < armCount; i++) {
+      const ang = i * Math.PI * 2 / armCount;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      const p0 = [cx + ca * 0.75, ceilingY - 5.15, cz + sa * 0.75];
+      const p1 = [cx + ca * 2.15, ceilingY - 5.65, cz + sa * 2.15];
+      const p2 = [cx + ca * 3.55, ceilingY - 5.25, cz + sa * 3.55];
+      const p3 = [cx + ca * 4.1, ceilingY - 4.55, cz + sa * 4.1];
+      mb.addSegmentCylinder(p0, p1, 0.22, 0.19, 6, darkIron, TexId.METAL_BRUSHED, 0.2, false, false);
+      mb.addSegmentCylinder(p1, p2, 0.19, 0.17, 6, darkIron, TexId.METAL_BRUSHED, 0.2, false, false);
+      mb.addSegmentCylinder(p2, p3, 0.17, 0.16, 6, darkIron, TexId.METAL_BRUSHED, 0.2, false, true);
+      const s0 = [cx + ca * 2.75, ceilingY - 4.75, cz + sa * 2.75];
+      const s1 = [cx + ca * 2.15, ceilingY - 5.55, cz + sa * 2.15];
+      mb.addSegmentCylinder(s0, s1, 0.12, 0.12, 5, brass, TexId.METAL_BRUSHED, 0.2, false, false);
+      const gx = p3[0];
+      const gz = p3[2];
+      mb.addCylinder(gx, ceilingY - 4.65, gz, 0.42, 0.92, 0.42, 8, brightBrass, TexId.METAL_BRUSHED, 0.22);
+      mb.addCylinder(gx, ceilingY - 4.25, gz, 0.34, 0.32, 0.95, 8, waxCream, TexId.SOLID, 0.2);
+      mb.addSphere(gx, ceilingY - 3.15, gz, 0.88, 1.02, 0.88, 6, 8, amberGlow, TexId.EMISSIVE_GLOW, 0.24);
     }
   }
   function addIndoorCeiling3D(mb, map, options) {
@@ -12394,7 +13403,13 @@
         if (c % 3 === 0) {
           const bx = c * ts + ts * 0.5;
           const bz = r * ts + ts * 0.5;
-          mb.addBox(bx, ceilingY - 1.2, bz, 2.2, 1.2, ts, rgb(116, 74, 42), TexId.WOOD_GRAIN, 0.35);
+          mb.addBeveledBox(bx, ceilingY - 1.5, bz, 2.4, 1.5, ts, 0.22, rgb(112, 70, 38), TexId.WOOD_GRAIN, 0);
+          if (map.tiles[r - 1]?.[c] === 21 /* InteriorWall */) {
+            mb.addBeveledBox(bx, ceilingY - 3, r * ts + 1.1, 1.8, 1.7, 2.2, 0.2, rgb(92, 56, 30), TexId.WOOD_GRAIN, 0);
+          }
+          if (map.tiles[r + 1]?.[c] === 21 /* InteriorWall */) {
+            mb.addBeveledBox(bx, ceilingY - 3, (r + 1) * ts - 1.1, 1.8, 1.7, 2.2, 0.2, rgb(92, 56, 30), TexId.WOOD_GRAIN, 0);
+          }
         }
       }
     }
@@ -12405,10 +13420,10 @@
       const z1 = (skip.maxRow + 1) * ts;
       const w = x1 - x0;
       const d = z1 - z0;
-      mb.addBox((x0 + x1) * 0.5, ceilingY - 1.6, z0 + 0.6, w, 1.6, 1.2, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
-      mb.addBox((x0 + x1) * 0.5, ceilingY - 1.6, z1 - 0.6, w, 1.6, 1.2, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
-      mb.addBox(x0 + 0.6, ceilingY - 1.6, (z0 + z1) * 0.5, 1.2, 1.6, d, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
-      mb.addBox(x1 - 0.6, ceilingY - 1.6, (z0 + z1) * 0.5, 1.2, 1.6, d, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
+      mb.addBeveledBox((x0 + x1) * 0.5, ceilingY - 1.7, z0 + 0.65, w, 1.7, 1.3, 0.2, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0);
+      mb.addBeveledBox((x0 + x1) * 0.5, ceilingY - 1.7, z1 - 0.65, w, 1.7, 1.3, 0.2, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0);
+      mb.addBeveledBox(x0 + 0.65, ceilingY - 1.7, (z0 + z1) * 0.5, 1.3, 1.7, d, 0.2, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0);
+      mb.addBeveledBox(x1 - 0.65, ceilingY - 1.7, (z0 + z1) * 0.5, 1.3, 1.7, d, 0.2, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0);
     }
     for (const [col, row] of options?.chandeliers ?? []) {
       addCeilingChandelier3D(mb, col * ts, row * ts, ceilingY);
@@ -12490,7 +13505,87 @@
   }
 
   // src/rendering/models/indoor/kitchen.ts
+  function addTerracePine3D(mb, cx, baseY, cz, scale) {
+    const trunk = rgb(98, 60, 34);
+    const pineDark = rgb(30, 78, 48);
+    const pineMid = rgb(38, 92, 56);
+    const snow = rgb(238, 246, 255);
+    mb.addCylinder(cx, baseY, cz, 1.4 * scale, 1 * scale, 4.2 * scale, 7, trunk, TexId.WOOD_GRAIN, 0.2);
+    mb.addCone(cx, baseY + 3 * scale, cz, 7.4 * scale, 10.5 * scale, 8, pineDark, TexId.PINE_FOLIAGE, 0.22);
+    mb.addCone(cx, baseY + 9.2 * scale, cz, 5.8 * scale, 9.2 * scale, 8, pineMid, TexId.PINE_FOLIAGE, 0.22);
+    mb.addCone(cx, baseY + 14.8 * scale, cz, 3.8 * scale, 7.6 * scale, 8, pineDark, TexId.PINE_FOLIAGE, 0.22);
+    mb.addCone(cx, baseY + 19.6 * scale, cz, 1.9 * scale, 3.4 * scale, 7, snow, TexId.SNOW, 0);
+  }
+  function addCopperKettle3D(mb, cx, baseY, cz) {
+    const copper = rgb(216, 122, 68);
+    const darkCopper = rgb(168, 86, 44);
+    const brass = rgb(234, 194, 74);
+    mb.addCylinder(cx, baseY, cz, 2, 2.1, 0.35, 8, darkCopper, TexId.METAL_BRUSHED, 0.22);
+    mb.addSphere(cx, baseY + 1.55, cz, 2.25, 1.65, 2.25, 6, 8, copper, TexId.METAL_BRUSHED, 0.24);
+    mb.addCylinder(cx, baseY + 2.9, cz, 1.15, 0.95, 0.38, 8, brass, TexId.METAL_BRUSHED, 0.2);
+    mb.addSphere(cx, baseY + 3.45, cz, 0.36, 0.32, 0.36, 4, 6, darkCopper, TexId.METAL_BRUSHED, 0.2);
+    mb.addSegmentCylinder(
+      [cx - 1.7, baseY + 1.4, cz],
+      [cx - 3.2, baseY + 2.75, cz],
+      0.45,
+      0.26,
+      6,
+      copper,
+      TexId.METAL_BRUSHED,
+      0.22
+    );
+    mb.addSegmentCylinder(
+      [cx, baseY + 2.6, cz - 1.5],
+      [cx, baseY + 4.35, cz - 0.9],
+      0.18,
+      0.18,
+      5,
+      darkCopper,
+      TexId.METAL_BRUSHED,
+      0.2
+    );
+    mb.addSegmentCylinder(
+      [cx, baseY + 4.35, cz - 0.9],
+      [cx, baseY + 4.35, cz + 0.9],
+      0.22,
+      0.22,
+      5,
+      darkCopper,
+      TexId.METAL_BRUSHED,
+      0.2
+    );
+    mb.addSegmentCylinder(
+      [cx, baseY + 4.35, cz + 0.9],
+      [cx, baseY + 2.6, cz + 1.5],
+      0.18,
+      0.18,
+      5,
+      darkCopper,
+      TexId.METAL_BRUSHED,
+      0.2
+    );
+  }
+  function addCopperPot3D(mb, cx, baseY, cz) {
+    const copper = rgb(208, 114, 62);
+    const brass = rgb(232, 192, 74);
+    mb.addCylinder(cx, baseY, cz, 2, 2.05, 2.4, 9, copper, TexId.METAL_BRUSHED, 0.24);
+    mb.addCylinder(cx, baseY + 2.38, cz, 2.12, 1.65, 0.42, 9, brass, TexId.METAL_BRUSHED, 0.22);
+    mb.addSphere(cx, baseY + 2.95, cz, 0.36, 0.3, 0.36, 4, 6, brass, TexId.METAL_BRUSHED, 0.2);
+    mb.addBox(cx, baseY + 1.75, cz - 2.2, 0.4, 0.32, 0.75, brass, TexId.METAL_BRUSHED, 0.2);
+    mb.addBox(cx, baseY + 1.75, cz + 2.2, 0.4, 0.32, 0.75, brass, TexId.METAL_BRUSHED, 0.2);
+  }
   function addKitchenFurnitureAndTerrace3D(mb, ts) {
+    const creamCab = rgb(236, 232, 224);
+    const creamPanel = rgb(222, 216, 206);
+    const cabPlinth = rgb(198, 192, 182);
+    const butcherBlock = rgb(172, 118, 68);
+    const butcherDark = rgb(154, 102, 56);
+    const stoneCounter = rgb(188, 194, 202);
+    const castIron = rgb(40, 44, 52);
+    const brass = rgb(232, 192, 74);
+    const steel = rgb(186, 196, 210);
+    const timber = rgb(124, 78, 44);
+    const snow = rgb(228, 240, 252);
     for (let c = 7; c <= 16; c++) {
       mb.addQuad(
         [c * ts, -1, 3.8 * ts],
@@ -12498,64 +13593,345 @@
         [(c + 1) * ts, -1, 1.2 * ts],
         [c * ts, -1, 1.2 * ts],
         [0, 1, 0],
-        rgb(228, 240, 252),
+        snow,
         TexId.SNOW,
         0
       );
     }
-    mb.addCone(8.2 * ts, -1, 1.8 * ts, 7.5, 22, 10, rgb(32, 82, 50), TexId.PINE_FOLIAGE, 0.55);
-    mb.addCone(14.5 * ts, -1, 1.8 * ts, 8, 24, 10, rgb(36, 90, 54), TexId.PINE_FOLIAGE, 0.55);
+    const railZ = 1.35 * ts;
+    mb.addBox(12 * ts, 3.4, railZ, 9.6 * ts, 0.75, 1.1, timber, TexId.WOOD_GRAIN, 0);
+    mb.addBox(12 * ts, 1.4, railZ, 9.6 * ts, 0.55, 0.75, timber, TexId.WOOD_GRAIN, 0);
+    mb.addBox(12 * ts, 4.12, railZ, 9.6 * ts, 0.52, 1.25, rgb(244, 249, 255), TexId.SNOW, 0);
+    for (let p = 7.4; p <= 16.6; p += 2.3) {
+      mb.addBox(p * ts, -1, railZ, 1.1, 4.8, 1.1, timber, TexId.WOOD_GRAIN, 0);
+    }
+    mb.addBox(11.4 * ts, 1.6, 2.25 * ts, 18, 0.9, 5.4, timber, TexId.WOOD_GRAIN, 0);
+    mb.addBox(11.4 * ts - 7, -1, 2.25 * ts, 1.4, 2.6, 4.6, timber, TexId.WOOD_GRAIN, 0);
+    mb.addBox(11.4 * ts + 7, -1, 2.25 * ts, 1.4, 2.6, 4.6, timber, TexId.WOOD_GRAIN, 0);
+    mb.addCylinder(11.4 * ts + 6.5, 2.5, 2.25 * ts, 0.9, 0.85, 2, 7, brass, TexId.METAL_BRUSHED, 0.22);
+    mb.addSphere(11.4 * ts + 6.5, 3.5, 2.25 * ts, 0.55, 0.65, 0.55, 4, 6, rgb(255, 214, 88), TexId.EMISSIVE_GLOW, 0);
+    addTerracePine3D(mb, 8.2 * ts, -1, 1.8 * ts, 1);
+    addTerracePine3D(mb, 14.5 * ts, -1, 1.8 * ts, 1.08);
     const ix = 11 * ts;
     const iz = 7 * ts;
+    const islandW = 2 * ts - 2;
     mb.addShadowDisc(ix, 0, iz, 17, 17, 0.32);
-    mb.addBeveledBox(ix, 0, iz, 2 * ts - 2, 8, 2 * ts - 2, 0.5, rgb(236, 232, 224), TexId.SOLID, 0.7);
-    mb.addBeveledBox(ix, 7.8, iz, 2 * ts + 1, 1.6, 2 * ts + 1, 0.5, rgb(168, 114, 66), TexId.WOOD_GRAIN, 0.6);
-    mb.addCylinder(ix, 9.4, iz, 3.2, 4.6, 1.8, 12, rgb(248, 250, 255), TexId.SOLID, 0.4);
-    mb.addSphere(ix - 1.2, 11.2, iz, 1.5, 1.4, 1.5, 6, 8, rgb(220, 42, 42), TexId.SOLID, 0.3);
-    mb.addSphere(ix + 1.4, 11.2, iz + 0.8, 1.4, 1.4, 1.4, 6, 8, rgb(245, 148, 38), TexId.SOLID, 0.3);
-    mb.addBeveledBox(15.5 * ts, 0, 7 * ts, 14.5, 8.6, 4 * ts - 2, 0.6, rgb(228, 232, 238), TexId.SOLID, 0.7);
-    mb.addBox(15.5 * ts, 8.6, 6 * ts, 11, 0.4, 18, rgb(32, 36, 44), TexId.SOLID, 0.35);
-    mb.addTorus(15.5 * ts, 8.9, 5.7 * ts, 2.2, 0.35, 10, 6, "y", rgb(238, 64, 48), TexId.SOLID, 0.2);
-    mb.addTorus(15.5 * ts, 8.9, 6.4 * ts, 2.2, 0.35, 10, 6, "y", rgb(238, 64, 48), TexId.SOLID, 0.2);
-    mb.addCylinder(15.8 * ts, 8.6, 8 * ts, 0.5, 0.5, 3.2, 8, rgb(210, 220, 232), TexId.SOLID, 0.3);
-    mb.addBox(15.92 * ts, 8.8, 7 * ts, 1.4, 9.2, 4 * ts - 2, rgb(228, 240, 246), TexId.BATHROOM_TILE, 0.3);
-    mb.addBeveledBox(15.5 * ts, 18.2, 6 * ts, 12.5, 2.8, 18, 0.4, rgb(186, 196, 212), TexId.SOLID, 0.45);
-    mb.addBox(15.7 * ts, 21, 6 * ts, 7.2, 11, 8.5, rgb(174, 184, 200), TexId.SOLID, 0.4);
-    mb.addBeveledBox(15.65 * ts, 18.2, 8 * ts, 10.5, 10.8, 2 * ts - 2, 0.4, rgb(164, 112, 66), TexId.WOOD_GRAIN, 0.55);
-    mb.addBeveledBox(11 * ts, 0, 10.5 * ts, 2 * ts - 2, 9.5, 14, 0.6, rgb(142, 42, 46), TexId.WOOD_GRAIN, 0.7);
-    mb.addBeveledBox(11 * ts, 9.4, 10.3 * ts, 18, 2.2, 8, 0.4, rgb(242, 198, 72), TexId.SOLID, 0.5);
-    mb.addCylinder(10.4 * ts, 9.5, 10.6 * ts, 1.1, 1.1, 4, 10, rgb(255, 232, 128), TexId.SOLID, 0.35);
-    mb.addCylinder(11.6 * ts, 9.5, 10.6 * ts, 1.1, 1.1, 4, 10, rgb(255, 232, 128), TexId.SOLID, 0.35);
+    mb.addBox(ix, 0, iz, islandW - 1.4, 1.1, islandW - 1.4, cabPlinth, TexId.SOLID, 0);
+    mb.addBeveledBox(ix, 1.1, iz, islandW, 6.8, islandW, 0.35, creamCab, TexId.WOOD_GRAIN, 0);
+    for (const off of [-6.8, 6.8]) {
+      for (const s of [-1, 1]) {
+        const fz = iz + s * (islandW * 0.5);
+        mb.addBox(ix + off, 2, fz, 11.4, 5, 0.35, creamPanel, TexId.WOOD_GRAIN, 0);
+        mb.addBox(ix + off - (off > 0 ? 4.2 : -4.2), 5.2, fz + s * 0.3, 0.45, 1.5, 0.4, brass, TexId.METAL_BRUSHED, 0.2);
+      }
+      for (const s of [-1, 1]) {
+        const fx2 = ix + s * (islandW * 0.5);
+        mb.addBox(fx2, 2, iz + off, 0.35, 5, 11.4, creamPanel, TexId.WOOD_GRAIN, 0);
+        mb.addBox(fx2 + s * 0.3, 5.2, iz + off - (off > 0 ? 4.2 : -4.2), 0.4, 1.5, 0.45, brass, TexId.METAL_BRUSHED, 0.2);
+      }
+    }
+    mb.addBeveledBox(ix, 7.8, iz, 2 * ts + 1, 1.6, 2 * ts + 1, 0.4, butcherBlock, TexId.WOOD_GRAIN, 0);
+    mb.addBox(ix, 9.35, iz - 6, 2 * ts - 1, 0.12, 4.5, butcherDark, TexId.WOOD_GRAIN, 0);
+    mb.addBox(ix, 9.35, iz + 6, 2 * ts - 1, 0.12, 4.5, butcherDark, TexId.WOOD_GRAIN, 0);
+    mb.addCylinder(ix + 1.5, 9.4, iz - 2, 2.8, 4.3, 1.8, 10, rgb(248, 250, 255), TexId.SOLID, 0.24);
+    mb.addSphere(ix + 0.3, 11.1, iz - 2.2, 1.45, 1.35, 1.45, 5, 7, rgb(216, 44, 42), TexId.SOLID, 0.22);
+    mb.addSphere(ix + 2.7, 11.1, iz - 1.3, 1.35, 1.35, 1.35, 5, 7, rgb(244, 148, 38), TexId.SOLID, 0.22);
+    mb.addSphere(ix + 1.6, 11.2, iz - 3.3, 1.25, 1.2, 1.25, 5, 7, rgb(142, 188, 62), TexId.SOLID, 0.22);
+    mb.addBeveledBox(ix - 7.5, 9.4, iz + 5.5, 8.2, 0.55, 5.6, 0.15, rgb(194, 142, 86), TexId.WOOD_GRAIN, 0.22);
+    mb.addBox(ix - 6.8, 9.95, iz + 5.2, 4.4, 0.15, 1.1, steel, TexId.METAL_BRUSHED, 0.2);
+    mb.addBox(ix - 9.8, 9.95, iz + 5.2, 2, 0.32, 0.65, castIron, TexId.SOLID, 0.2);
+    addCopperPot3D(mb, ix + 8, 9.4, iz + 6.5);
+    const cx = 15.5 * ts;
+    const counterD = 4 * ts - 2;
+    mb.addBox(cx, 0, 7 * ts, 13.8, 1.1, counterD - 1, cabPlinth, TexId.SOLID, 0);
+    mb.addBeveledBox(cx, 1.1, 7 * ts, 14.5, 7.2, counterD, 0.35, creamCab, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(cx - 0.15, 8.1, 7 * ts, 15, 0.85, counterD + 0.6, 0.25, stoneCounter, TexId.STONE_FLOOR, 0);
+    for (const dz of [4.85 * ts, 7.1 * ts, 8.75 * ts]) {
+      mb.addBox(cx - 7.25, 2, dz, 0.38, 5.4, 8.5, creamPanel, TexId.WOOD_GRAIN, 0);
+      mb.addBox(cx - 7.55, 5.4, dz, 0.38, 1.5, 0.42, brass, TexId.METAL_BRUSHED, 0.2);
+    }
+    const sz = 6 * ts;
+    mb.addBox(cx - 0.3, 1.1, sz, 14.2, 7.2, 18.2, castIron, TexId.METAL_BRUSHED, 0);
+    mb.addBox(cx - 7.45, 2.1, sz, 0.45, 4.6, 15, rgb(28, 32, 38), TexId.METAL_BRUSHED, 0);
+    mb.addBox(cx - 7.75, 6.2, sz, 0.42, 0.42, 12, brass, TexId.METAL_BRUSHED, 0.22);
+    for (const kz of [-5.4, -1.8, 1.8, 5.4]) {
+      mb.addCylinder(cx - 7.55, 7.35, sz + kz, 0.42, 0.42, 0.4, 6, brass, TexId.METAL_BRUSHED, 0.2);
+    }
+    mb.addBox(cx, 8.85, sz, 11.8, 0.35, 17.8, castIron, TexId.METAL_BRUSHED, 0);
+    const burners = [
+      { x: cx - 2.4, z: sz - 4.4, hot: true },
+      { x: cx - 2.4, z: sz + 4.4, hot: true },
+      { x: cx + 2.6, z: sz - 4.4, hot: false },
+      { x: cx + 2.6, z: sz + 4.4, hot: false }
+    ];
+    for (const b of burners) {
+      mb.addTorus(b.x, 9.2, b.z, 2, 0.28, 8, 5, "y", rgb(28, 30, 36), TexId.METAL_BRUSHED, 0.2);
+      if (b.hot) {
+        mb.addCylinder(b.x, 9.15, b.z, 1.4, 1.4, 0.14, 8, rgb(236, 72, 42), TexId.EMISSIVE_GLOW, 0);
+      }
+    }
+    addCopperKettle3D(mb, cx - 2.4, 9.25, sz - 4.4);
+    addCopperPot3D(mb, cx + 2.4, 9.25, sz + 4.4);
+    const sinkZ = 8 * ts;
+    mb.addBeveledBox(cx - 6.8, 4.4, sinkZ, 2.2, 4.5, 14.2, 0.25, rgb(246, 248, 252), TexId.SOLID, 0);
+    mb.addBox(cx - 0.6, 8.85, sinkZ, 10.2, 0.2, 13, rgb(206, 216, 226), TexId.SOLID, 0);
+    mb.addCylinder(cx - 0.6, 9, sinkZ, 0.75, 0.75, 0.1, 7, castIron, TexId.METAL_BRUSHED, 0);
+    const fx = cx + 4.6;
+    mb.addCylinder(fx, 8.9, sinkZ, 0.65, 0.55, 0.4, 7, brass, TexId.METAL_BRUSHED, 0.2);
+    mb.addSegmentCylinder([fx, 9.2, sinkZ], [fx, 12.6, sinkZ], 0.34, 0.32, 6, brass, TexId.METAL_BRUSHED, 0.22);
+    mb.addSegmentCylinder([fx, 12.6, sinkZ], [fx - 1.6, 13.6, sinkZ], 0.32, 0.3, 6, brass, TexId.METAL_BRUSHED, 0.22);
+    mb.addSegmentCylinder([fx - 1.6, 13.6, sinkZ], [fx - 3.2, 12.4, sinkZ], 0.3, 0.26, 6, brass, TexId.METAL_BRUSHED, 0.22);
+    for (const hz of [-2, 2]) {
+      mb.addCylinder(fx, 8.9, sinkZ + hz, 0.4, 0.32, 0.9, 6, brass, TexId.METAL_BRUSHED, 0.2);
+      mb.addBox(fx, 9.75, sinkZ + hz, 1.3, 0.24, 0.26, brass, TexId.METAL_BRUSHED, 0.2);
+    }
+    mb.addBox(15.92 * ts, 8.9, 7 * ts, 1.4, 9.3, counterD, rgb(228, 240, 246), TexId.BATHROOM_TILE, 0);
+    mb.addBeveledBox(cx, 18.2, sz, 13.2, 2.2, 18.6, 0.35, steel, TexId.METAL_BRUSHED, 0);
+    mb.addBox(cx - 0.1, 18.2, sz, 13.5, 0.45, 19, brass, TexId.METAL_BRUSHED, 0);
+    mb.addBeveledBox(cx + 1.2, 20.3, sz, 9.6, 2, 13.6, 0.35, steel, TexId.METAL_BRUSHED, 0);
+    mb.addBox(cx + 2.2, 22.2, sz, 6.8, 9.8, 8.4, rgb(172, 182, 198), TexId.METAL_BRUSHED, 0);
+    mb.addBeveledBox(15.65 * ts, 18.2, sinkZ, 10.5, 10.8, 2 * ts - 2, 0.35, rgb(164, 112, 66), TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(15.62 * ts, 28.9, sinkZ, 11.4, 1.1, 2 * ts - 1.2, 0.3, rgb(134, 86, 48), TexId.WOOD_GRAIN, 0);
+    for (const uz of [-6.8, 6.8]) {
+      mb.addBox(15.65 * ts - 5.25, 19.2, sinkZ + uz, 0.38, 8.6, 11.4, rgb(146, 96, 54), TexId.WOOD_GRAIN, 0);
+      mb.addBox(15.65 * ts - 5.55, 20.6, sinkZ + uz - (uz > 0 ? 4.2 : -4.2), 0.38, 1.6, 0.4, brass, TexId.METAL_BRUSHED, 0.2);
+    }
+    const ax = 11 * ts;
+    const az = 10.5 * ts;
+    mb.addBeveledBox(ax, 0, az, 2 * ts - 2, 9.4, 14, 0.45, rgb(142, 42, 46), TexId.WOOD_GRAIN, 0);
+    mb.addBox(ax, 1.8, az - 7.05, 24, 5.8, 0.38, rgb(118, 32, 36), TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(ax, 9.35, az - 0.8, 18, 2, 7.6, 0.35, rgb(242, 198, 72), TexId.METAL_BRUSHED, 0.22);
+    for (const cxOff of [-0.6 * ts, 0.6 * ts]) {
+      mb.addCylinder(ax + cxOff, 9.4, az + 0.1 * ts, 1.2, 0.75, 0.55, 8, brass, TexId.METAL_BRUSHED, 0.22);
+      mb.addCylinder(ax + cxOff, 9.95, az + 0.1 * ts, 0.65, 0.6, 3.6, 8, rgb(252, 244, 214), TexId.SOLID, 0.2);
+      mb.addSphere(ax + cxOff, 14.1, az + 0.1 * ts, 0.45, 0.85, 0.45, 4, 6, rgb(255, 216, 86), TexId.EMISSIVE_GLOW, 0);
+    }
   }
 
   // src/rendering/models/indoor/spaAndBathroom.ts
+  var BRASS2 = rgb(214, 174, 88);
+  var BRASS_DARK = rgb(168, 130, 58);
+  var PORCELAIN = rgb(248, 250, 254);
+  var PORCELAIN_BRIGHT = rgb(253, 254, 255);
+  var MARBLE = rgb(238, 241, 244);
+  var SLATE_DARK = rgb(88, 98, 110);
+  var TILE_LIGHT = rgb(224, 232, 238);
+  var TILE_AQUA = rgb(124, 192, 218);
+  var CEDAR = rgb(154, 104, 62);
+  var OAK = rgb(164, 122, 82);
+  var TOWEL_CREAM = rgb(244, 240, 230);
+  var TOWEL_SAGE = rgb(168, 194, 180);
+  function addGooseneckFaucet(mb, x, baseY, z, dirX, dirZ, scale = 1) {
+    const ol = 0.22;
+    mb.addCylinder(x, baseY, z, 0.72 * scale, 0.62 * scale, 0.35 * scale, 10, BRASS2, TexId.METAL_BRUSHED, ol);
+    const pts = [
+      [x, baseY + 0.3 * scale, z],
+      [x, baseY + 2.5 * scale, z],
+      [x + dirX * 0.55 * scale, baseY + 3.85 * scale, z + dirZ * 0.55 * scale],
+      [x + dirX * 1.65 * scale, baseY + 4.35 * scale, z + dirZ * 1.65 * scale],
+      [x + dirX * 2.55 * scale, baseY + 3.85 * scale, z + dirZ * 2.55 * scale],
+      [x + dirX * 2.85 * scale, baseY + 2.85 * scale, z + dirZ * 2.85 * scale]
+    ];
+    for (let i = 0; i < pts.length - 1; i++) {
+      mb.addSegmentCylinder(pts[i], pts[i + 1], 0.28 * scale, 0.26 * scale, 8, BRASS2, TexId.METAL_BRUSHED, ol);
+    }
+    const tip = pts[pts.length - 1];
+    mb.addCylinder(tip[0], tip[1] - 0.32 * scale, tip[2], 0.42 * scale, 0.28 * scale, 0.36 * scale, 8, BRASS_DARK, TexId.METAL_BRUSHED, ol);
+  }
+  function addRolledTowel(mb, x, y, z, len, radius, alongZ, color) {
+    const half = len * 0.5;
+    const p0 = alongZ ? [x, y, z - half] : [x - half, y, z];
+    const p1 = alongZ ? [x, y, z + half] : [x + half, y, z];
+    mb.addSegmentCylinder(p0, p1, radius, radius, 10, color, TexId.FABRIC, 0.22);
+    const inner = darkenColor(color, 0.86);
+    const p0i = alongZ ? [x, y, z - half - 0.05] : [x - half - 0.05, y, z];
+    const p1i = alongZ ? [x, y, z + half + 0.05] : [x + half + 0.05, y, z];
+    mb.addSegmentCylinder(p0i, p1i, radius * 0.45, radius * 0.45, 6, inner, TexId.FABRIC, 0);
+  }
+  function addSpaLantern(mb, x, baseY, z) {
+    const ol = 0.22;
+    mb.addCylinder(x, baseY, z, 1.35, 1.2, 0.45, 8, BRASS_DARK, TexId.METAL_BRUSHED, ol);
+    mb.addCylinder(x, baseY + 0.45, z, 1.05, 1.05, 2.35, 8, rgb(255, 232, 178, 0.78), TexId.WINDOW_GLOW, 0);
+    mb.addCylinder(x, baseY + 0.45, z, 0.52, 0.52, 1.35, 8, rgb(250, 244, 230), TexId.SOLID, 0);
+    mb.addSphere(x, baseY + 2, z, 0.24, 0.42, 0.24, 5, 6, rgb(255, 214, 102), TexId.EMISSIVE_GLOW, 0);
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      const sx = x + Math.cos(a) * 1.05;
+      const sz = z + Math.sin(a) * 1.05;
+      mb.addCylinder(sx, baseY + 0.4, sz, 0.12, 0.12, 2.45, 5, BRASS_DARK, TexId.METAL_BRUSHED, 0);
+    }
+    mb.addCylinder(x, baseY + 2.8, z, 1.32, 0.48, 0.75, 8, BRASS_DARK, TexId.METAL_BRUSHED, ol);
+    mb.addTorus(x, baseY + 3.8, z, 0.42, 0.1, 8, 5, "z", BRASS2, TexId.METAL_BRUSHED, 0.2);
+  }
   function addBasementSpaTub3D(mb, ts) {
     const sx = 16 * ts;
     const sz = 5.65 * ts;
-    mb.addBeveledBox(sx, 0, sz, 3.1 * ts, 5.4, 15, 0.75, rgb(244, 248, 252), TexId.SOLID, 0.7);
-    mb.addBeveledBox(sx, 5, sz, 3.25 * ts, 0.8, 16.4, 0.35, rgb(252, 254, 255), TexId.SOLID, 0.45);
-    mb.addBox(sx, 4.45, sz, 2.75 * ts, 0.6, 12.2, rgb(56, 174, 232), TexId.WINDOW_GLOW, 0.25);
-    mb.addCylinder(sx, 5.4, sz - 7.1, 0.55, 0.55, 2.2, 8, rgb(210, 218, 228), TexId.SOLID, 0.3);
-    mb.addBox(sx, 7.2, sz - 6.2, 0.75, 0.65, 2.1, rgb(210, 218, 228), TexId.SOLID, 0.25);
+    const outerW = 3.2 * ts;
+    const outerD = 16.2;
+    const wallT = 2.4;
+    const tubH = 5.4;
+    const innerW = outerW - wallT * 2;
+    const innerD = outerD - wallT * 2;
+    mb.addBox(sx, 0, sz, outerW + 0.8, 0.7, outerD + 0.8, SLATE_DARK, TexId.STONE_FLOOR, 0);
+    const northZ = sz - outerD * 0.5 + wallT * 0.5;
+    const southZ = sz + outerD * 0.5 - wallT * 0.5;
+    const westX = sx - outerW * 0.5 + wallT * 0.5;
+    const eastX = sx + outerW * 0.5 - wallT * 0.5;
+    mb.addBox(sx, 0.7, northZ, outerW, tubH - 0.7, wallT, TILE_LIGHT, TexId.BATHROOM_TILE, 0);
+    mb.addBox(sx, 0.7, southZ, outerW, tubH - 0.7, wallT, TILE_LIGHT, TexId.BATHROOM_TILE, 0);
+    mb.addBox(westX, 0.7, sz, wallT, tubH - 0.7, innerD, TILE_LIGHT, TexId.BATHROOM_TILE, 0);
+    mb.addBox(eastX, 0.7, sz, wallT, tubH - 0.7, innerD, TILE_LIGHT, TexId.BATHROOM_TILE, 0);
+    const rimH = 0.85;
+    const rimW = wallT + 0.8;
+    mb.addBeveledBox(sx, tubH, northZ - 0.15, outerW + 1, rimH, rimW, 0.28, CEDAR, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(sx, tubH, southZ + 0.15, outerW + 1, rimH, rimW, 0.28, CEDAR, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(westX - 0.15, tubH, sz, rimW, rimH, innerD + 0.4, 0.28, CEDAR, TexId.WOOD_GRAIN, 0);
+    mb.addBeveledBox(eastX + 0.15, tubH, sz, rimW, rimH, innerD + 0.4, 0.28, CEDAR, TexId.WOOD_GRAIN, 0);
+    const stepZ = sz + outerD * 0.5 + 1.85;
+    mb.addBox(sx, 0, stepZ, 1.55 * ts, 2.15, 3.6, SLATE_DARK, TexId.STONE_FLOOR, 0);
+    mb.addBeveledBox(sx, 2.15, stepZ, 1.62 * ts, 0.55, 3.9, 0.18, CEDAR, TexId.WOOD_GRAIN, 0);
+    mb.addBox(sx, 0.75, sz, innerW, 0.45, innerD, TILE_AQUA, TexId.BATHROOM_TILE, 0);
+    mb.addBox(sx, 1.2, northZ + wallT * 0.5 + 1.4, innerW - 0.4, 1.55, 2.6, lightenColor(TILE_AQUA, 0.08), TexId.BATHROOM_TILE, 0);
+    mb.addBox(sx, 4.35, sz, innerW + 0.1, 0.55, innerD + 0.1, rgb(74, 192, 236, 0.86), TexId.ICE_CRYSTAL, 0);
+    mb.addBox(sx - 0.35 * ts, 4.92, sz + 0.6, 0.85 * ts, 0.08, 2.2, rgb(186, 238, 255, 0.55), TexId.WINDOW_GLOW, 0);
+    mb.addBox(sx + 0.48 * ts, 4.92, sz - 1.1, 0.65 * ts, 0.08, 1.6, rgb(186, 238, 255, 0.5), TexId.WINDOW_GLOW, 0);
+    const faucetZ = northZ;
+    addGooseneckFaucet(mb, sx, tubH + rimH, faucetZ, 0, 1, 1.2);
+    mb.addCylinder(sx, 4.85, faucetZ + 3.42, 0.32, 0.22, 4.3, 8, rgb(156, 228, 252, 0.72), TexId.ICE_CRYSTAL, 0);
+    mb.addTorus(sx, 4.92, faucetZ + 3.42, 1.15, 0.16, 10, 5, "y", rgb(214, 246, 255, 0.7), TexId.WINDOW_GLOW, 0);
+    for (const dx of [-3.4, 3.4]) {
+      mb.addCylinder(sx + dx, tubH + rimH, faucetZ, 0.52, 0.42, 1.15, 8, BRASS2, TexId.METAL_BRUSHED, 0.22);
+      mb.addSegmentCylinder(
+        [sx + dx - 0.9, tubH + rimH + 1.05, faucetZ],
+        [sx + dx + 0.9, tubH + rimH + 1.05, faucetZ],
+        0.16,
+        0.16,
+        6,
+        BRASS2,
+        TexId.METAL_BRUSHED,
+        0.2
+      );
+      mb.addSegmentCylinder(
+        [sx + dx, tubH + rimH + 1.05, faucetZ - 0.9],
+        [sx + dx, tubH + rimH + 1.05, faucetZ + 0.9],
+        0.16,
+        0.16,
+        6,
+        BRASS2,
+        TexId.METAL_BRUSHED,
+        0.2
+      );
+    }
+    const trayX = sx + 0.62 * ts;
+    const trayY = tubH + rimH;
+    mb.addBeveledBox(trayX, trayY, sz, 5.2, 0.55, outerD + 0.6, 0.15, darkenColor(CEDAR, 0.88), TexId.WOOD_GRAIN, 0.22);
+    mb.addCylinder(trayX - 0.9, trayY + 0.55, sz - 2.4, 0.68, 0.62, 2, 8, rgb(194, 224, 214), TexId.SOLID, 0.22);
+    mb.addCylinder(trayX - 0.9, trayY + 2.55, sz - 2.4, 0.28, 0.28, 0.55, 6, BRASS2, TexId.METAL_BRUSHED, 0.2);
+    mb.addCylinder(trayX + 1, trayY + 0.55, sz + 1.2, 0.72, 0.82, 1.35, 8, PORCELAIN, TexId.SOLID, 0.22);
+    mb.addBeveledBox(trayX + 0.2, trayY + 0.55, sz + 4, 2.6, 0.55, 2.2, 0.16, TOWEL_CREAM, TexId.FABRIC, 0.22);
+    const towelX = westX - 0.1;
+    const towelY = tubH + rimH;
+    addRolledTowel(mb, towelX, towelY + 0.85, sz + 2.8, 4.4, 0.82, true, TOWEL_CREAM);
+    addRolledTowel(mb, towelX, towelY + 0.85, sz + 4.7, 4.4, 0.82, true, TOWEL_SAGE);
+    addRolledTowel(mb, towelX, towelY + 2.2, sz + 3.75, 4.4, 0.78, true, TOWEL_CREAM);
+    addSpaLantern(mb, westX + 0.8, tubH + rimH, northZ);
+    addSpaLantern(mb, eastX - 0.8, tubH + rimH, northZ);
+  }
+  function addVanityAndMirror(mb, vanityX, wallX, cz, depth) {
+    const ol = 0.22;
+    const cabW = 12.6;
+    const cabH = 7.4;
+    mb.addBox(vanityX + 0.4, 0, cz, cabW - 1.2, 1, depth - 1.2, darkenColor(OAK, 0.65), TexId.WOOD_GRAIN, 0);
+    mb.addBox(vanityX, 1, cz, cabW, cabH - 1, depth, OAK, TexId.WOOD_GRAIN, 0);
+    const frontX = vanityX + cabW * 0.5 + 0.12;
+    const panelD = depth * 0.42;
+    for (const dz of [-depth * 0.24, depth * 0.24]) {
+      mb.addBeveledBox(frontX, 1.6, cz + dz, 0.5, cabH - 2.3, panelD, 0.14, lightenColor(OAK, 0.05), TexId.WOOD_GRAIN, 0);
+      mb.addCylinder(frontX + 0.45, 4.2, cz + dz * 0.45, 0.16, 0.16, 1.9, 6, BRASS2, TexId.METAL_BRUSHED, ol);
+    }
+    mb.addBeveledBox(vanityX + 0.2, cabH, cz, cabW + 1.4, 0.9, depth + 1.2, 0.22, MARBLE, TexId.STONE_FLOOR, 0);
+    mb.addBox(wallX + 0.4, cabH + 0.9, cz, 0.9, 1.5, depth + 1, MARBLE, TexId.STONE_FLOOR, 0);
+    const sinkX = vanityX + 0.9;
+    const sinkY = cabH + 0.9;
+    mb.addCylinder(sinkX, sinkY, cz, 3.2, 4.1, 1.55, 14, PORCELAIN, TexId.SOLID, ol);
+    mb.addTorus(sinkX, sinkY + 1.55, cz, 3.85, 0.42, 14, 7, "y", PORCELAIN_BRIGHT, TexId.SOLID, ol);
+    mb.addCylinder(sinkX, sinkY + 1.2, cz, 3.15, 3.15, 0.22, 12, rgb(224, 232, 240), TexId.SOLID, 0);
+    mb.addCylinder(sinkX, sinkY + 1.42, cz, 0.55, 0.55, 0.08, 8, BRASS_DARK, TexId.METAL_BRUSHED, 0);
+    addGooseneckFaucet(mb, vanityX - 2.4, sinkY, cz, 1, 0, 0.92);
+    mb.addCylinder(vanityX - 0.5, sinkY, cz - 6.6, 0.72, 0.65, 2.2, 8, rgb(176, 206, 198), TexId.SOLID, ol);
+    mb.addCylinder(vanityX - 0.5, sinkY + 2.2, cz - 6.6, 0.22, 0.22, 0.65, 6, BRASS2, TexId.METAL_BRUSHED, 0.2);
+    mb.addCylinder(vanityX - 0.4, sinkY, cz + 6.4, 0.68, 0.78, 1.5, 8, PORCELAIN, TexId.SOLID, ol);
+    const barZ = cz + depth * 0.5 + 1.05;
+    mb.addSegmentCylinder([vanityX - 3.6, 5.6, barZ], [vanityX + 3.6, 5.6, barZ], 0.2, 0.2, 6, BRASS2, TexId.METAL_BRUSHED, ol);
+    mb.addBeveledBox(vanityX, 2.4, barZ + 0.15, 5.4, 3.3, 0.75, 0.2, TOWEL_SAGE, TexId.FABRIC, ol);
+    const mirrorY = 16.8;
+    mb.addOrientedEllipsoid(wallX + 0.35, mirrorY, cz, 0.45, 6.2, 5.2, 0, 0, 8, 14, BRASS_DARK, TexId.METAL_BRUSHED, ol);
+    mb.addOrientedEllipsoid(wallX + 0.55, mirrorY, cz, 0.38, 5.5, 4.5, 0, 0, 8, 14, rgb(198, 218, 232), TexId.METAL_BRUSHED, 0);
+    for (const dz of [-6.8, 6.8]) {
+      mb.addCylinder(wallX + 0.5, mirrorY - 0.2, cz + dz, 0.55, 0.55, 0.4, 8, BRASS2, TexId.METAL_BRUSHED, ol);
+      mb.addCylinder(wallX + 1.1, mirrorY + 0.2, cz + dz, 0.68, 0.88, 2.2, 8, rgb(255, 236, 168), TexId.EMISSIVE_GLOW, 0.2);
+      mb.addCylinder(wallX + 1.1, mirrorY - 0.1, cz + dz, 0.38, 0.48, 0.4, 8, BRASS2, TexId.METAL_BRUSHED, 0.2);
+    }
+  }
+  function addContouredToilet(mb, bowlX, tankX, cz) {
+    const ol = 0.22;
+    mb.addCylinder(bowlX, 0, cz, 3.1, 2.5, 2, 12, PORCELAIN, TexId.SOLID, ol);
+    mb.addCylinder(bowlX, 2, cz, 2.5, 4.1, 3.3, 12, PORCELAIN, TexId.SOLID, ol);
+    mb.addTorus(bowlX, 5.45, cz, 3.55, 0.72, 12, 7, "y", PORCELAIN_BRIGHT, TexId.SOLID, ol);
+    mb.addCylinder(bowlX, 4.95, cz, 2.8, 2.8, 0.2, 10, rgb(212, 224, 236), TexId.SOLID, 0);
+    mb.addOrientedBox(bowlX + 2.8, 8.6, cz, 0.65, 5.6, 5.8, 0, -0.16, PORCELAIN_BRIGHT, TexId.SOLID, ol);
+    mb.addBeveledBox(tankX, 4.6, cz, 4.8, 6.6, 8.8, 0.55, PORCELAIN, TexId.SOLID, ol);
+    mb.addBeveledBox(tankX, 11.1, cz, 5.2, 0.75, 9.2, 0.22, PORCELAIN_BRIGHT, TexId.SOLID, ol);
+    mb.addSegmentCylinder(
+      [tankX - 1.8, 10.1, cz + 4.4],
+      [tankX - 1.8, 10.1, cz + 5.5],
+      0.18,
+      0.15,
+      6,
+      BRASS2,
+      TexId.METAL_BRUSHED,
+      0.2
+    );
+  }
+  function addShowerEnclosure(mb, cx, cz, w, d) {
+    const ol = 0.22;
+    const h = 23.5;
+    mb.addBox(cx, 0, cz, w, 1.1, d, TILE_LIGHT, TexId.BATHROOM_TILE, 0);
+    mb.addBox(cx, 1.1, cz, w - 1.8, 0.2, d - 1.8, rgb(198, 212, 222), TexId.BATHROOM_TILE, 0);
+    mb.addCylinder(cx, 1.32, cz, 0.75, 0.75, 0.08, 8, BRASS_DARK, TexId.METAL_BRUSHED, 0);
+    const eastX = cx + w * 0.5 - 0.5;
+    mb.addBox(eastX, 1.1, cz, 1, h - 1.1, d, TILE_LIGHT, TexId.BATHROOM_TILE, 0);
+    const glass = rgb(192, 224, 240, 0.34);
+    mb.addBox(cx - w * 0.5 + 0.35, 1.1, cz, 0.45, h - 1.6, d - 0.6, glass, TexId.SOLID, 0);
+    mb.addBox(cx, 1.1, cz - d * 0.5 + 0.35, w - 0.6, h - 1.6, 0.45, glass, TexId.SOLID, 0);
+    mb.addCylinder(cx - w * 0.5 + 0.35, 1.1, cz - d * 0.5 + 0.35, 0.26, 0.26, h - 1.2, 6, BRASS_DARK, TexId.METAL_BRUSHED, ol);
+    mb.addCylinder(cx - w * 0.5 + 0.35, 1.1, cz + d * 0.5 - 0.35, 0.26, 0.26, h - 1.2, 6, BRASS_DARK, TexId.METAL_BRUSHED, ol);
+    mb.addSegmentCylinder(
+      [cx - w * 0.5 + 0.35, h - 0.2, cz - d * 0.5 + 0.35],
+      [eastX, h - 0.2, cz - d * 0.5 + 0.35],
+      0.22,
+      0.22,
+      6,
+      BRASS_DARK,
+      TexId.METAL_BRUSHED,
+      ol
+    );
+    const pipeX = eastX - 0.9;
+    mb.addCylinder(pipeX, 11.5, cz, 0.24, 0.24, 10.6, 8, BRASS2, TexId.METAL_BRUSHED, ol);
+    mb.addSegmentCylinder([pipeX, 22, cz], [cx + 0.6, 22, cz], 0.24, 0.24, 8, BRASS2, TexId.METAL_BRUSHED, ol);
+    mb.addCylinder(cx + 0.6, 21.1, cz, 2.35, 1.9, 0.55, 12, BRASS2, TexId.METAL_BRUSHED, ol);
+    mb.addCylinder(pipeX - 0.2, 11.2, cz, 0.85, 0.85, 0.45, 8, BRASS2, TexId.METAL_BRUSHED, ol);
+    mb.addBeveledBox(cx - w * 0.5 - 0.4, 10.8, cz + 2.2, 1, 2.8, 3.6, 0.2, TOWEL_CREAM, TexId.FABRIC, ol);
   }
   function addBasementBathroom3D(mb, ts) {
-    mb.addBeveledBox(19.5 * ts, 0, 10 * ts, 13.5, 7.8, 23, 0.6, rgb(242, 246, 252), TexId.SOLID, 0.65);
-    mb.addTorus(19.6 * ts, 8, 10 * ts, 3.8, 0.9, 12, 8, "y", rgb(252, 254, 255), TexId.SOLID, 0.4);
-    mb.addCylinder(19.2 * ts, 8, 10 * ts, 0.5, 0.5, 2.6, 8, rgb(210, 220, 232), TexId.SOLID, 0.3);
-    mb.addBeveledBox(19.06 * ts, 11.2, 10 * ts, 1.4, 11.2, 17, 0.3, rgb(112, 72, 40), TexId.WOOD_GRAIN, 0.4);
-    mb.addBox(19.1 * ts, 12.2, 10 * ts, 1.4, 9.2, 14.5, rgb(206, 232, 248), TexId.WINDOW_GLOW, 0.25);
-    mb.addBox(19.12 * ts, 23.4, 10 * ts, 2, 1.4, 12, rgb(255, 236, 152), TexId.SOLID, 0.3);
-    mb.addBeveledBox(21.75 * ts, 4.5, 9.5 * ts, 5.2, 6.8, 9.5, 0.7, rgb(246, 250, 255), TexId.SOLID, 0.65);
-    mb.addCylinder(21.3 * ts, 0, 9.5 * ts, 3.6, 4.8, 5.2, 12, rgb(246, 250, 255), TexId.SOLID, 0.65);
-    mb.addTorus(21.3 * ts, 5.3, 9.5 * ts, 3.8, 1, 12, 8, "y", rgb(252, 254, 255), TexId.SOLID, 0.45);
+    addVanityAndMirror(mb, 19.5 * ts, 19.06 * ts, 10 * ts, 22);
+    addContouredToilet(mb, 21.3 * ts, 21.75 * ts, 9.5 * ts);
+    addShowerEnclosure(mb, 21.35 * ts, 10.65 * ts, 15, 15);
   }
   function addUpstairsShowerRoom3D(mb, ts) {
-    mb.addBeveledBox(17.5 * ts, 0, 8 * ts, 13.5, 7.8, 22, 0.6, rgb(242, 246, 252), TexId.SOLID, 0.65);
-    mb.addBeveledBox(17.04 * ts, 11.2, 8 * ts, 1.4, 11.2, 17, 0.3, rgb(112, 72, 40), TexId.WOOD_GRAIN, 0.4);
-    mb.addBox(17.08 * ts, 12.2, 8 * ts, 1.4, 9.2, 14.5, rgb(206, 232, 248), TexId.WINDOW_GLOW, 0.25);
-    mb.addBox(17.12 * ts, 23.4, 8 * ts, 2, 1.4, 12, rgb(255, 236, 152), TexId.SOLID, 0.3);
-    mb.addCylinder(19.5 * ts, 0, 8.5 * ts, 3.8, 4.8, 5.4, 12, rgb(246, 250, 255), TexId.SOLID, 0.65);
-    mb.addTorus(19.5 * ts, 5.4, 8.5 * ts, 3.8, 1, 12, 8, "y", rgb(252, 254, 255), TexId.SOLID, 0.45);
+    addVanityAndMirror(mb, 17.5 * ts, 17.04 * ts, 8 * ts, 21);
+    addContouredToilet(mb, 19.5 * ts, 19.95 * ts, 8.5 * ts);
+    addShowerEnclosure(mb, 19.45 * ts, 7.35 * ts, 14.5, 14.5);
   }
 
   // src/rendering/models/outside/festiveDecor.ts
@@ -18090,21 +19466,28 @@
     const cz = b.y + b.height * 0.5;
     const leafW = b.width - 2.4;
     const leafH = 24;
-    const leafD = 3.6;
-    opaqueMb.addBeveledBox(cx, 0, cz, leafW, leafH, leafD, 0.4, rgb(132, 78, 40), TexId.WOOD_GRAIN, 0.7);
-    opaqueMb.addBox(cx, 2.4, cz, leafW * 0.68, 7.4, leafD + 0.6, rgb(156, 96, 52), TexId.WOOD_GRAIN, 0.35);
-    opaqueMb.addBox(cx, 12.4, cz, leafW * 0.68, 9.2, leafD + 0.6, rgb(156, 96, 52), TexId.WOOD_GRAIN, 0.35);
-    for (const dz of [-leafD * 0.5 - 0.6, leafD * 0.5 + 0.6]) {
-      opaqueMb.addSphere(cx + leafW * 0.32, 11.2, cz + dz, 0.9, 0.9, 0.9, 6, 8, rgb(250, 214, 72), TexId.SOLID, 0.35);
+    const leafD = 3.4;
+    opaqueMb.addBeveledBox(cx, 0, cz, leafW, leafH, leafD, 0.32, rgb(132, 78, 40), TexId.WOOD_GRAIN, 0);
+    opaqueMb.addBox(cx, 2.2, cz, leafW * 0.74, 7.6, leafD + 0.32, rgb(102, 56, 28), TexId.WOOD_GRAIN, 0);
+    opaqueMb.addBeveledBox(cx, 2.55, cz, leafW * 0.62, 6.9, leafD + 0.68, 0.16, rgb(156, 96, 52), TexId.WOOD_GRAIN, 0);
+    opaqueMb.addBox(cx, 12.2, cz, leafW * 0.74, 9.6, leafD + 0.32, rgb(102, 56, 28), TexId.WOOD_GRAIN, 0);
+    opaqueMb.addBeveledBox(cx, 12.55, cz, leafW * 0.62, 8.9, leafD + 0.68, 0.16, rgb(156, 96, 52), TexId.WOOD_GRAIN, 0);
+    const brass = rgb(228, 188, 68);
+    const hx = cx + leafW * 0.34;
+    for (const side of [-1, 1]) {
+      const pz = cz + side * (leafD * 0.5 + 0.15);
+      opaqueMb.addBox(hx, 9.8, pz, 0.95, 2.8, 0.3, brass, TexId.METAL_BRUSHED, 0.18);
+      opaqueMb.addSegmentCylinder([hx, 11.2, pz], [hx, 11.2, pz + side * 0.85], 0.26, 0.26, 6, brass, TexId.METAL_BRUSHED, 0.18);
+      opaqueMb.addSegmentCylinder([hx, 11.2, pz + side * 0.8], [hx - 1.65, 11.15, pz + side * 0.8], 0.23, 0.19, 6, brass, TexId.METAL_BRUSHED, 0.18);
     }
     for (const hr of door.hiddenRegions) {
       opaqueMb.addBox(
         hr.x + hr.width * 0.5,
-        0.2,
+        0.1,
         hr.y + hr.height * 0.5,
-        hr.width,
-        INDOOR_WALL_HEIGHT + 0.4,
-        hr.height,
+        hr.width + 0.2,
+        INDOOR_WALL_HEIGHT + 0.3,
+        hr.height + 0.2,
         rgb(12, 14, 22),
         TexId.SOLID,
         0
@@ -18115,7 +19498,7 @@
     const b = door.bounds;
     const leafW = b.width - 2.4;
     const leafH = 24;
-    const leafD = 3.6;
+    const leafD = 3.4;
     const hx = b.x + 1.2;
     const hz = b.y + b.height * 0.5;
     const ease = 1 - Math.pow(1 - Math.max(0, Math.min(1, door.progress)), 3);
@@ -18126,27 +19509,58 @@
     const nz = ux;
     const cx = hx + ux * leafW * 0.5;
     const cz = hz + uz * leafW * 0.5;
-    opaqueMb.addOrientedBox(cx, leafH * 0.5, cz, leafW, leafH, leafD, angle, 0, rgb(132, 78, 40), TexId.WOOD_GRAIN, 0.7);
-    opaqueMb.addOrientedBox(cx, 2.4 + 3.7, cz, leafW * 0.68, 7.4, leafD + 0.6, angle, 0, rgb(156, 96, 52), TexId.WOOD_GRAIN, 0.35);
-    opaqueMb.addOrientedBox(cx, 12.4 + 4.6, cz, leafW * 0.68, 9.2, leafD + 0.6, angle, 0, rgb(156, 96, 52), TexId.WOOD_GRAIN, 0.35);
-    const knobDist = leafW * 0.32;
+    opaqueMb.addOrientedBox(cx, leafH * 0.5, cz, leafW, leafH, leafD, angle, 0, rgb(132, 78, 40), TexId.WOOD_GRAIN, 0);
+    opaqueMb.addOrientedBox(cx, 2.2 + 3.8, cz, leafW * 0.74, 7.6, leafD + 0.32, angle, 0, rgb(102, 56, 28), TexId.WOOD_GRAIN, 0);
+    opaqueMb.addOrientedBox(cx, 2.55 + 3.45, cz, leafW * 0.62, 6.9, leafD + 0.68, angle, 0, rgb(156, 96, 52), TexId.WOOD_GRAIN, 0);
+    opaqueMb.addOrientedBox(cx, 12.2 + 4.8, cz, leafW * 0.74, 9.6, leafD + 0.32, angle, 0, rgb(102, 56, 28), TexId.WOOD_GRAIN, 0);
+    opaqueMb.addOrientedBox(cx, 12.55 + 4.45, cz, leafW * 0.62, 8.9, leafD + 0.68, angle, 0, rgb(156, 96, 52), TexId.WOOD_GRAIN, 0);
+    const brass = rgb(228, 188, 68);
+    const knobDist = leafW * 0.34;
     const kx = cx + ux * knobDist;
     const kz = cz + uz * knobDist;
     for (const side of [-1, 1]) {
-      const off = side * (leafD * 0.5 + 0.6);
-      opaqueMb.addSphere(kx + nx * off, 11.2, kz + nz * off, 0.9, 0.9, 0.9, 6, 8, rgb(250, 214, 72), TexId.SOLID, 0.35);
+      const plateOff = side * (leafD * 0.5 + 0.15);
+      const leverOff = side * (leafD * 0.5 + 0.95);
+      const px = kx + nx * plateOff;
+      const pz = kz + nz * plateOff;
+      const lx = kx + nx * leverOff;
+      const lz = kz + nz * leverOff;
+      opaqueMb.addOrientedBox(px, 11.2, pz, 0.95, 2.8, 0.3, angle, 0, brass, TexId.METAL_BRUSHED, 0.18);
+      opaqueMb.addSegmentCylinder([px, 11.2, pz], [lx, 11.2, lz], 0.26, 0.26, 6, brass, TexId.METAL_BRUSHED, 0.18);
+      opaqueMb.addSegmentCylinder([lx, 11.2, lz], [lx - ux * 1.65, 11.15, lz - uz * 1.65], 0.23, 0.19, 6, brass, TexId.METAL_BRUSHED, 0.18);
     }
   }
 
   // src/rendering/models/indoor/stairs.ts
+  function addTurnedNewelPost(mb, x, baseY, z, height) {
+    const darkOak = rgb(108, 66, 36);
+    const warmOak = rgb(134, 82, 44);
+    mb.addBeveledBox(x, baseY, z, 1.9, 1.8, 1.9, 0.16, darkOak, TexId.WOOD_GRAIN, 0);
+    mb.addCylinder(x, baseY + 1.8, z, 0.72, 0.64, Math.max(2, height - 2.6), 8, warmOak, TexId.WOOD_GRAIN, 0);
+    mb.addCylinder(x, baseY + height - 0.95, z, 0.92, 0.85, 0.55, 8, darkOak, TexId.WOOD_GRAIN, 0);
+    mb.addSphere(x, baseY + height + 0.1, z, 0.88, 0.88, 0.88, 6, 8, warmOak, TexId.WOOD_GRAIN, 0);
+  }
   function addBasementStaircase3D(mb, ts) {
+    const stairW = 4 * ts - 4;
+    const stairCz = 17 * ts;
+    const railZ = 18.8 * ts;
+    const creamRiser = rgb(236, 228, 214);
+    const oakTread = rgb(168, 116, 68);
+    const nosingOak = rgb(146, 96, 52);
     for (let s = 0; s < 12; s++) {
       const sx = 18 * ts + s * 5.2 + 2.6;
       const sh = (s + 1) * 1.95;
-      mb.addBeveledBox(sx, 0, 17 * ts, 5.4, sh, 4 * ts - 4, 0.3, rgb(168, 116, 68), TexId.WOOD_GRAIN, 0.5);
-      mb.addCylinder(sx, sh, 18.8 * ts, 0.55, 0.45, 6.2, 8, rgb(242, 238, 230), TexId.SOLID, 0.3);
+      mb.addBox(sx, 0, stairCz, 5.2, Math.max(0.5, sh - 0.85), stairW - 0.4, creamRiser, TexId.WOOD_GRAIN, 0);
+      mb.addBeveledBox(sx, sh - 0.9, stairCz, 5.6, 0.9, stairW, 0.22, oakTread, TexId.WOOD_GRAIN, 0);
+      mb.addBeveledBox(sx - 2.72, sh - 0.72, stairCz, 0.55, 0.62, stairW, 0.18, nosingOak, TexId.WOOD_GRAIN, 0);
+      if (s === 0 || s === 11) {
+        addTurnedNewelPost(mb, sx, sh, railZ, 6.8);
+      } else {
+        mb.addCylinder(sx, sh, railZ, 0.36, 0.32, 6.3, 8, rgb(242, 238, 230), TexId.SOLID, 0);
+        mb.addCylinder(sx, sh, railZ, 0.5, 0.46, 0.5, 8, rgb(134, 82, 44), TexId.WOOD_GRAIN, 0);
+      }
     }
-    mb.addOrientedBox(20 * ts, 18.2, 18.8 * ts, 4.1 * ts, 1.3, 1.5, 0, 0.34, rgb(112, 68, 36), TexId.WOOD_GRAIN, 0.5);
+    mb.addOrientedBox(20 * ts, 18.4, railZ, 4.15 * ts, 1.15, 1.45, 0, 0.34, rgb(112, 68, 36), TexId.WOOD_GRAIN, 0);
   }
   function addUpstairsStaircase3D(mb, ts) {
     const stairX0 = 15 * ts;
@@ -18159,36 +19573,41 @@
     const stepD = (stairZ1 - stairZ0) / numSteps;
     const stepDrop = 1.65;
     const stairWellDepth = numSteps * stepDrop + 4;
-    mb.addBox(stairX0 + 0.4, -stairWellDepth, (stairZ0 + stairZ1) * 0.5, 0.8, stairWellDepth, stairZ1 - stairZ0, rgb(228, 220, 206), TexId.WOOD_GRAIN, 0.4);
-    mb.addBox(stairX1 - 0.4, -stairWellDepth, (stairZ0 + stairZ1) * 0.5, 0.8, stairWellDepth, stairZ1 - stairZ0, rgb(228, 220, 206), TexId.WOOD_GRAIN, 0.4);
-    mb.addBox(stairCx, -stairWellDepth, stairZ1 - 0.4, stairW, stairWellDepth, 0.8, rgb(186, 178, 166), TexId.INTERIOR_WALL, 0.4);
+    mb.addBox(stairX0 + 0.4, -stairWellDepth, (stairZ0 + stairZ1) * 0.5, 0.8, stairWellDepth, stairZ1 - stairZ0, rgb(228, 220, 206), TexId.WOOD_GRAIN, 0);
+    mb.addBox(stairX1 - 0.4, -stairWellDepth, (stairZ0 + stairZ1) * 0.5, 0.8, stairWellDepth, stairZ1 - stairZ0, rgb(228, 220, 206), TexId.WOOD_GRAIN, 0);
+    mb.addBox(stairCx, -stairWellDepth, stairZ1 - 0.4, stairW, stairWellDepth, 0.8, rgb(186, 178, 166), TexId.INTERIOR_WALL, 0);
     for (let s = 0; s < numSteps; s++) {
       const treadTopY = -(s + 1) * stepDrop;
       const treadCz = stairZ0 + (s + 0.5) * stepD;
-      mb.addBox(stairCx, -stairWellDepth, treadCz, stairW - 1.2, Math.max(0.5, treadTopY + stairWellDepth - 0.8), stepD + 0.2, rgb(236, 228, 214), TexId.WOOD_GRAIN, 0.35);
-      mb.addBeveledBox(stairCx, treadTopY - 1, treadCz, stairW - 1, 1, stepD + 0.6, 0.2, rgb(168, 116, 68), TexId.WOOD_GRAIN, 0.5);
+      mb.addBox(stairCx, -stairWellDepth, treadCz, stairW - 1.2, Math.max(0.5, treadTopY + stairWellDepth - 0.85), stepD + 0.15, rgb(236, 228, 214), TexId.WOOD_GRAIN, 0);
+      mb.addBeveledBox(stairCx, treadTopY - 0.95, treadCz, stairW - 1, 0.95, stepD + 0.65, 0.22, rgb(168, 116, 68), TexId.WOOD_GRAIN, 0);
+      mb.addBeveledBox(stairCx, treadTopY - 0.72, treadCz + stepD * 0.5 + 0.18, stairW - 1, 0.62, 0.55, 0.18, rgb(146, 96, 52), TexId.WOOD_GRAIN, 0);
     }
     for (const sideX of [15.2 * ts, 18.8 * ts]) {
-      mb.addCylinder(sideX, 0, stairZ0, 0.75, 0.75, 7.6, 8, rgb(112, 68, 36), TexId.WOOD_GRAIN, 0.4);
-      mb.addSphere(sideX, 7.8, stairZ0, 0.95, 0.95, 0.95, 6, 8, rgb(134, 82, 44), TexId.WOOD_GRAIN, 0.3);
-      for (let p = 1; p <= 5; p++) {
-        const pt = p / 5;
+      addTurnedNewelPost(mb, sideX, 0, stairZ0, 7.6);
+      for (let p = 1; p <= 6; p++) {
+        const pt = p / 6;
         const postZ = stairZ0 + pt * (stairZ1 - stairZ0 - 4);
         const stepY = -pt * numSteps * stepDrop;
-        mb.addCylinder(sideX, stepY, postZ, 0.45, 0.45, 7, 8, rgb(242, 238, 230), TexId.SOLID, 0.3);
+        if (p === 6) {
+          addTurnedNewelPost(mb, sideX, stepY, postZ, 7.2);
+        } else {
+          mb.addCylinder(sideX, stepY, postZ, 0.36, 0.32, 7, 8, rgb(242, 238, 230), TexId.SOLID, 0);
+          mb.addCylinder(sideX, stepY, postZ, 0.48, 0.44, 0.48, 8, rgb(134, 82, 44), TexId.WOOD_GRAIN, 0);
+        }
       }
       mb.addOrientedBox(
         sideX,
-        7 - numSteps * stepDrop * 0.5,
+        7.1 - numSteps * stepDrop * 0.5,
         (stairZ0 + stairZ1 - 4) * 0.5,
         3.95 * ts,
-        1,
-        1.2,
+        1.05,
+        1.3,
         Math.PI * 0.5,
         -0.31,
-        rgb(134, 82, 44),
+        rgb(122, 74, 40),
         TexId.WOOD_GRAIN,
-        0.45
+        0
       );
     }
   }
