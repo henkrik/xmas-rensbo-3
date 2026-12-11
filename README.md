@@ -1,6 +1,6 @@
 # Xmas Rensbo 3(D)!
 
-**[Play here](https://henkrik.github.io/xmas-rensbo-2/)**
+**[Play here](https://henkrik.github.io/xmas-rensbo-3/)**
 
 A 3D third-person Christmas murder-mystery & action-adventure game built from scratch in vanilla TypeScript with **zero external runtime dependencies**. Originally prototyped as a 2D SNES-style top-down adventure, the project evolved into a cel-shaded N64 / *Wind Waker HD*–inspired 3D shooter featuring destructible interior walls, multi-stage boss fights, procedural chiptune audio, and full desktop + mobile support.
 
