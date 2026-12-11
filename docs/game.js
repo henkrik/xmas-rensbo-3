@@ -21244,13 +21244,8 @@
         addBurningFireEffect3D(translucent, pointLights, nx, ny, nz, t, 1, pointLights.length < 8);
       }
     };
-    for (let i = 0; i < 5; i++) {
-      const flicker = Math.sin(t * 14 + i * 1.6) * 1.5;
-      const flameH = 5.4 + flicker;
-      const fzFlame = 11.4 * TILE_SIZE + i * 2.8;
-      translucent.addCone(11 * TILE_SIZE - 0.8, 1.8, fzFlame, 1.9, flameH, 10, rgb(245, 108, 22, 0.85), TexId.SOLID, 0);
-      translucent.addCone(11 * TILE_SIZE - 0.6, 1.8, fzFlame, 1.05, flameH * 0.68, 8, rgb(255, 212, 74, 0.95), TexId.EMISSIVE_GLOW, 0);
-    }
+    addBurningFireEffect3D(translucent, pointLights, 11 * TILE_SIZE + 4.1, 3.2, 12 * TILE_SIZE - 1.6, t * 1.15, 0.42, false);
+    addBurningFireEffect3D(translucent, pointLights, 11 * TILE_SIZE + 4.2, 3.4, 12 * TILE_SIZE + 1.5, t * 1.15 + 1.9, 0.45, false);
     pointLights.push(
       { x: 10.5 * TILE_SIZE, y: 9, z: 12 * TILE_SIZE, r: 1, g: 0.58, b: 0.2, radius: 145, intensity: 1.45 + Math.sin(t * 13) * 0.2 },
       { x: 9.5 * TILE_SIZE, y: 25, z: 9.5 * TILE_SIZE, r: 1, g: 0.76, b: 0.42, radius: 120, intensity: 0.9 },
