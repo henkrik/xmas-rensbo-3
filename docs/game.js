@@ -6546,7 +6546,7 @@
   // src/rendering/textures/atlasCore.ts
   var ATLAS_COLS = 4;
   var ATLAS_ROWS = 6;
-  var TILE_RES = 256;
+  var TILE_RES = 512;
   var TILE_COUNT = ATLAS_COLS * ATLAS_ROWS;
   var ATLAS_WIDTH = ATLAS_COLS * TILE_RES;
   var ATLAS_HEIGHT = ATLAS_ROWS * TILE_RES;
@@ -6633,7 +6633,7 @@
   }
   function bakeTileNormals(normalData, tileId, heightField, strength) {
     const mask = TILE_RES - 1;
-    const hAt = (x, y) => heightField[(y & mask) << 8 | x & mask];
+    const hAt = (x, y) => heightField[(y & mask) * TILE_RES + (x & mask)];
     for (let y = 0; y < TILE_RES; y++) {
       for (let x = 0; x < TILE_RES; x++) {
         const tl = hAt(x - 1, y - 1);
@@ -6765,61 +6765,138 @@
   // src/rendering/textures/materials/bathroomTile.ts
   var bathroomTileMaterial = {
     id: TexId.BATHROOM_TILE,
-    normalStrength: 2.2,
+    normalStrength: 2.35,
     evalPixel: (_x, _y, u, v) => {
-      const n = 8;
-      const tx = u * n % 1;
-      const ty = v * n % 1;
-      const isGrout = tx < 0.07 || ty < 0.07;
-      if (isGrout) {
+      const n = 6;
+      const wobble = (periodicFbm(u, v, 12, 2, 901) - 0.5) * 0.018;
+      const gx = u * n + wobble;
+      const gy = v * n - wobble;
+      const ix = (Math.floor(gx) % n + n) % n;
+      const iy = (Math.floor(gy) % n + n) % n;
+      const tx = gx - Math.floor(gx);
+      const ty = gy - Math.floor(gy);
+      const edgeX = Math.min(tx, 1 - tx);
+      const edgeY = Math.min(ty, 1 - ty);
+      const edgeDist = Math.min(edgeX, edgeY);
+      const groutHalf = 0.038;
+      if (edgeDist < groutHalf) {
+        const grit = periodicFbm(u, v, 32, 2, 913);
+        const groutConcave = smoothstep(0, groutHalf, edgeDist);
         return {
-          r: 178,
-          g: 198,
-          b: 208,
-          h: 0.1,
-          rough: 0.75,
+          r: 164 + grit * 26 - groutConcave * 12,
+          g: 155 + grit * 24 - groutConcave * 11,
+          b: 142 + grit * 20 - groutConcave * 10,
+          h: 0.07 + grit * 0.05 + groutConcave * 0.04,
+          rough: 0.86 + (1 - grit) * 0.08,
           metal: 0,
-          ao: 0.62,
+          ao: 0.48 + grit * 0.1,
           emissive: 0
         };
       }
-      const bx = smoothstep(0.07, 0.16, tx) * (1 - smoothstep(0.9, 1, tx));
-      const by = smoothstep(0.07, 0.16, ty) * (1 - smoothstep(0.9, 1, ty));
-      const dome = Math.min(bx, by);
+      const bx = smoothstep(groutHalf, groutHalf + 0.115, edgeX);
+      const by = smoothstep(groutHalf, groutHalf + 0.115, edgeY);
+      const dome = bx * by;
+      const tileTone = hash2d(ix, iy, 929) - 0.5;
+      const tileWarm = hash2d(ix, iy, 941) - 0.5;
+      const tileSheen = hash2d(ix, iy, 947);
+      const glazeRipple = periodicFbm(u, v, 12, 3, 953);
+      const rimPool = (1 - dome) * 16;
+      const sheenVar = (glazeRipple - 0.5) * 16;
+      const r = 228 + tileTone * 24 + tileWarm * 14 + dome * 14 - rimPool + sheenVar;
+      const g2 = 230 + tileTone * 20 + tileWarm * 4 + dome * 12 - rimPool * 0.88 + sheenVar;
+      const b = 224 + tileTone * 16 - tileWarm * 12 + dome * 10 - rimPool * 0.78 + sheenVar;
       return {
-        r: 234 + dome * 12,
-        g: 245 + dome * 8,
-        b: 252,
-        h: 0.45 + dome * 0.38,
-        rough: 0.12 + (1 - dome) * 0.12,
+        r,
+        g: g2,
+        b,
+        h: 0.3 + dome * 0.5 + (glazeRipple - 0.5) * 0.05,
+        rough: 0.09 + (1 - dome) * 0.14 + glazeRipple * 0.08 + tileSheen * 0.07,
         metal: 0,
-        ao: 0.85 + dome * 0.15,
+        ao: 0.74 + dome * 0.26,
         emissive: 0
       };
     }
   };
 
   // src/rendering/textures/materials/birchBark.ts
+  function evalLenticels(u, v, cols, rows, seed, density, thickScale) {
+    const gx = u * cols;
+    const gy = v * rows;
+    const ix = Math.floor(gx);
+    const iy = Math.floor(gy);
+    const fx = gx - ix;
+    const fy = gy - iy;
+    let maxMark = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const cx = ((ix + dx) % cols + cols) % cols;
+        const cy = ((iy + dy) % rows + rows) % rows;
+        const chance = hash2d(cx, cy, seed);
+        if (chance < 1 - density) continue;
+        const ox = 0.15 + hash2d(cx, cy, seed + 11) * 0.7;
+        const oy = 0.2 + hash2d(cx, cy, seed + 23) * 0.6;
+        const rx = fx - (dx + ox);
+        const ry = fy - (dy + oy);
+        const halfLen = 0.26 + hash2d(cx, cy, seed + 37) * 0.42;
+        const halfThick = (0.14 + hash2d(cx, cy, seed + 53) * 0.18) * thickScale;
+        const nx = rx / halfLen;
+        const ny = ry / halfThick;
+        const taper = Math.max(0.18, 1 - nx * nx * 0.78);
+        const dist = Math.hypot(nx, ny / taper);
+        const mark = 1 - smoothstep(0.42, 0.96, dist);
+        if (mark > maxMark) {
+          maxMark = mark;
+        }
+      }
+    }
+    return maxMark;
+  }
   var birchBarkMaterial = {
     id: TexId.BIRCH_BARK,
-    normalStrength: 2.3,
+    normalStrength: 2.5,
     evalPixel: (_x, _y, u, v) => {
-      const band = Math.floor(v * 24);
-      const bv = v * 24 % 1;
-      const col = Math.floor(u * 7);
-      const rnd = hash2d(col, band, 1414);
-      const noise = periodicFbm(u, v, 12, 3, 1419);
-      const isKnot = rnd > 0.74 && bv > 0.22 && bv < 0.78;
-      const h = isKnot ? 0.18 : 0.52 + noise * 0.18;
-      const val = isKnot ? 88 : 242 - Math.sin(u * Math.PI * 6) * 8 + noise * 10;
+      const paperCoarse = periodicFbm(u, v * 3, 6, 3, 1409);
+      const paperFine = periodicFbm(u, v * 12, 12, 2, 1423);
+      const seamWarp = (periodicFbm(u, v, 4, 3, 1433) - 0.5) * 0.24;
+      const stripCoord = (v * 5 + seamWarp + 5) % 1;
+      const peelShadow = smoothstep(0, 0.055, stripCoord) * (1 - smoothstep(0.055, 0.14, stripCoord));
+      const peelLip = smoothstep(0.06, 0.13, stripCoord) * (1 - smoothstep(0.13, 0.24, stripCoord));
+      const innerBarkMask = smoothstep(0.015, 0.065, stripCoord) * (1 - smoothstep(0.07, 0.125, stripCoord));
+      const lenticelBold = evalLenticels(u, v, 4, 20, 1447, 0.72, 1.25);
+      const lenticelFine = evalLenticels(u + 0.37, v + 0.19, 8, 36, 1471, 0.65, 1);
+      const knotMark = evalLenticels(u + 0.13, v + 0.61, 3, 8, 1493, 0.22, 1.9);
+      const lenticel = Math.min(1, Math.max(lenticelBold, lenticelFine * 0.85, knotMark));
+      const lichenNoise = periodicFbm(u, v, 6, 3, 1487);
+      const lichenMask = smoothstep(0.48, 0.72, lichenNoise) * (0.35 + peelShadow * 0.65 + knotMark * 0.4) * (1 - lenticel * 0.5);
+      const baseR = 220 + (paperCoarse - 0.5) * 20 + (paperFine - 0.5) * 10 + peelLip * 10;
+      const baseG = 215 + (paperCoarse - 0.5) * 19 + (paperFine - 0.5) * 9 + peelLip * 9;
+      const baseB = 204 + (paperCoarse - 0.5) * 18 + (paperFine - 0.5) * 8 + peelLip * 7;
+      let r = baseR * (1 - innerBarkMask * 0.8) + 148 * (innerBarkMask * 0.8);
+      let g2 = baseG * (1 - innerBarkMask * 0.8) + 112 * (innerBarkMask * 0.8);
+      let b = baseB * (1 - innerBarkMask * 0.8) + 84 * (innerBarkMask * 0.8);
+      const lichenBlend = Math.min(0.68, lichenMask * 0.65);
+      r = r * (1 - lichenBlend) + 138 * lichenBlend;
+      g2 = g2 * (1 - lichenBlend) + 162 * lichenBlend;
+      b = b * (1 - lichenBlend) + 122 * lichenBlend;
+      const darkR = 46 + paperFine * 18;
+      const darkG = 40 + paperFine * 16;
+      const darkB = 38 + paperFine * 14;
+      r = r * (1 - lenticel) + darkR * lenticel;
+      g2 = g2 * (1 - lenticel) + darkG * lenticel;
+      b = b * (1 - lenticel) + darkB * lenticel;
+      const shadowMul = 1 - peelShadow * 0.26;
+      r *= shadowMul;
+      g2 *= shadowMul;
+      b *= shadowMul;
+      const h = 0.56 + (paperCoarse - 0.5) * 0.14 + (paperFine - 0.5) * 0.06 + peelLip * 0.18 - peelShadow * 0.24 - lenticel * 0.34;
       return {
-        r: val,
-        g: val,
-        b: val,
+        r,
+        g: g2,
+        b,
         h,
-        rough: isKnot ? 0.86 : 0.64,
+        rough: 0.62 + (1 - paperCoarse) * 0.14 + lenticel * 0.24 + lichenBlend * 0.16,
         metal: 0,
-        ao: isKnot ? 0.58 : 0.95,
+        ao: Math.max(0.36, 0.96 - lenticel * 0.44 - peelShadow * 0.32),
         emissive: 0
       };
     }
@@ -6828,89 +6905,154 @@
   // src/rendering/textures/materials/blueSiding.ts
   var blueSidingMaterial = {
     id: TexId.BLUE_SIDING,
-    normalStrength: 2.4,
+    normalStrength: 3.5,
     evalPixel: (_x, _y, u, v) => {
       const boards = 8;
-      const bx = u * boards % 1;
       const bIdx = Math.floor(u * boards);
-      const grain = periodicFbm(u * 0.5, v * 2.5 + bIdx * 0.23, 8, 3, 707);
-      const isBatten = bx < 0.22;
-      const battenProfile = isBatten ? Math.sin(bx / 0.22 * Math.PI) : 0;
-      const h = isBatten ? 0.55 + battenProfile * 0.35 : 0.22 + grain * 0.1;
-      const shade = isBatten ? 228 + battenProfile * 24 : 216 + grain * 18;
+      const bx = u * boards % 1;
+      const boardTone = (hash2d(bIdx, 2, 733) - 0.5) * 24;
+      const boardRoughOff = (hash2d(bIdx, 5, 743) - 0.5) * 0.12;
+      const vOff = hash2d(bIdx, 9, 751);
+      const grainBroad = periodicFbm(u * 4, v + vOff, 8, 4, 707);
+      const grainFine = periodicFbm(u * 8, v * 2 + vOff, 8, 3, 719);
+      const brushStroke = periodicFbm(u * 4, v, 4, 2, 727);
+      const grain = grainBroad * 0.58 + grainFine * 0.42;
+      const battenW = 0.25;
+      const isBatten = bx < battenW;
+      const battenLeft = smoothstep(0, 0.04, bx);
+      const battenRight = 1 - smoothstep(battenW - 0.04, battenW, bx);
+      const battenCrown = battenLeft * battenRight;
+      const rightShadow = smoothstep(battenW, battenW + 0.15, bx);
+      const leftShadow = 1 - smoothstep(0.87, 1, bx);
+      const boardShadow = isBatten ? 1 : Math.min(rightShadow, leftShadow);
+      const seamCrevice = isBatten ? Math.min(smoothstep(0, 0.022, bx), 1 - smoothstep(battenW - 0.022, battenW, bx)) : Math.min(smoothstep(battenW, battenW + 0.045, bx), 1 - smoothstep(0.955, 1, bx));
+      const h = isBatten ? 0.44 + battenCrown * 0.42 + (grain - 0.5) * 0.14 : 0.08 + seamCrevice * 0.18 + boardShadow * 0.18 + (grain - 0.5) * 0.18;
+      const base = isBatten ? 196 + battenCrown * 28 + boardTone * 0.75 + (grain - 0.5) * 26 : 158 + seamCrevice * 24 + boardShadow * 36 + boardTone + (grain - 0.5) * 30 + (brushStroke - 0.5) * 12;
+      const rough = Math.max(
+        0.38,
+        Math.min(
+          0.84,
+          (isBatten ? 0.48 - battenCrown * 0.06 : 0.54 + (1 - boardShadow) * 0.22) + boardRoughOff + (0.5 - grainFine) * 0.12
+        )
+      );
+      const ao = isBatten ? 0.68 + battenCrown * 0.32 : Math.max(0.36, Math.min(1, 0.38 + seamCrevice * 0.24 + boardShadow * 0.38));
       return {
-        r: shade,
-        g: shade,
-        b: shade,
+        r: base - 10,
+        g: base - 2,
+        b: base + 6,
         h,
-        rough: 0.45,
+        rough,
         metal: 0,
-        ao: isBatten ? 0.85 + battenProfile * 0.15 : bx < 0.28 || bx > 0.94 ? 0.65 : 0.95,
+        ao,
         emissive: 0
       };
     }
   };
 
   // src/rendering/textures/materials/bookshelf.ts
-  var BOOK_COLORS = [
-    [186, 46, 42],
-    [42, 108, 172],
-    [48, 138, 78],
-    [206, 150, 44],
-    [126, 72, 154],
-    [174, 86, 52]
+  var BOOK_PALETTE = [
+    [164, 42, 38],
+    // crimson leather
+    [38, 78, 134],
+    // royal navy
+    [44, 108, 66],
+    // forest emerald
+    [184, 128, 42],
+    // warm ochre
+    [104, 54, 118],
+    // plum
+    [138, 68, 40],
+    // chestnut
+    [42, 104, 112],
+    // deep teal
+    [196, 174, 132]
+    // aged parchment
   ];
   var bookshelfMaterial = {
     id: TexId.BOOKSHELF,
-    normalStrength: 2.5,
-    evalPixel: (x, _y, u, v) => {
-      const shelfRow = Math.floor(v * 4);
-      const sy = v * 4 % 1 * 64;
-      if (sy >= 54 || u < 0.04 || u > 0.96) {
-        const bevel = sy === 54 ? 176 : 142;
+    normalStrength: 2.6,
+    evalPixel: (_x, _y, u, v) => {
+      const shelves = 4;
+      const shelfRow = Math.floor(v * shelves);
+      const sy = v * shelves % 1;
+      const isSideFrame = u < 0.045 || u > 0.955;
+      const isShelfBoard = sy >= 0.84;
+      if (isSideFrame || isShelfBoard) {
+        const grain = periodicFbm(u * 4, v * 12, 8, 2, 1709);
+        let lipProfile = 1;
+        if (isShelfBoard && !isSideFrame) {
+          const localY = (sy - 0.84) / 0.16;
+          lipProfile = 0.78 + Math.sin(localY * Math.PI) * 0.32;
+        }
+        const base = (128 + (grain - 0.5) * 28) * lipProfile;
         return {
-          r: bevel,
-          g: bevel * 0.66,
-          b: bevel * 0.4,
-          h: 0.82,
-          rough: 0.42,
+          r: base * 1.12,
+          g: base * 0.74,
+          b: base * 0.44,
+          h: 0.82 + lipProfile * 0.12 + (grain - 0.5) * 0.04,
+          rough: 0.4 + (1 - grain) * 0.12,
           metal: 0,
-          ao: 0.85,
+          ao: isShelfBoard && sy < 0.86 ? 0.95 : 0.82,
           emissive: 0
         };
       }
-      const bookIdx = Math.floor(x / 22) + shelfRow * 11;
-      const bx = x % 22;
-      const topHeight = 6 + Math.floor(hash2d(bookIdx, shelfRow, 17) * 10);
-      if (sy < topHeight) {
-        return { r: 34, g: 22, b: 16, h: 0.1, rough: 0.9, metal: 0, ao: 0.35, emissive: 0 };
-      }
-      if (bx <= 1 || bx >= 21) {
-        return { r: 32, g: 20, b: 14, h: 0.25, rough: 0.85, metal: 0, ao: 0.48, emissive: 0 };
-      }
-      const spineArc = Math.sin(bx / 22 * Math.PI);
-      const isGold = Math.abs(sy - (topHeight + 5.5)) < 1.3 || Math.abs(sy - 46.5) < 1.3;
-      if (isGold) {
+      const innerU = (u - 0.045) / 0.91;
+      const slotCount = 11;
+      const rawSlot = innerU * slotCount;
+      const slotIdx = Math.floor(rawSlot);
+      const sx = rawSlot - slotIdx;
+      const bookSeed = slotIdx + shelfRow * 19;
+      const hRnd = hash2d(bookSeed, shelfRow, 1721);
+      const colorRnd = Math.floor(hash2d(bookSeed, shelfRow, 1733) * BOOK_PALETTE.length);
+      const styleRnd = hash2d(bookSeed, shelfRow, 1747);
+      const lean = styleRnd > 0.84 ? (sy - 0.5) * 0.12 : 0;
+      const bx = sx + lean;
+      const topY = 0.08 + hRnd * 0.22;
+      if (sy < topY || bx < 0.03 || bx > 0.97) {
+        const backDepth = smoothstep(0, 0.25, sy);
         return {
-          r: 250,
-          g: 214,
-          b: 98,
-          h: 0.56 + spineArc * 0.22,
+          r: 28 + backDepth * 12,
+          g: 18 + backDepth * 8,
+          b: 14 + backDepth * 6,
+          h: 0.08,
+          rough: 0.92,
+          metal: 0,
+          ao: 0.28 + backDepth * 0.12,
+          emissive: 0
+        };
+      }
+      const edgeGap = Math.min(bx - 0.03, 0.97 - bx);
+      const spineEdge = smoothstep(0, 0.12, edgeGap);
+      const spineArc = Math.sin((bx - 0.03) / 0.94 * Math.PI);
+      const topShadow = 0.62 + 0.38 * smoothstep(topY, topY + 0.18, sy);
+      const band1 = Math.abs(sy - (topY + 0.11));
+      const band2 = Math.abs(sy - 0.74);
+      const band3 = styleRnd > 0.45 ? Math.abs(sy - (topY + 0.24)) : 1;
+      const isGoldBand = band1 < 0.018 || band2 < 0.018 || band3 < 0.014;
+      const isTitlePlate = styleRnd < 0.55 && sy > topY + 0.14 && sy < topY + 0.28 && bx > 0.18 && bx < 0.82;
+      if (isGoldBand) {
+        return {
+          r: (236 + spineArc * 18) * topShadow,
+          g: (196 + spineArc * 16) * topShadow,
+          b: (86 + spineArc * 12) * topShadow,
+          h: 0.58 + spineArc * 0.24,
           rough: 0.22,
           metal: 0.88,
-          ao: 0.95,
+          ao: (0.72 + spineArc * 0.26) * topShadow,
           emissive: 0
         };
       }
-      const [br, bg, bb] = BOOK_COLORS[bookIdx % BOOK_COLORS.length];
+      const leatherGrain = periodicFbm(u * 14, v * 14, 16, 2, 1759);
+      const [br, bg, bb] = BOOK_PALETTE[colorRnd % BOOK_PALETTE.length];
+      const plateBoost = isTitlePlate ? 0.72 : 1;
       return {
-        r: br + spineArc * 18,
-        g: bg + spineArc * 18,
-        b: bb + spineArc * 18,
-        h: 0.45 + spineArc * 0.25,
-        rough: 0.52,
+        r: (br * plateBoost + spineArc * 26 + (leatherGrain - 0.5) * 16) * spineEdge * topShadow,
+        g: (bg * plateBoost + spineArc * 22 + (leatherGrain - 0.5) * 14) * spineEdge * topShadow,
+        b: (bb * plateBoost + spineArc * 18 + (leatherGrain - 0.5) * 12) * spineEdge * topShadow,
+        h: 0.34 + spineArc * 0.34 * spineEdge + (leatherGrain - 0.5) * 0.03,
+        rough: 0.46 + (1 - spineArc) * 0.16 + (leatherGrain - 0.5) * 0.08,
         metal: 0,
-        ao: 0.72 + spineArc * 0.28,
+        ao: (0.58 + spineArc * 0.38) * spineEdge * topShadow,
         emissive: 0
       };
     }
@@ -6919,43 +7061,56 @@
   // src/rendering/textures/materials/brickRed.ts
   var brickRedMaterial = {
     id: TexId.BRICK_RED,
-    normalStrength: 2.9,
+    normalStrength: 3.6,
     evalPixel: (_x, _y, u, v) => {
       const rows = 8;
       const cols = 4;
-      const row = Math.floor(v * rows);
-      const ry = v * rows % 1;
-      const uShift = (u * cols + row % 2 * 0.5) % cols;
+      const wobbleX = (periodicFbm(u, v, 16, 2, 601) - 0.5) * 0.028;
+      const wobbleY = (periodicFbm(u, v, 16, 2, 607) - 0.5) * 0.036;
+      const uWob = (u + wobbleX + 1) % 1;
+      const vWob = (v + wobbleY + 1) % 1;
+      const row = Math.floor(vWob * rows);
+      const ry = vWob * rows % 1;
+      const uShift = (uWob * cols + row % 2 * 0.5) % cols;
       const col = Math.floor(uShift);
       const rx = uShift - col;
-      const isMortar = ry < 0.12 || rx < 0.06;
-      const grain = periodicFbm(u, v, 16, 3, 606);
+      const mortarY = 0.12;
+      const mortarX = 0.06;
+      const isMortar = ry < mortarY || rx < mortarX;
+      const clayMacro = periodicFbm(u, v, 12, 4, 606);
+      const clayPits = periodicFbm(u * 2, v * 2, 16, 3, 641);
       if (isMortar) {
+        const mVal = 176 + (clayMacro - 0.5) * 22 + (clayPits - 0.5) * 16;
         return {
-          r: 204 + grain * 18,
-          g: 198 + grain * 18,
-          b: 188 + grain * 16,
-          h: 0.12 + grain * 0.08,
-          rough: 0.9,
+          r: mVal + 4,
+          g: mVal,
+          b: mVal - 8,
+          h: 0.05 + clayPits * 0.08,
+          rough: 0.92,
           metal: 0,
-          ao: 0.58,
+          ao: 0.38 + clayMacro * 0.12,
           emissive: 0
         };
       }
-      const bx = smoothstep(0.06, 0.14, rx) * (1 - smoothstep(0.92, 1, rx));
-      const by = smoothstep(0.12, 0.22, ry) * (1 - smoothstep(0.9, 1, ry));
+      const bx = smoothstep(mortarX, mortarX + 0.08, rx) * (1 - smoothstep(0.92, 1, rx));
+      const by = smoothstep(mortarY, mortarY + 0.12, ry) * (1 - smoothstep(0.88, 1, ry));
       const bevel = Math.min(bx, by);
-      const rnd = hash2d(col, row, 613);
-      const h = 0.32 + bevel * 0.45 + grain * 0.14;
-      const shade = 192 + rnd * 46 + grain * 18;
+      const rndTone = hash2d(col, row, 613);
+      const rndOchre = hash2d(col, row, 629) - 0.5;
+      const rndRough = (hash2d(col, row, 643) - 0.5) * 0.24;
+      const rndTilt = (hash2d(col, row, 653) - 0.5) * 0.12;
+      const h = 0.26 + bevel * 0.48 + rndTilt + (clayMacro - 0.5) * 0.18 + (clayPits - 0.5) * 0.1;
+      const shade = 184 + rndTone * 54 + (clayMacro - 0.5) * 28 + (clayPits - 0.5) * 18 - (1 - bevel) * 20;
+      const rough = Math.max(0.52, Math.min(0.92, 0.72 + rndRough + (1 - bevel) * 0.16 + (0.5 - clayPits) * 0.1));
+      const ao = Math.max(0.5, Math.min(1, 0.56 + bevel * 0.44));
       return {
-        r: shade,
-        g: shade * 0.82,
-        b: shade * 0.76,
+        r: shade + rndOchre * 16,
+        g: shade * (0.83 + rndOchre * 0.08),
+        b: shade * (0.74 - rndOchre * 0.06),
         h,
-        rough: 0.72 + (1 - bevel) * 0.14,
+        rough,
         metal: 0,
-        ao: 0.72 + bevel * 0.28,
+        ao,
         emissive: 0
       };
     }
@@ -6964,35 +7119,88 @@
   // src/rendering/textures/materials/chessboard.ts
   var chessboardMaterial = {
     id: TexId.CHESSBOARD,
-    normalStrength: 1.4,
+    normalStrength: 1.6,
     evalPixel: (_x, _y, u, v) => {
-      const cx = Math.floor(u * 8);
-      const cy = Math.floor(v * 8);
-      const tx = u * 8 % 1;
-      const ty = v * 8 % 1;
-      const isLight = (cx + cy) % 2 === 0;
-      const seam = tx < 0.04 || ty < 0.04;
-      const grain = Math.sin(u * 64 + cy) * 5;
-      if (isLight) {
+      const border = 0.055;
+      const distEdge = Math.min(Math.min(u, 1 - u), Math.min(v, 1 - v));
+      if (distEdge < border) {
+        const isBrass = distEdge > border - 0.01 && distEdge < border - 2e-3;
+        if (isBrass) {
+          return {
+            r: 226,
+            g: 186,
+            b: 92,
+            h: 0.54,
+            rough: 0.22,
+            metal: 0.85,
+            ao: 0.94,
+            emissive: 0
+          };
+        }
+        const outerBevel = smoothstep(0, 0.018, distEdge);
+        const grain = periodicFbm(u * 4, v * 12, 8, 2, 1801);
         return {
-          r: 244 + grain,
-          g: 232 + grain,
-          b: 204 + grain,
-          h: seam ? 0.35 : 0.5,
-          rough: 0.26,
+          r: (74 + grain * 24) * (0.78 + outerBevel * 0.22),
+          g: (44 + grain * 16) * (0.78 + outerBevel * 0.22),
+          b: (26 + grain * 10) * (0.78 + outerBevel * 0.22),
+          h: 0.42 + outerBevel * 0.22,
+          rough: 0.24 + (1 - grain) * 0.08,
           metal: 0,
-          ao: seam ? 0.75 : 0.96,
+          ao: 0.78 + outerBevel * 0.2,
           emissive: 0
         };
       }
+      const bu = (u - border) / (1 - border * 2);
+      const bv = (v - border) / (1 - border * 2);
+      const cx = Math.min(7, Math.floor(bu * 8));
+      const cy = Math.min(7, Math.floor(bv * 8));
+      const tx = bu * 8 % 1;
+      const ty = bv * 8 % 1;
+      const isLight = (cx + cy) % 2 === 0;
+      const edgeDist = Math.min(Math.min(tx, 1 - tx), Math.min(ty, 1 - ty));
+      const bevel = smoothstep(0.014, 0.065, edgeDist);
+      const isSeam = edgeDist < 0.014;
+      const sqRnd = hash2d(cx, cy, 1811);
+      const grainU = isLight ? bu * 2 : bv * 2;
+      const grainV = isLight ? bv * 10 : bu * 10;
+      const woodNoise = periodicFbm(grainU + sqRnd, grainV, 8, 2, 1823);
+      const grainWave = Math.sin((grainV * 2.4 + woodNoise * 3.5) * Math.PI) * 0.5 + 0.5;
+      if (isSeam) {
+        return {
+          r: 58,
+          g: 38,
+          b: 24,
+          h: 0.3,
+          rough: 0.55,
+          metal: 0,
+          ao: 0.64,
+          emissive: 0
+        };
+      }
+      if (isLight) {
+        const shade2 = (sqRnd - 0.5) * 10 + (grainWave - 0.5) * 14;
+        const bMul2 = 0.92 + bevel * 0.08;
+        return {
+          r: (238 + shade2) * bMul2,
+          g: (222 + shade2 * 0.92) * bMul2,
+          b: (190 + shade2 * 0.82) * bMul2,
+          h: 0.44 + bevel * 0.1 + grainWave * 0.02,
+          rough: 0.17 + (1 - bevel) * 0.1 + grainWave * 0.04,
+          metal: 0,
+          ao: 0.84 + bevel * 0.14,
+          emissive: 0
+        };
+      }
+      const shade = (sqRnd - 0.5) * 10 + (grainWave - 0.5) * 16;
+      const bMul = 0.9 + bevel * 0.1;
       return {
-        r: 86 + grain,
-        g: 50 + grain,
-        b: 30 + grain,
-        h: seam ? 0.35 : 0.48,
-        rough: 0.26,
+        r: (92 + shade) * bMul,
+        g: (56 + shade * 0.78) * bMul,
+        b: (34 + shade * 0.62) * bMul,
+        h: 0.43 + bevel * 0.1 + grainWave * 0.02,
+        rough: 0.16 + (1 - bevel) * 0.1 + grainWave * 0.04,
         metal: 0,
-        ao: seam ? 0.75 : 0.96,
+        ao: 0.84 + bevel * 0.14,
         emissive: 0
       };
     }
@@ -7001,19 +7209,28 @@
   // src/rendering/textures/materials/emissiveGlow.ts
   var emissiveGlowMaterial = {
     id: TexId.EMISSIVE_GLOW,
-    normalStrength: 0.4,
+    normalStrength: 1.65,
     evalPixel: (_x, _y, u, v) => {
-      const dist = Math.hypot(u - 0.5, v - 0.5) * 1.4;
-      const core = Math.max(0.4, 1 - dist * 0.35);
+      const swirl = periodicFbm(u, v, 6, 3, 2011);
+      const facet = periodicFbm(u * 2, v * 2, 12, 3, 2027);
+      const fine = periodicFbm(u, v, 32, 2, 2039);
+      const rawDist = Math.hypot(u - 0.5, v - 0.5) * 2;
+      const organicDist = Math.max(0, rawDist + (swirl - 0.5) * 0.32);
+      const core = 1 - smoothstep(0.05, 1.08, organicDist);
+      const vein = smoothstep(0.56, 0.78, Math.abs(facet - 0.5) * 2);
+      const r = 216 + core * 36 + vein * 10 + (fine - 0.5) * 8;
+      const g2 = 148 + core * 78 + vein * 14 + (swirl - 0.5) * 10;
+      const b = 74 + core * 96 + vein * 18 + (fine - 0.5) * 8;
+      const emissive = 0.18 + core * 0.34 + vein * 0.06 + (swirl - 0.5) * 0.04;
       return {
-        r: 255,
-        g: 255,
-        b: 255,
-        h: core * 0.5,
-        rough: 0.18,
+        r: Math.min(252, r),
+        g: Math.min(238, g2),
+        b: Math.min(196, b),
+        h: 0.3 + core * 0.28 + (facet - 0.5) * 0.18 + vein * 0.08 + (fine - 0.5) * 0.05,
+        rough: 0.22 + (1 - core) * 0.18 - vein * 0.06 + (fine - 0.5) * 0.06,
         metal: 0,
-        ao: 1,
-        emissive: 0.88 + core * 0.12
+        ao: 0.84 + core * 0.16,
+        emissive: Math.max(0.16, Math.min(0.56, emissive))
       };
     }
   };
@@ -7021,22 +7238,35 @@
   // src/rendering/textures/materials/fabric.ts
   var fabricMaterial = {
     id: TexId.FABRIC,
-    normalStrength: 0.95,
-    evalPixel: (x, y, u, v) => {
-      const ux = u * 4 % 1 - 0.5;
-      const vy = v * 4 % 1 - 0.5;
-      const d = (Math.abs(ux) + Math.abs(vy)) * 2;
-      const puff = Math.cos(Math.min(1, d) * Math.PI * 0.5);
-      const weave = (x + y) % 4 === 0 ? -0.04 : 0.02;
-      const shade = 218 + puff * 28 + weave * 80;
+    normalStrength: 2.35,
+    evalPixel: (_x, _y, u, v) => {
+      const threads = 32;
+      const gx = u * threads;
+      const gy = v * threads;
+      const ix = Math.floor(gx);
+      const iy = Math.floor(gy);
+      const fx = gx - ix;
+      const fy = gy - iy;
+      const warpOver = (ix + iy & 1) === 0;
+      const warpCross = Math.sin(fx * Math.PI);
+      const weftCross = Math.sin(fy * Math.PI);
+      const warpArch = Math.pow(warpCross, 0.72);
+      const weftArch = Math.pow(weftCross, 0.72);
+      const threadHeight = warpOver ? warpArch * (0.42 + 0.58 * weftArch) : weftArch * (0.42 + 0.58 * warpArch);
+      const slub = periodicFbm(u, v, 8, 2, 1507);
+      const woolFuzz = periodicFbm(u, v, 32, 2, 1523);
+      const macroFold = periodicFbm(u, v, 4, 2, 1531);
+      const weaveShade = (threadHeight - 0.5) * 62;
+      const warpTint = warpOver ? 4 : -4;
+      const shade = 210 + weaveShade + warpTint + (slub - 0.5) * 20 + (macroFold - 0.5) * 14 + (woolFuzz - 0.5) * 12;
       return {
-        r: shade,
-        g: shade,
-        b: shade,
-        h: 0.25 + puff * 0.55 + weave,
-        rough: 0.82 - puff * 0.1,
+        r: shade + 3,
+        g: shade + 1,
+        b: shade - 4,
+        h: 0.08 + threadHeight * 0.78 + (macroFold - 0.5) * 0.08 + (woolFuzz - 0.5) * 0.06,
+        rough: 0.94 - threadHeight * 0.26 + (woolFuzz - 0.5) * 0.06,
         metal: 0,
-        ao: 0.62 + puff * 0.38,
+        ao: 0.48 + threadHeight * 0.5,
         emissive: 0
       };
     }
@@ -7045,62 +7275,190 @@
   // src/rendering/textures/materials/giftWrap.ts
   var giftWrapMaterial = {
     id: TexId.GIFT_WRAP,
-    normalStrength: 2,
+    normalStrength: 2.2,
     evalPixel: (_x, _y, u, v) => {
       const dx = Math.abs(u - 0.5);
       const dy = Math.abs(v - 0.5);
-      const isRibbon = dx < 0.086 || dy < 0.086;
-      if (isRibbon) {
-        const isEdge = Math.abs(dx - 0.078) < 8e-3 || Math.abs(dy - 0.078) < 8e-3;
+      const ribbonHalf = 0.088;
+      const isRibbonX = dx < ribbonHalf;
+      const isRibbonY = dy < ribbonHalf;
+      if (isRibbonX || isRibbonY) {
+        const distFromCenter = isRibbonX && isRibbonY ? Math.min(dx, dy) : isRibbonX ? dx : dy;
+        const edgeT = distFromCenter / ribbonHalf;
+        const crown = Math.cos(edgeT * Math.PI * 0.5);
+        const weave = isRibbonX ? periodicFbm(u * 4, v * 16, 16, 2, 1901) : periodicFbm(u * 16, v * 4, 16, 2, 1903);
+        const isPiping = edgeT > 0.78 && edgeT < 0.94;
+        const isKnot = dx < 0.095 && dy < 0.095;
+        const knotFold = isKnot ? Math.cos(Math.hypot(dx, dy) * 28) * 0.05 : 0;
+        const sheen = 0.9 + crown * 0.14 + (weave - 0.5) * 0.08 + knotFold;
+        const r = isPiping ? 255 : 248 * sheen;
+        const g2 = isPiping ? 218 : 212 * sheen;
+        const b = isPiping ? 96 : 92 * sheen;
         return {
-          r: 255,
-          g: isEdge ? 198 : 232,
-          b: isEdge ? 46 : 104,
-          h: 0.72,
-          rough: 0.2,
-          metal: 0.85,
-          ao: 0.98,
+          r: Math.min(255, r),
+          g: Math.min(255, g2),
+          b: Math.min(255, b),
+          h: 0.66 + crown * 0.14 + (isPiping ? 0.05 : 0) + knotFold * 0.4 + (weave - 0.5) * 0.02,
+          rough: isPiping ? 0.18 : 0.26 + (1 - crown) * 0.1,
+          metal: isPiping ? 0.88 : 0.62,
+          ao: 0.94 + crown * 0.06,
           emissive: 0
         };
       }
-      const wave = Math.sin((u + v) * Math.PI * 10);
-      const stripe = wave > 0 ? 250 : 220;
+      const nearRibbon = Math.min(dx - ribbonHalf, dy - ribbonHalf);
+      const ribbonShadow = 1 - smoothstep(0, 0.028, nearRibbon);
+      const fiber = periodicFbm(u, v, 32, 3, 1911);
+      const subtleMottle = periodicFbm(u, v, 8, 2, 1917);
+      const diagA = Math.abs(Math.sin((u + v) * Math.PI * 6));
+      const diagB = Math.abs(Math.sin((u - v) * Math.PI * 6));
+      const latticeLine = smoothstep(0.14, 0.03, Math.min(diagA, diagB));
+      const cellU = (u * 6 % 1 + 1) % 1 - 0.5;
+      const cellV = (v * 6 % 1 + 1) % 1 - 0.5;
+      const diamondDist = Math.abs(cellU) + Math.abs(cellV);
+      const medallion = smoothstep(0.18, 0.09, diamondDist) * (1 - smoothstep(0.08, 0.04, diamondDist) * 0.35);
+      const emboss = Math.max(latticeLine * 0.75, medallion);
+      const paperBase = 240 + (subtleMottle - 0.5) * 8 + (fiber - 0.5) * 6 + emboss * 14;
+      const shadowMul = 1 - ribbonShadow * 0.16;
       return {
-        r: stripe,
-        g: stripe,
-        b: stripe,
-        h: 0.35 + wave * 0.05,
-        rough: 0.32,
-        metal: 0.12,
-        ao: 0.96,
+        r: Math.min(255, paperBase * shadowMul),
+        g: Math.min(255, (paperBase - emboss * 1.5) * shadowMul),
+        b: Math.min(255, (paperBase - emboss * 6) * shadowMul),
+        h: 0.34 + (fiber - 0.5) * 0.03 + emboss * 0.12 - ribbonShadow * 0.04,
+        rough: 0.44 - emboss * 0.2 + (fiber - 0.5) * 0.06,
+        metal: 0.04 + emboss * 0.24,
+        ao: (0.95 + (fiber - 0.5) * 0.04) * (1 - ribbonShadow * 0.24),
         emissive: 0
       };
     }
   };
 
   // src/rendering/textures/materials/gravel.ts
+  function periodicVoronoi(u, v, grid, seed) {
+    const gx = u * grid;
+    const gy = v * grid;
+    const ix = Math.floor(gx);
+    const iy = Math.floor(gy);
+    const fx = gx - ix;
+    const fy = gy - iy;
+    let f1 = 10;
+    let f2 = 10;
+    let bestId = 0;
+    let bestCx = 0;
+    let bestCy = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const cx = ((ix + dx) % grid + grid) % grid;
+        const cy = ((iy + dy) % grid + grid) % grid;
+        const jx = 0.12 + hash2d(cx, cy, seed) * 0.76;
+        const jy = 0.12 + hash2d(cx, cy, seed + 17) * 0.76;
+        const rx = dx + jx - fx;
+        const ry = dy + jy - fy;
+        const angle = hash2d(cx, cy, seed + 31) * Math.PI;
+        const ca = Math.cos(angle);
+        const sa = Math.sin(angle);
+        const ex = rx * ca - ry * sa;
+        const ey = (rx * sa + ry * ca) * (1 + hash2d(cx, cy, seed + 47) * 0.5);
+        const d = Math.hypot(ex, ey);
+        if (d < f1) {
+          f2 = f1;
+          f1 = d;
+          bestId = hash2d(cx, cy, seed + 61);
+          bestCx = cx;
+          bestCy = cy;
+        } else if (d < f2) {
+          f2 = d;
+        }
+      }
+    }
+    return { f1, edge: f2 - f1, id: bestId, cellX: bestCx, cellY: bestCy };
+  }
   var gravelMaterial = {
     id: TexId.GRAVEL,
-    normalStrength: 0.95,
+    normalStrength: 2.6,
     evalPixel: (_x, _y, u, v) => {
-      const fbmCoarse = periodicFbm(u, v, 8, 3, 202);
-      const fbmFine = periodicFbm(u, v, 32, 3, 219);
-      const fbmFrost = periodicFbm(u, v, 4, 3, 233);
-      const grit = periodicNoise(u * 64, v * 64, 64, 241);
-      const h = fbmCoarse * 0.45 + fbmFine * 0.35 + grit * 0.2;
-      const frostMask = smoothstep(0.54, 0.78, fbmFrost) * 0.65;
-      const stoneShade = 132 + fbmCoarse * 48 + fbmFine * 26 + (grit - 0.5) * 28;
-      const r = stoneShade * (1 - frostMask) + 216 * frostMask;
-      const g2 = (stoneShade + 4) * (1 - frostMask) + 226 * frostMask;
-      const b = (stoneShade + 14) * (1 - frostMask) + 244 * frostMask;
+      const large = periodicVoronoi(u, v, 7, 201);
+      const medium = periodicVoronoi(u + 0.37, v + 0.19, 15, 257);
+      const fine = periodicVoronoi(u + 0.61, v + 0.73, 27, 311);
+      const microGrit = periodicNoise(u * 64, v * 64, 64, 241);
+      const fbmDust = periodicFbm(u, v, 6, 3, 219);
+      const macroTone = periodicFbm(u, v, 2, 3, 271);
+      const macroWarmth = periodicFbm(u + 0.5, v + 0.25, 3, 2, 277);
+      const fbmFrost = periodicFbm(u, v, 3, 3, 233);
+      const largeBevel = smoothstep(0.02, 0.18, large.edge);
+      const hLarge = largeBevel * (0.44 + Math.max(0, 1 - large.f1 * 1.15) * 0.46) * (0.72 + large.id * 0.32);
+      const medBevel = smoothstep(0.02, 0.17, medium.edge);
+      const hMed = medBevel * (0.38 + Math.max(0, 1 - medium.f1 * 1.12) * 0.38);
+      const fineBevel = smoothstep(0.02, 0.18, fine.edge);
+      const hFine = fineBevel * (0.28 + Math.max(0, 1 - fine.f1 * 1.1) * 0.28);
+      let dom = large;
+      let domBevel = largeBevel;
+      let stoneH = hLarge;
+      if (hMed > stoneH * 0.94) {
+        dom = medium;
+        domBevel = medBevel;
+        stoneH = hMed;
+      }
+      if (hFine > stoneH * 0.96) {
+        dom = fine;
+        domBevel = fineBevel;
+        stoneH = hFine;
+      }
+      const creviceMask = 1 - smoothstep(0.03, 0.22, dom.edge);
+      const h = stoneH * 0.82 + microGrit * 0.1 + fbmDust * 0.08;
+      const toneSel = dom.id;
+      const hueVar = hash2d(dom.cellX, dom.cellY, 283);
+      let sr;
+      let sg;
+      let sb;
+      if (toneSel < 0.24) {
+        const base = 112 + hueVar * 26;
+        sr = base - 6;
+        sg = base;
+        sb = base + 14;
+      } else if (toneSel < 0.58) {
+        const base = 144 + hueVar * 28;
+        sr = base + 4;
+        sg = base + 2;
+        sb = base - 2;
+      } else if (toneSel < 0.85) {
+        const base = 160 + hueVar * 26;
+        sr = base + 14;
+        sg = base + 7;
+        sb = base - 6;
+      } else {
+        const base = 192 + hueVar * 24;
+        sr = base;
+        sg = base + 2;
+        sb = base + 8;
+      }
+      const macroShift = (macroTone - 0.5) * 34;
+      const warmShift = (macroWarmth - 0.5) * 16;
+      const surfaceGrain = (microGrit - 0.5) * 18 + (domBevel - 0.5) * 14;
+      sr += surfaceGrain + macroShift + warmShift;
+      sg += surfaceGrain + macroShift + warmShift * 0.4;
+      sb += surfaceGrain + macroShift - warmShift * 0.6;
+      const dustR = 114 + fbmDust * 24 + macroShift * 0.5;
+      const dustG = 116 + fbmDust * 24 + macroShift * 0.5;
+      const dustB = 124 + fbmDust * 24 + macroShift * 0.5;
+      const dustBlend = creviceMask * 0.78;
+      let r = sr * (1 - dustBlend) + dustR * dustBlend;
+      let g2 = sg * (1 - dustBlend) + dustG * dustBlend;
+      let b = sb * (1 - dustBlend) + dustB * dustBlend;
+      const frostMask = smoothstep(0.6, 0.84, fbmFrost) * (0.3 + creviceMask * 0.45);
+      r = r * (1 - frostMask) + 214 * frostMask;
+      g2 = g2 * (1 - frostMask) + 224 * frostMask;
+      b = b * (1 - frostMask) + 240 * frostMask;
+      const isQuartz = toneSel >= 0.85;
+      const stoneRough = isQuartz ? 0.48 : 0.62 + hueVar * 0.16;
+      const rough = (stoneRough * (1 - dustBlend) + 0.9 * dustBlend) * (1 - frostMask) + 0.44 * frostMask;
       return {
         r,
         g: g2,
         b,
         h,
-        rough: 0.68 - frostMask * 0.22,
+        rough,
         metal: 0,
-        ao: 0.76 + fbmCoarse * 0.24,
+        ao: 0.34 + domBevel * 0.48 + stoneH * 0.18,
         emissive: 0
       };
     }
@@ -7109,45 +7467,124 @@
   // src/rendering/textures/materials/houseSiding.ts
   var houseSidingMaterial = {
     id: TexId.HOUSE_SIDING,
-    normalStrength: 2.4,
+    normalStrength: 3.5,
     evalPixel: (_x, _y, u, v) => {
       const planks = 8;
-      const py = v * planks % 1;
       const plankIdx = Math.floor(v * planks);
-      const grain = periodicFbm(u * 2.5 + plankIdx * 0.17, v * 0.5, 8, 3, 303);
-      const lapShadow = smoothstep(0, 0.14, py);
-      const bevelEdge = smoothstep(0.92, 1, py);
-      const h = py * 0.68 + grain * 0.12 - bevelEdge * 0.2;
-      const val = 205 + lapShadow * 36 + grain * 14 - bevelEdge * 22;
+      const py = v * planks % 1;
+      const plankTone = (hash2d(plankIdx, 3, 311) - 0.5) * 24;
+      const plankWarm = (hash2d(plankIdx, 7, 331) - 0.5) * 7;
+      const plankRoughOff = (hash2d(plankIdx, 11, 349) - 0.5) * 0.12;
+      const uOff = hash2d(plankIdx, 1, 307);
+      const grainBroad = periodicFbm(u + uOff, v * 2, 8, 4, 303);
+      const grainFine = periodicFbm(u * 2 + uOff, v * 8, 8, 3, 317);
+      const brushStroke = periodicFbm(u, v * 4, 4, 2, 337);
+      const grain = grainBroad * 0.58 + grainFine * 0.42;
+      const tightCrevice = smoothstep(0, 0.075, py);
+      const lapShadow = smoothstep(0.03, 0.28, py);
+      const bevelCatch = smoothstep(0.82, 0.93, py) * (1 - smoothstep(0.93, 1, py));
+      const bevelDrop = smoothstep(0.91, 1, py);
+      const studDist = Math.min(Math.abs((u + 0.25) % 0.5 - 0.25), 0.5) * 2;
+      const nailDy = (py - 0.25) / planks;
+      const nailR = Math.hypot(studDist * 0.5, nailDy);
+      const nailDimple = 1 - smoothstep(4e-3, 0.012, nailR);
+      const h = 0.04 + tightCrevice * 0.22 + py * 0.52 + (grain - 0.5) * 0.2 + bevelCatch * 0.08 - bevelDrop * 0.28 - nailDimple * 0.11;
+      const base = 152 + tightCrevice * 36 + lapShadow * 38 + plankTone + (grain - 0.5) * 32 + (brushStroke - 0.5) * 12 + bevelCatch * 14 - bevelDrop * 24 - nailDimple * 18;
+      const rough = Math.max(
+        0.34,
+        Math.min(0.84, 0.48 + plankRoughOff + (1 - lapShadow) * 0.26 + (0.5 - grainFine) * 0.12 + nailDimple * 0.14)
+      );
+      const ao = Math.max(0.36, Math.min(1, 0.38 + tightCrevice * 0.24 + lapShadow * 0.38 - nailDimple * 0.14));
       return {
-        r: val,
-        g: val,
-        b: val - 2,
+        r: base + plankWarm,
+        g: base - 2,
+        b: base - 6 - plankWarm * 0.5,
         h,
-        rough: 0.44 + (1 - lapShadow) * 0.16,
+        rough,
         metal: 0,
-        ao: 0.68 + lapShadow * 0.32,
+        ao,
         emissive: 0
       };
     }
   };
 
   // src/rendering/textures/materials/iceCrystal.ts
+  function periodicCrystalFacets(u, v, grid, seed) {
+    const gx = u * grid;
+    const gy = v * grid;
+    const ix = Math.floor(gx);
+    const iy = Math.floor(gy);
+    const fx = gx - ix;
+    const fy = gy - iy;
+    let f1 = 10;
+    let f2 = 10;
+    let bestRx = 0;
+    let bestRy = 0;
+    let bestCx = 0;
+    let bestCy = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const cx = ((ix + dx) % grid + grid) % grid;
+        const cy = ((iy + dy) % grid + grid) % grid;
+        const jx = 0.14 + hash2d(cx, cy, seed) * 0.72;
+        const jy = 0.14 + hash2d(cx, cy, seed + 19) * 0.72;
+        const rx = fx - (dx + jx);
+        const ry = fy - (dy + jy);
+        const d = Math.hypot(rx, ry);
+        if (d < f1) {
+          f2 = f1;
+          f1 = d;
+          bestRx = rx;
+          bestRy = ry;
+          bestCx = cx;
+          bestCy = cy;
+        } else if (d < f2) {
+          f2 = d;
+        }
+      }
+    }
+    const tiltAngle = hash2d(bestCx, bestCy, seed + 37) * Math.PI * 2;
+    const tiltAmp = 0.55 + hash2d(bestCx, bestCy, seed + 53) * 0.65;
+    const slope = (bestRx * Math.cos(tiltAngle) + bestRy * Math.sin(tiltAngle)) * tiltAmp;
+    const cellId = hash2d(bestCx, bestCy, seed + 71);
+    return { edge: f2 - f1, slope, cellId };
+  }
   var iceCrystalMaterial = {
     id: TexId.ICE_CRYSTAL,
-    normalStrength: 2.2,
+    normalStrength: 3.6,
     evalPixel: (_x, _y, u, v) => {
-      const facet = periodicFbm(u, v, 8, 4, 2222);
-      const streak = Math.sin((u * 3 + v * 5) * Math.PI + facet * 4) * 0.5 + 0.5;
+      const major = periodicCrystalFacets(u, v, 5, 2203);
+      const minor = periodicCrystalFacets(u + 0.23, v + 0.41, 12, 2239);
+      const fbmDepth = periodicFbm(u, v, 5, 4, 2267);
+      const fbmCrack = periodicFbm(u, v, 8, 3, 2281);
+      const internalVein = 1 - smoothstep(0, 0.052, Math.abs(fbmCrack - 0.5));
+      const facetSeam = 1 - smoothstep(0, 0.075, major.edge);
+      const minorSeam = 1 - smoothstep(0, 0.055, minor.edge);
+      const fracture = Math.min(1, facetSeam * 0.9 + internalVein * 0.75 + minorSeam * 0.35);
+      const frostRim = (1 - smoothstep(0.015, 0.14, major.edge)) * (0.5 + fbmDepth * 0.5);
+      const h = 0.5 + major.slope * 0.44 + minor.slope * 0.18 + (fbmDepth - 0.5) * 0.1 - facetSeam * 0.24 + frostRim * 0.08;
+      const facetTone = major.cellId * 0.6 + fbmDepth * 0.4;
+      let r = 82 + facetTone * 62;
+      let g2 = 158 + facetTone * 54;
+      let b = 206 + facetTone * 38;
+      const deepTeal = internalVein * (1 - facetSeam) * 0.45;
+      r *= 1 - deepTeal * 0.4;
+      g2 *= 1 - deepTeal * 0.15;
+      const rimBoost = Math.min(1, facetSeam * 0.78 + frostRim * 0.52 + internalVein * 0.42);
+      r = r * (1 - rimBoost) + 236 * rimBoost;
+      g2 = g2 * (1 - rimBoost) + 248 * rimBoost;
+      b = b * (1 - rimBoost) + 255 * rimBoost;
+      const glint = smoothstep(0.45, 0.9, major.slope + 0.5);
+      const rough = Math.max(0.04, 0.05 + (1 - glint) * 0.06 + frostRim * 0.42 + internalVein * 0.16);
       return {
-        r: 215 + streak * 35,
-        g: 238 + streak * 17,
-        b: 255,
-        h: 0.4 + facet * 0.35 + streak * 0.15,
-        rough: 0.08 + (1 - streak) * 0.1,
-        metal: 0.06,
-        ao: 0.95,
-        emissive: 0.06 * streak
+        r,
+        g: g2,
+        b,
+        h,
+        rough,
+        metal: 0.12 * (1 - frostRim * 0.7),
+        ao: 0.88 + glint * 0.12 - facetSeam * 0.18,
+        emissive: 0.02 + fracture * 0.07 + glint * 0.04
       };
     }
   };
@@ -7155,21 +7592,27 @@
   // src/rendering/textures/materials/interiorWall.ts
   var interiorWallMaterial = {
     id: TexId.INTERIOR_WALL,
-    normalStrength: 1.6,
+    normalStrength: 1.9,
     evalPixel: (_x, _y, u, v) => {
-      const stripe = Math.floor(u * 8) % 2 === 0 ? 1 : 0;
-      const motif = Math.sin(u * Math.PI * 16) * Math.cos(v * Math.PI * 10) * 0.5 + 0.5;
-      const trim = v < 0.05 || v > 0.95 ? 1 : 0;
-      const h = 0.35 + motif * 0.28 + trim * 0.2;
-      const base = trim ? v < 0.018 || v > 0.982 ? 196 : 250 : 236 + stripe * 8 + motif * 10;
+      const macroWash = periodicFbm(u, v, 4, 3, 1103);
+      const trowelDiagA = periodicFbm(u + v, v, 6, 3, 1117);
+      const trowelDiagB = periodicFbm(u, v - u, 8, 2, 1123);
+      const fineStucco = periodicFbm(u, v, 24, 2, 1129);
+      const trowel = trowelDiagA * 0.6 + trowelDiagB * 0.4;
+      const tonalVar = (macroWash - 0.5) * 24 + (trowel - 0.5) * 18 + (fineStucco - 0.5) * 10;
+      const r = 230 + tonalVar;
+      const g2 = 221 + tonalVar * 0.95;
+      const b = 205 + tonalVar * 0.88;
+      const h = 0.36 + trowel * 0.34 + fineStucco * 0.14;
+      const rough = 0.6 + (1 - trowel) * 0.18 + (fineStucco - 0.5) * 0.08;
       return {
-        r: base,
-        g: base - 2,
-        b: base - 6,
+        r,
+        g: g2,
+        b,
         h,
-        rough: 0.52 - motif * 0.14,
-        metal: trim ? 0.12 : 0,
-        ao: 0.92 + motif * 0.08,
+        rough,
+        metal: 0,
+        ao: 0.84 + trowel * 0.14,
         emissive: 0
       };
     }
@@ -7178,74 +7621,224 @@
   // src/rendering/textures/materials/logWall.ts
   var logWallMaterial = {
     id: TexId.LOG_WALL,
-    normalStrength: 3.2,
+    normalStrength: 3.6,
     evalPixel: (_x, _y, u, v) => {
       const logs = 6;
       const logIdx = Math.floor(v * logs);
       const ly = v * logs % 1;
-      const cy = (ly - 0.5) * 2;
-      const cyl = Math.sqrt(Math.max(0, 1 - cy * cy));
-      const grain = Math.sin(u * Math.PI * 6 + logIdx * 2.1 + periodicFbm(u, v, 8, 3, 505) * 3.5);
-      const isChink = ly < 0.06 || ly > 0.94;
-      const h = isChink ? 0.06 : 0.2 + cyl * 0.72 + grain * 0.04;
-      const vCol = isChink ? 128 : 178 + cyl * 62 + grain * 10;
+      const logTone = (hash2d(logIdx, 1, 503) - 0.5) * 20;
+      const logWarm = (hash2d(logIdx, 4, 509) - 0.5) * 8;
+      const chinkWidth = 0.095;
+      const distFromEdge = Math.min(ly, 1 - ly);
+      const chinkMask = 1 - smoothstep(chinkWidth - 0.025, chinkWidth + 0.025, distFromEdge);
+      const cy = Math.max(-1, Math.min(1, (ly - 0.5) / (0.5 - chinkWidth * 0.85)));
+      const cylRaw = Math.sqrt(Math.max(0, 1 - cy * cy));
+      const hewnNoise = periodicFbm(u, v * 3, 6, 2, 523);
+      const cyl = cylRaw * 0.86 + smoothstep(0.15, 0.85, cylRaw) * 0.14 + (hewnNoise - 0.5) * 0.05;
+      let knotInfluence = 0;
+      let knotCore = 0;
+      for (let k = 0; k < 2; k++) {
+        const knotU = (hash2d(logIdx, 7 + k * 5, 541) + k * 0.48) % 1;
+        const knotV = 0.26 + hash2d(logIdx, 9 + k * 5, 547) * 0.48;
+        let du = Math.abs(u - knotU);
+        if (du > 0.5) du = 1 - du;
+        const dv = (ly - knotV) * 0.38;
+        const knotDist = Math.hypot(du * 1.25, dv);
+        knotInfluence = Math.max(knotInfluence, 1 - smoothstep(0.018, 0.125, knotDist));
+        knotCore = Math.max(knotCore, 1 - smoothstep(0.014, 0.052, knotDist));
+      }
+      const grainWarp = periodicFbm(u, v * 3, 8, 4, 505) * 3.6 + knotInfluence * 3;
+      const rings = Math.sin((ly * 5.5 + grainWarp) * Math.PI * 2);
+      const fineFibers = periodicFbm(u * 2, v * 6, 12, 3, 557);
+      const splitField = periodicFbm(u, v * 12, 8, 3, 563);
+      const barkSplit = smoothstep(0.72, 0.86, splitField) * (1 - chinkMask);
+      const edgeLip = smoothstep(chinkWidth - 0.01, chinkWidth + 0.07, distFromEdge);
+      const logH = 0.16 + edgeLip * 0.16 + cyl * 0.58 + rings * 0.045 + (fineFibers - 0.5) * 0.08 - barkSplit * 0.14 - knotCore * 0.09;
+      const logCol = 168 + edgeLip * 22 + cyl * 46 + logTone + rings * 11 + (fineFibers - 0.5) * 18 - knotCore * 44 - barkSplit * 30;
+      const logRough = Math.max(
+        0.44,
+        Math.min(0.88, 0.64 - cyl * 0.14 + (0.5 - fineFibers) * 0.12 + knotCore * 0.14 + barkSplit * 0.2)
+      );
+      const logAo = Math.max(0.46, Math.min(1, 0.5 + edgeLip * 0.22 + cyl * 0.28 - barkSplit * 0.24 - knotCore * 0.12));
+      const mortarGrain = periodicFbm(u * 2, v * 4, 16, 3, 521);
+      const chinkCenter = 1 - Math.abs(distFromEdge / chinkWidth - 0.5) * 2;
+      const creaseShadow = smoothstep(0, 0.7, Math.max(0, chinkCenter));
+      const mVal = 170 + creaseShadow * 38 + (mortarGrain - 0.5) * 24;
+      const mH = 0.06 + creaseShadow * 0.1 + mortarGrain * 0.07;
+      const mAo = 0.38 + creaseShadow * 0.26;
+      const r = (logCol + logWarm) * (1 - chinkMask) + (mVal + 4) * chinkMask;
+      const g2 = logCol * 0.94 * (1 - chinkMask) + mVal * chinkMask;
+      const b = (logCol * 0.84 - logWarm * 0.4) * (1 - chinkMask) + (mVal - 8) * chinkMask;
+      const h = logH * (1 - chinkMask) + mH * chinkMask;
+      const rough = logRough * (1 - chinkMask) + 0.9 * chinkMask;
+      const ao = logAo * (1 - chinkMask) + mAo * chinkMask;
       return {
-        r: vCol,
-        g: vCol * 0.95,
-        b: vCol * 0.88,
+        r,
+        g: g2,
+        b,
         h,
-        rough: isChink ? 0.88 : 0.62 - cyl * 0.12,
+        rough,
         metal: 0,
-        ao: isChink ? 0.44 : 0.68 + cyl * 0.32,
+        ao,
         emissive: 0
       };
     }
   };
 
   // src/rendering/textures/materials/metalBrushed.ts
+  function anisoNoise(u, v, px, py, seed) {
+    const fx = (u * px % px + px) % px;
+    const fy = (v * py % py + py) % py;
+    const ix = Math.floor(fx);
+    const iy = Math.floor(fy);
+    const tx = fx - ix;
+    const ty = fy - iy;
+    const sx = tx * tx * (3 - 2 * tx);
+    const sy = ty * ty * (3 - 2 * ty);
+    const ix1 = (ix + 1) % px;
+    const iy1 = (iy + 1) % py;
+    const v00 = hash2d(ix, iy, seed);
+    const v10 = hash2d(ix1, iy, seed);
+    const v01 = hash2d(ix, iy1, seed);
+    const v11 = hash2d(ix1, iy1, seed);
+    const vx0 = v00 + (v10 - v00) * sx;
+    const vx1 = v01 + (v11 - v01) * sx;
+    return vx0 + (vx1 - vx0) * sy;
+  }
   var metalBrushedMaterial = {
     id: TexId.METAL_BRUSHED,
-    normalStrength: 1.3,
+    normalStrength: 2.4,
     evalPixel: (_x, _y, u, v) => {
-      const brush = periodicFbm(u * 0.4, v * 4, 16, 3, 2121);
-      const sheen = 228 + (brush - 0.5) * 32;
+      const brushCoarse = anisoNoise(u, v, 4, 48, 2121);
+      const brushMed = anisoNoise(u, v, 8, 96, 2129);
+      const brushFine = anisoNoise(u, v, 16, 192, 2137);
+      const brush = brushCoarse * 0.42 + brushMed * 0.36 + brushFine * 0.22;
+      const scratchField = anisoNoise(u + v * 0.06, v, 6, 144, 2143);
+      const scratchCross = anisoNoise(u - v * 0.09, v, 8, 128, 2161);
+      const scratch = Math.max(
+        smoothstep(0.78, 0.94, scratchField),
+        smoothstep(0.84, 0.96, scratchCross) * 0.75
+      );
+      const patina = periodicFbm(u, v, 6, 3, 2153);
+      const microWear = periodicFbm(u, v, 24, 2, 2179);
+      const edgeDist = Math.min(u, 1 - u, v, 1 - v);
+      const chamferPatina = 1 - smoothstep(0, 0.075, edgeDist);
+      const base = 212 + (brush - 0.5) * 44 + scratch * 24 - (1 - patina) * 24 - chamferPatina * 26 + (microWear - 0.5) * 8;
+      const h = 0.5 + (brush - 0.5) * 0.22 - scratch * 0.14 + (patina - 0.5) * 0.06 - chamferPatina * 0.12;
+      const rough = 0.3 + (1 - brush) * 0.14 + (1 - patina) * 0.12 + chamferPatina * 0.14 - scratch * 0.1;
       return {
-        r: sheen,
-        g: sheen,
-        b: sheen + 4,
-        h: 0.5 + brush * 0.12,
-        rough: 0.2 + brush * 0.12,
-        metal: 0.9,
-        ao: 0.92 + brush * 0.08,
+        r: Math.max(150, Math.min(242, base)),
+        g: Math.max(152, Math.min(244, base + 2)),
+        b: Math.max(156, Math.min(248, base + 6 - chamferPatina * 8)),
+        h,
+        rough: Math.max(0.22, Math.min(0.56, rough)),
+        metal: Math.max(0.76, 0.92 - chamferPatina * 0.12 - (1 - patina) * 0.06),
+        ao: Math.max(0.76, 0.92 + (brush - 0.5) * 0.08 - chamferPatina * 0.16),
         emissive: 0
       };
     }
   };
 
   // src/rendering/textures/materials/pineFoliage.ts
+  function evalNeedleLayer(u, v, gridX, gridY, seed, heightBias) {
+    const gx = u * gridX;
+    const gy = v * gridY;
+    const ix = Math.floor(gx);
+    const iy = Math.floor(gy);
+    const fx = gx - ix;
+    const fy = gy - iy;
+    let bestH = 0;
+    let bestNeedle = 0;
+    let bestTip = 0;
+    let bestStem = 0;
+    let bestVar = 0.5;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const cx = ((ix + dx) % gridX + gridX) % gridX;
+        const cy = ((iy + dy) % gridY + gridY) % gridY;
+        const ox = 0.18 + hash2d(cx, cy, seed) * 0.64;
+        const oy = 0.15 + hash2d(cx, cy, seed + 13) * 0.55;
+        const rx = fx - (dx + ox);
+        const ry = fy - (dy + oy);
+        const dirBias = (hash2d(cx, cy, seed + 29) - 0.5) * 0.55;
+        const lx = rx - ry * dirBias * 0.25;
+        const ly = ry * 0.85;
+        const dist = Math.hypot(lx, ly);
+        const angle = Math.atan2(ly, lx);
+        const needleFreq = 16 + Math.floor(hash2d(cx, cy, seed + 41) * 10);
+        const phase = hash2d(cx, cy, seed + 53) * Math.PI * 2;
+        const strandA = Math.sin(angle * needleFreq + phase) * 0.5 + 0.5;
+        const strandB = Math.sin(angle * (needleFreq * 1.7) - phase * 1.3) * 0.5 + 0.5;
+        const needleStrand = strandA * 0.65 + strandB * 0.35;
+        const baseRadius = 0.68 + hash2d(cx, cy, seed + 67) * 0.24;
+        const maxR = baseRadius * (0.76 + needleStrand * 0.34);
+        if (dist < maxR) {
+          const normR = dist / maxR;
+          const feather = 1 - smoothstep(0.68, 1, normR);
+          const tuftProfile = Math.sin(normR * Math.PI * 0.85) * 0.55 + (1 - normR) * 0.45;
+          const cellH = (heightBias + hash2d(cx, cy, seed + 79) * 0.22) * feather * (0.55 + tuftProfile * 0.45) + needleStrand * 0.14 * feather;
+          if (cellH > bestH) {
+            bestH = cellH;
+            bestNeedle = needleStrand;
+            bestTip = smoothstep(0.58, 0.94, normR) * smoothstep(0.35, 0.85, needleStrand);
+            bestStem = 1 - smoothstep(0.08, 0.42, normR);
+            bestVar = hash2d(cx, cy, seed + 97);
+          }
+        }
+      }
+    }
+    return {
+      height: bestH,
+      needle: bestNeedle,
+      tipFactor: bestTip,
+      stemShadow: bestStem,
+      variation: bestVar
+    };
+  }
   var pineFoliageMaterial = {
     id: TexId.PINE_FOLIAGE,
-    normalStrength: 2.6,
+    normalStrength: 2.75,
     evalPixel: (_x, _y, u, v) => {
-      const rows = 5;
-      const row = Math.floor(v * rows);
-      const ry = v * rows % 1;
-      const ox = (u * 4 + row % 2 * 0.5) % 1;
-      const dx = (ox - 0.5) * 2;
-      const scallop = 0.78 - dx * dx * 0.36;
-      const needle = Math.sin(Math.atan2(ry, dx) * 22) * 0.5 + 0.5;
-      const isUnderShadow = ry > scallop && ry < scallop + 0.12;
-      const isSnowTip = ry > scallop - 0.16 && ry <= scallop;
-      const h = isUnderShadow ? 0.1 : 0.35 + (1 - ry) * 0.4 + needle * 0.14 + (isSnowTip ? 0.12 : 0);
-      const shade = isUnderShadow ? 148 : isSnowTip ? 250 : 216 + needle * 22;
+      const back = evalNeedleLayer(u, v, 5, 5, 1201, 0.46);
+      const mid = evalNeedleLayer(u + 0.31, v + 0.17, 7, 7, 1237, 0.66);
+      const front = evalNeedleLayer(u + 0.63, v + 0.51, 9, 9, 1279, 0.82);
+      const fineNoise = periodicFbm(u, v, 24, 2, 1291);
+      const frostCluster = periodicFbm(u, v, 4, 3, 1297);
+      let top = back;
+      let secondH = 0;
+      if (mid.height > top.height) {
+        secondH = top.height;
+        top = mid;
+      } else {
+        secondH = mid.height;
+      }
+      if (front.height > top.height) {
+        secondH = top.height;
+        top = front;
+      } else if (front.height > secondH) {
+        secondH = front.height;
+      }
+      const h = Math.min(1, top.height + fineNoise * 0.08);
+      const underShadow = smoothstep(0.18, 0.68, top.height);
+      const creviceAO = 0.38 + underShadow * 0.44 + top.needle * 0.14 - top.stemShadow * 0.16;
+      const ao = Math.max(0.32, Math.min(1, creviceAO + (top.height - secondH) * 0.12));
+      const frostMask = smoothstep(0.38, 0.78, top.tipFactor * (0.65 + frostCluster * 0.7));
+      const baseShade = 152 + underShadow * 54 + top.needle * 24 + (top.variation - 0.5) * 18;
+      const stemDarken = top.stemShadow * 28;
+      const nr = baseShade - stemDarken;
+      const ng = baseShade + 6 - stemDarken * 0.85;
+      const nb = baseShade - 4 - stemDarken * 0.6;
+      const r = nr * (1 - frostMask) + 236 * frostMask;
+      const g2 = ng * (1 - frostMask) + 242 * frostMask;
+      const b = nb * (1 - frostMask) + 250 * frostMask;
       return {
-        r: shade,
-        g: shade,
-        b: shade + (isSnowTip ? 5 : 0),
+        r,
+        g: g2,
+        b,
         h,
-        rough: isSnowTip ? 0.42 : 0.68,
+        rough: 0.72 - top.needle * 0.08 - frostMask * 0.28,
         metal: 0,
-        ao: isUnderShadow ? 0.42 : 0.85 + needle * 0.15,
+        ao,
         emissive: 0
       };
     }
@@ -7254,31 +7847,53 @@
   // src/rendering/textures/materials/roofSlate.ts
   var roofSlateMaterial = {
     id: TexId.ROOF_SLATE,
-    normalStrength: 2.7,
+    normalStrength: 3.8,
     evalPixel: (_x, _y, u, v) => {
       const rows = 8;
       const cols = 4;
-      const row = Math.floor(v * rows);
-      const ry = v * rows % 1;
-      const uShift = (u * cols + row % 2 * 0.5) % cols;
+      const wobble = (periodicFbm(u, v, 16, 2, 401) - 0.5) * 0.05;
+      const vWob = (v + wobble * 0.12 + 1) % 1;
+      const uWob = (u + wobble * 0.08 + 1) % 1;
+      const row = Math.floor(vWob * rows);
+      const ry = vWob * rows % 1;
+      const uShift = (uWob * cols + row % 2 * 0.5) % cols;
       const col = Math.floor(uShift);
       const rx = uShift - col;
+      const dxCenter = (rx - 0.5) * 2;
+      const scallopDrop = 0.11 * (dxCenter * dxCenter);
+      const effRy = ry - scallopDrop;
       const seamX = Math.min(rx, 1 - rx);
       const tileRand = hash2d(col, row, 404);
-      const noise = periodicFbm(u, v, 12, 3, 409);
-      const isGap = ry < 0.08 || seamX < 0.035;
-      const frostLip = smoothstep(0.76, 0.96, ry) * (0.4 + 0.6 * noise);
-      const h = isGap ? 0.05 : 0.25 + ry * 0.55 + noise * 0.15 + frostLip * 0.12;
-      const base = 185 + (tileRand - 0.5) * 32 + noise * 18;
-      const shade = isGap ? 118 : base + frostLip * 55;
+      const tileTint = (hash2d(col, row, 419) - 0.5) * 18;
+      const tileRoughOff = (hash2d(col, row, 431) - 0.5) * 0.1;
+      const cleavage = periodicFbm(u, v * 2, 12, 4, 409);
+      const microGrain = periodicFbm(u * 2, v * 2, 16, 3, 421);
+      const mossNoise = periodicFbm(u, v, 8, 3, 433);
+      const isBottomGap = effRy < 0.085;
+      const isSideGap = seamX < 0.04;
+      const isGap = isBottomGap || isSideGap;
+      const bevelX = smoothstep(0.04, 0.12, seamX);
+      const bevelBottom = smoothstep(0.085, 0.22, effRy);
+      const bevelTop = 1 - smoothstep(0.9, 1, ry);
+      const bevel = Math.min(bevelX, bevelBottom);
+      const frostLip = smoothstep(0.7, 0.94, ry) * smoothstep(0.32, 0.76, cleavage);
+      const mossPatch = smoothstep(0.56, 0.82, mossNoise) * (1 - smoothstep(0.2, 0.58, ry)) * smoothstep(0.35, 0.72, tileRand);
+      const h = isGap ? 0.03 + microGrain * 0.04 : 0.2 + bevel * 0.28 + ry * 0.38 + (cleavage - 0.5) * 0.16 + (microGrain - 0.5) * 0.07 + frostLip * 0.06;
+      const base = 178 + (tileRand - 0.5) * 38 + (cleavage - 0.5) * 26 + (microGrain - 0.5) * 12;
+      const shade = isGap ? 116 + microGrain * 12 : base + frostLip * 26 - (1 - bevelTop) * 18;
+      const r = shade + tileTint * 0.45 - mossPatch * 18 + frostLip * 6;
+      const g2 = shade + 3 + mossPatch * 14 + frostLip * 8;
+      const b = shade + 12 - tileTint * 0.35 - mossPatch * 14 + frostLip * 12;
+      const rough = isGap ? 0.92 : Math.max(0.56, Math.min(0.88, 0.68 + tileRoughOff + (1 - bevel) * 0.14 - frostLip * 0.06 + mossPatch * 0.16));
+      const ao = isGap ? 0.32 : Math.max(0.46, Math.min(1, 0.56 + bevel * 0.24 + ry * 0.2));
       return {
-        r: shade,
-        g: shade + 5 + frostLip * 8,
-        b: shade + 16 + frostLip * 14,
+        r,
+        g: g2,
+        b,
         h,
-        rough: isGap ? 0.82 : 0.38 - frostLip * 0.12,
+        rough,
         metal: 0,
-        ao: isGap ? 0.45 : 0.78 + ry * 0.22,
+        ao,
         emissive: 0
       };
     }
@@ -7287,21 +7902,34 @@
   // src/rendering/textures/materials/snow.ts
   var snowMaterial = {
     id: TexId.SNOW,
-    normalStrength: 0.6,
+    normalStrength: 1.6,
     evalPixel: (x, y, u, v) => {
-      const drift = Math.sin(u * Math.PI * 2 + Math.sin(v * Math.PI * 2) * 0.85) * 0.25 + periodicFbm(u, v, 4, 4, 101) * 0.55;
-      const fine = periodicFbm(u, v, 16, 2, 107) * 0.2;
-      const h = drift + fine;
-      const grain = hash2d(x, y, 109) > 0.985 ? 10 : 0;
-      const shadowTint = smoothstep(0.25, 0.72, h);
+      const warpU = periodicFbm(u, v, 2, 3, 101) * 0.22;
+      const warpV = periodicFbm(u, v, 2, 3, 103) * 0.22;
+      const broadDrift = periodicFbm(u + warpU, v + warpV, 3, 4, 107);
+      const ripplePhaseA = (u * 2 + v + warpU * 2.4) * Math.PI * 2;
+      const ripplePhaseB = (u * 4 - v * 2 + warpV * 1.8) * Math.PI * 2;
+      const windWave = Math.pow(Math.sin(ripplePhaseA) * 0.5 + 0.5, 1.55) * 0.36 + (Math.sin(ripplePhaseB) * 0.5 + 0.5) * 0.1;
+      const powder = periodicFbm(u, v, 24, 3, 113);
+      const h = broadDrift * 0.44 + windWave + powder * 0.14;
+      const glintFine = hash2d(x, y, 127);
+      const glintMed = hash2d(x >> 1, y >> 1, 131);
+      const isSparkle = glintFine > 0.986 || glintMed > 0.99 && glintFine > 0.65;
+      const sparkle = isSparkle ? 1 : 0;
+      const crest = smoothstep(0.24, 0.78, h);
+      const trough = 1 - crest;
+      const lavenderVar = 0.6 + 0.4 * periodicFbm(u, v, 3, 2, 137);
+      const r = 188 + crest * 48 - trough * lavenderVar * 10 + sparkle * 14;
+      const g2 = 204 + crest * 36 - trough * lavenderVar * 8 + sparkle * 12;
+      const b = 232 + crest * 12 + sparkle * 8;
       return {
-        r: 226 + shadowTint * 29 + grain,
-        g: 236 + shadowTint * 19 + grain,
-        b: 252 + shadowTint * 3,
-        h,
-        rough: 0.38 + (1 - shadowTint) * 0.14,
+        r,
+        g: g2,
+        b,
+        h: h + sparkle * 0.04,
+        rough: isSparkle ? 0.06 : 0.4 + trough * 0.24 + (powder - 0.5) * 0.1,
         metal: 0,
-        ao: 0.88 + shadowTint * 0.12,
+        ao: 0.76 + crest * 0.24,
         emissive: 0
       };
     }
@@ -7310,17 +7938,27 @@
   // src/rendering/textures/materials/solid.ts
   var solidMaterial = {
     id: TexId.SOLID,
-    normalStrength: 0.35,
+    normalStrength: 1.35,
     evalPixel: (_x, _y, u, v) => {
-      const micro = periodicFbm(u, v, 8, 3, 10) * 0.04;
+      const wash = periodicFbm(u, v, 4, 3, 10);
+      const stipple = periodicFbm(u, v, 16, 3, 17);
+      const tooth = periodicFbm(u, v, 48, 2, 29);
+      const strokeA = periodicFbm(u + v * 0.5, v, 8, 2, 41);
+      const strokeB = periodicFbm(u, v - u * 0.5, 12, 2, 53);
+      const brush = strokeA * 0.6 + strokeB * 0.4;
+      const base = 239 + (wash - 0.5) * 9 + (brush - 0.5) * 7 + (tooth - 0.5) * 5;
+      const warmShift = (wash - 0.5) * 3.5;
+      const h = 0.44 + (wash - 0.5) * 0.12 + (brush - 0.5) * 0.1 + (stipple - 0.5) * 0.09 + (tooth - 0.5) * 0.05;
+      const rough = 0.62 + (stipple - 0.5) * 0.14 + (brush - 0.5) * 0.08 - (wash - 0.5) * 0.05;
+      const ao = 0.94 + (wash - 0.5) * 0.06 + (stipple - 0.5) * 0.05;
       return {
-        r: 255,
-        g: 255,
-        b: 255,
-        h: micro,
-        rough: 0.56,
+        r: Math.min(248, base + warmShift),
+        g: Math.min(248, base + warmShift * 0.35),
+        b: Math.min(248, base - warmShift * 0.7),
+        h,
+        rough: Math.max(0.5, Math.min(0.76, rough)),
         metal: 0,
-        ao: 0.96 + micro * 0.5,
+        ao: Math.max(0.88, Math.min(1, ao)),
         emissive: 0
       };
     }
@@ -7329,63 +7967,109 @@
   // src/rendering/textures/materials/stoneFloor.ts
   var stoneFloorMaterial = {
     id: TexId.STONE_FLOOR,
-    normalStrength: 2.5,
+    normalStrength: 2.9,
     evalPixel: (_x, _y, u, v) => {
-      const n = 4;
-      const gx = u * n;
-      const gy = v * n;
-      const col = Math.floor(gx);
-      const row = Math.floor(gy);
-      const tx = gx - col;
-      const ty = gy - row;
-      const isGrout = tx < 0.06 || ty < 0.06;
-      const marble = periodicFbm(u, v, 8, 4, 909);
+      const rows = 4;
+      const cols = 4;
+      const wobX = (periodicFbm(u, v, 12, 2, 901) - 0.5) * 0.022;
+      const wobY = (periodicFbm(u, v, 12, 2, 907) - 0.5) * 0.022;
+      const uWob = (u + wobX + 1) % 1;
+      const vWob = (v + wobY + 1) % 1;
+      const row = Math.floor(vWob * rows);
+      const ty = vWob * rows % 1;
+      const uShift = (uWob * cols + row % 2 * 0.5) % cols;
+      const col = Math.floor(uShift);
+      const tx = uShift - col;
+      const groutW = 0.055;
+      const isGrout = tx < groutW || ty < groutW;
+      const stoneMacro = periodicFbm(u, v, 8, 4, 909);
+      const mineralNoise = periodicFbm(u * 2, v * 2, 16, 3, 929);
       if (isGrout) {
+        const gVal = 148 + (mineralNoise - 0.5) * 18;
         return {
-          r: 136,
-          g: 134,
-          b: 130,
-          h: 0.1,
+          r: gVal + 2,
+          g: gVal,
+          b: gVal - 3,
+          h: 0.08 + mineralNoise * 0.06,
           rough: 0.88,
           metal: 0,
-          ao: 0.52,
+          ao: 0.48 + mineralNoise * 0.08,
           emissive: 0
         };
       }
-      const bx = smoothstep(0.06, 0.14, tx) * (1 - smoothstep(0.92, 1, tx));
-      const by = smoothstep(0.06, 0.14, ty) * (1 - smoothstep(0.92, 1, ty));
+      const bx = smoothstep(groutW, groutW + 0.085, tx) * (1 - smoothstep(0.915, 1, tx));
+      const by = smoothstep(groutW, groutW + 0.085, ty) * (1 - smoothstep(0.915, 1, ty));
       const bevel = Math.min(bx, by);
-      const checker = (row + col) % 2 === 0 ? 236 : 218;
-      const shade = checker + (marble - 0.5) * 24;
+      const slabTone = (hash2d(col, row, 941) - 0.5) * 22;
+      const slabWarm = (hash2d(col, row, 947) - 0.5) * 6;
+      const centerDist = Math.hypot(tx - 0.52, ty - 0.52);
+      const wornSheen = 1 - smoothstep(0.12, 0.48, centerDist);
+      const brightFleck = smoothstep(0.73, 0.84, mineralNoise) * 14;
+      const darkFleck = (1 - smoothstep(0.18, 0.28, mineralNoise)) * 14;
+      const h = 0.28 + bevel * 0.44 + stoneMacro * 0.14 + (mineralNoise - 0.5) * 0.05;
+      const shade = 216 + slabTone + (stoneMacro - 0.5) * 22 + brightFleck - darkFleck - (1 - bevel) * 12;
+      const rough = Math.max(
+        0.32,
+        Math.min(0.78, 0.52 - wornSheen * 0.14 + (1 - bevel) * 0.2 + (0.5 - mineralNoise) * 0.08)
+      );
+      const ao = Math.max(0.64, Math.min(1, 0.68 + bevel * 0.32));
       return {
-        r: shade,
+        r: shade + slabWarm,
         g: shade,
-        b: shade + 3,
-        h: 0.3 + bevel * 0.42 + marble * 0.15,
-        rough: 0.46 + (1 - bevel) * 0.18,
+        b: shade + 2 - slabWarm * 0.5,
+        h,
+        rough,
         metal: 0,
-        ao: 0.72 + bevel * 0.28,
+        ao,
         emissive: 0
       };
     }
   };
 
   // src/rendering/textures/materials/velvetFur.ts
+  function anisoNoise2(u, v, px, py, seed) {
+    const fx = (u * px % px + px) % px;
+    const fy = (v * py % py + py) % py;
+    const ix = Math.floor(fx);
+    const iy = Math.floor(fy);
+    const tx = fx - ix;
+    const ty = fy - iy;
+    const sx = tx * tx * (3 - 2 * tx);
+    const sy = ty * ty * (3 - 2 * ty);
+    const ix1 = (ix + 1) % px;
+    const iy1 = (iy + 1) % py;
+    const v00 = hash2d(ix, iy, seed);
+    const v10 = hash2d(ix1, iy, seed);
+    const v01 = hash2d(ix, iy1, seed);
+    const v11 = hash2d(ix1, iy1, seed);
+    const vx0 = v00 + (v10 - v00) * sx;
+    const vx1 = v01 + (v11 - v01) * sx;
+    return vx0 + (vx1 - vx0) * sy;
+  }
   var velvetFurMaterial = {
     id: TexId.VELVET_FUR,
-    normalStrength: 0.45,
+    normalStrength: 2.8,
     evalPixel: (_x, _y, u, v) => {
-      const pile = periodicFbm(u, v, 16, 4, 2323);
-      const tuft = periodicFbm(u, v, 6, 3, 2329);
-      const shade = 222 + pile * 24 + tuft * 10;
+      const tuft = periodicFbm(u, v, 8, 3, 2311);
+      const clump = smoothstep(0.22, 0.82, tuft);
+      const warpU = (periodicFbm(u, v, 10, 2, 2323) - 0.5) * 0.08;
+      const warpV = (periodicFbm(u, v, 10, 2, 2333) - 0.5) * 0.06;
+      const fiberA = anisoNoise2(u + warpU, v + warpV, 48, 14, 2341);
+      const fiberB = anisoNoise2(u - warpU * 0.7, v + warpV * 0.9, 96, 28, 2351);
+      const microFuzz = periodicFbm(u, v, 64, 2, 2363);
+      const nap = fiberA * 0.45 + fiberB * 0.35 + microFuzz * 0.2;
+      const shade = 176 + clump * 34 + nap * 36;
+      const h = 0.14 + clump * 0.38 + nap * 0.44;
+      const rough = 0.98 - nap * 0.1 - clump * 0.04;
+      const ao = 0.54 + clump * 0.3 + nap * 0.16;
       return {
-        r: shade,
-        g: shade,
-        b: shade,
-        h: 0.35 + pile * 0.4 + tuft * 0.25,
-        rough: 0.84 - pile * 0.12,
+        r: Math.min(248, shade),
+        g: Math.min(248, shade),
+        b: Math.min(248, shade),
+        h,
+        rough: Math.max(0.84, Math.min(0.98, rough)),
         metal: 0,
-        ao: 0.72 + tuft * 0.28,
+        ao: Math.max(0.52, Math.min(1, ao)),
         emissive: 0
       };
     }
@@ -7394,34 +8078,83 @@
   // src/rendering/textures/materials/windowGlow.ts
   var windowGlowMaterial = {
     id: TexId.WINDOW_GLOW,
-    normalStrength: 2.2,
+    normalStrength: 2.6,
     evalPixel: (_x, _y, u, v) => {
-      const isFrame = u < 0.07 || u > 0.93 || v < 0.07 || v > 0.93;
-      const isMullion = Math.abs(u - 0.5) < 0.032 || Math.abs(v - 0.5) < 0.032;
+      const edgeDist = Math.min(u, 1 - u, v, 1 - v);
+      const mullionX = Math.abs(u - 0.5);
+      const mullionY = Math.abs(v - 0.5);
+      const frameOuter = 0.078;
+      const frameBevel = 0.102;
+      const mullionHalf = 0.026;
+      const mullionBevel = 0.036;
+      const isFrame = edgeDist < frameBevel;
+      const isMullion = mullionX < mullionBevel || mullionY < mullionBevel;
       if (isFrame || isMullion) {
+        const grain = periodicFbm(u * 2, v * 8, 8, 3, 1601);
+        const micro = periodicFbm(u, v, 24, 2, 1607);
+        if (isFrame) {
+          const bevelT = smoothstep(frameBevel, frameOuter, edgeDist);
+          const chamferRidge = Math.sin(bevelT * Math.PI) * 0.08;
+          const innerCrevice = smoothstep(frameOuter, frameBevel, edgeDist);
+          const woodShade = 0.82 + grain * 0.28 + (micro - 0.5) * 0.1;
+          return {
+            r: 74 * woodShade * (1 - innerCrevice * 0.25),
+            g: 51 * woodShade * (1 - innerCrevice * 0.25),
+            b: 35 * woodShade * (1 - innerCrevice * 0.22),
+            h: 0.72 + bevelT * 0.18 + chamferRidge + grain * 0.04,
+            rough: 0.44 + (1 - grain) * 0.16,
+            metal: 0.04,
+            ao: 0.88 - innerCrevice * 0.28 + grain * 0.06,
+            emissive: 0
+          };
+        }
+        const mDist = Math.min(mullionX, mullionY);
+        const mProfile = smoothstep(mullionBevel, mullionHalf * 0.4, mDist);
+        const leadSheen = 0.85 + micro * 0.22;
         return {
-          r: 72,
-          g: 50,
-          b: 36,
-          h: 0.78,
-          rough: 0.48,
-          metal: 0,
-          ao: 0.82,
+          r: 58 * leadSheen,
+          g: 45 * leadSheen,
+          b: 38 * leadSheen,
+          h: 0.62 + mProfile * 0.2,
+          rough: 0.36 + (1 - mProfile) * 0.14,
+          metal: 0.32,
+          ao: 0.74 + mProfile * 0.18,
           emissive: 0
         };
       }
-      const dist = Math.hypot(u - 0.5, v - 0.5) / 0.6;
-      const warmth = Math.max(0.35, 1 - dist * 0.45);
-      const frostCorner = smoothstep(0.6, 1, dist) * 0.25;
+      const paneU = u < 0.5 ? (u - 0.29) / 0.19 : (u - 0.71) / 0.19;
+      const paneV = v < 0.5 ? (v - 0.29) / 0.19 : (v - 0.71) / 0.19;
+      const paneEdge = Math.max(Math.abs(paneU), Math.abs(paneV));
+      const paneCorner = Math.hypot(paneU, paneV) * 0.72;
+      const glassWave = periodicFbm(u, v, 6, 3, 1613);
+      const frostNoise = periodicFbm(u, v, 16, 4, 1621);
+      const frostSparkle = periodicFbm(u, v, 40, 2, 1637);
+      const hearthDist = Math.hypot((u - 0.5) * 1.15, (v - 0.62) * 1.05);
+      const hearthWarmth = Math.max(0.28, 1 - hearthDist * 0.78);
+      const glowPulse = hearthWarmth * (0.9 + glassWave * 0.18);
+      const frostMask = smoothstep(0.58, 1.08, paneCorner + (frostNoise - 0.5) * 0.42);
+      const edgeFrost = smoothstep(0.76, 1.02, paneEdge + (frostNoise - 0.5) * 0.25) * 0.65;
+      const frost = Math.min(1, Math.max(frostMask, edgeFrost));
+      const warmR = 255;
+      const warmG = 168 + glowPulse * 72;
+      const warmB = 64 + glowPulse * 78;
+      const frostR = 218 + frostSparkle * 34;
+      const frostG = 232 + frostSparkle * 22;
+      const frostB = 248 + frostSparkle * 7;
+      const r = warmR * (1 - frost * 0.42) + frostR * (frost * 0.42);
+      const g2 = warmG * (1 - frost * 0.45) + frostG * (frost * 0.45);
+      const b = warmB * (1 - frost * 0.62) + frostB * (frost * 0.62);
+      const paneCrevice = smoothstep(0.84, 1, paneEdge);
+      const ao = 1 - paneCrevice * 0.24;
       return {
-        r: 255,
-        g: 215 * warmth + 36,
-        b: 120 * warmth + frostCorner * 110,
-        h: 0.25,
-        rough: 0.14,
+        r: r * (1 - paneCrevice * 0.18),
+        g: g2 * (1 - paneCrevice * 0.2),
+        b: b * (1 - paneCrevice * 0.16),
+        h: 0.24 + (glassWave - 0.5) * 0.06 + frost * (0.06 + frostSparkle * 0.05),
+        rough: 0.12 + frost * 0.44 + (1 - glassWave) * 0.04,
         metal: 0,
-        ao: 1,
-        emissive: 0.82 * warmth + 0.18
+        ao,
+        emissive: Math.max(0.22, (0.52 + glowPulse * 0.38) * (1 - frost * 0.48) * (1 - paneCrevice * 0.35))
       };
     }
   };
@@ -7429,41 +8162,86 @@
   // src/rendering/textures/materials/woodFloor.ts
   var woodFloorMaterial = {
     id: TexId.WOOD_FLOOR,
-    normalStrength: 1.9,
+    normalStrength: 2.1,
     evalPixel: (_x, _y, u, v) => {
-      const planksY = 8;
+      const planksY = 6;
       const row = Math.floor(v * planksY);
       const ry = v * planksY % 1;
-      const uShift = (u * 2 + row % 2 * 0.5) % 2;
-      const col = Math.floor(uShift);
-      const rx = uShift - col;
-      const isSeam = ry < 0.05 || rx < 0.025;
+      const rowOffset = (row * 0.37 + hash2d(row, 3, 801) * 0.26) % 1;
+      const uScaled = u * 2 + rowOffset;
+      const col = Math.floor(uScaled) % 2;
+      const rx = uScaled - Math.floor(uScaled);
+      const edgeY = Math.min(ry, 1 - ry);
+      const edgeX = Math.min(rx, 1 - rx);
+      const seamY = 0.022;
+      const seamX = 0.011;
+      const bevelY = smoothstep(seamY, seamY + 0.045, edgeY);
+      const bevelX = smoothstep(seamX, seamX + 0.022, edgeX);
+      const bevel = Math.min(bevelX, bevelY);
+      const plankSeed = col + row * 7;
       const toneRnd = hash2d(col, row, 808);
-      const woodWave = Math.sin(
-        Math.hypot((rx - 0.5) * 1.8, (ry - 0.5) * 4.5) * 16 + periodicFbm(u * 2, v * 4, 8, 3, 811) * 4
-      );
-      if (isSeam) {
+      const warmRnd = hash2d(col, row, 819);
+      const polishRnd = hash2d(col, row, 827);
+      if (edgeY < seamY || edgeX < seamX) {
+        const dust = periodicFbm(u * 4, v * 4, 8, 2, 833);
         return {
-          r: 132,
-          g: 112,
-          b: 92,
-          h: 0.06,
-          rough: 0.82,
+          r: 96 + dust * 22,
+          g: 78 + dust * 18,
+          b: 62 + dust * 14,
+          h: 0.04 + dust * 0.03,
+          rough: 0.84,
           metal: 0,
-          ao: 0.45,
+          ao: 0.38,
           emissive: 0
         };
       }
-      const h = 0.4 + woodWave * 0.04;
-      const base = 224 + (toneRnd - 0.5) * 24 + woodWave * 8;
+      const warp = periodicFbm(u * 2 + plankSeed * 0.13, v * 6, 8, 3, 811 + plankSeed % 5);
+      const fineFiber = periodicFbm(u * 3, v * 24, 12, 2, 841);
+      const archCenterX = 0.3 + hash2d(col, row, 853) * 0.4;
+      const archCenterY = 0.25 + hash2d(col, row, 863) * 0.5;
+      const ringDist = Math.hypot((rx - archCenterX) * 1.35, (ry - archCenterY) * 4.8);
+      const grainWave = Math.sin(ringDist * 18 + warp * 5.2);
+      const grain = grainWave * 0.5 + 0.5;
+      const pore = smoothstep(0, 0.28, grain);
+      const pegY1 = 0.24;
+      const pegY2 = 0.76;
+      const pegDistL = Math.min(
+        Math.hypot((rx - 0.055) * 2, (ry - pegY1) * 1),
+        Math.hypot((rx - 0.055) * 2, (ry - pegY2) * 1)
+      );
+      const pegDistR = Math.min(
+        Math.hypot((rx - 0.945) * 2, (ry - pegY1) * 1),
+        Math.hypot((rx - 0.945) * 2, (ry - pegY2) * 1)
+      );
+      const pegDist = Math.min(pegDistL, pegDistR);
+      const isPeg = pegDist < 0.052;
+      const pegRim = smoothstep(0.036, 0.052, pegDist);
+      const plankShift = (toneRnd - 0.5) * 28;
+      const grainShade = (grain - 0.5) * 22 + (fineFiber - 0.5) * 14;
+      const bevelShade = 0.84 + bevel * 0.16;
+      let r = (224 + plankShift + grainShade + (warmRnd - 0.5) * 10) * bevelShade;
+      let g2 = (208 + plankShift * 0.94 + grainShade * 0.92) * bevelShade;
+      let b = (186 + plankShift * 0.84 + grainShade * 0.82 - (warmRnd - 0.5) * 8) * bevelShade;
+      let h = 0.22 + bevel * 0.44 + grain * 0.055 + fineFiber * 0.025;
+      let rough = 0.22 + (1 - pore) * 0.11 + (1 - bevel) * 0.22 + polishRnd * 0.08;
+      let ao = 0.62 + bevel * 0.34 - (1 - pore) * 0.04;
+      if (isPeg) {
+        const pegTone = 0.62 + (1 - pegRim) * 0.16;
+        r *= pegTone;
+        g2 *= pegTone * 0.95;
+        b *= pegTone * 0.9;
+        h = 0.56 - pegRim * 0.14;
+        rough = 0.48 + pegRim * 0.2;
+        ao = 0.72 - pegRim * 0.16;
+      }
       return {
-        r: base,
-        g: base * 0.96,
-        b: base * 0.9,
+        r,
+        g: g2,
+        b,
         h,
-        rough: 0.24 + Math.abs(woodWave) * 0.08,
+        rough,
         metal: 0,
-        ao: 0.92,
+        ao,
         emissive: 0
       };
     }
@@ -7472,21 +8250,39 @@
   // src/rendering/textures/materials/woodGrain.ts
   var woodGrainMaterial = {
     id: TexId.WOOD_GRAIN,
-    normalStrength: 0.9,
+    normalStrength: 1.05,
     evalPixel: (_x, _y, u, v) => {
-      const fbm = periodicFbm(u * 0.5, v * 2, 8, 3, 1313);
-      const streak = Math.sin((v * 14 + fbm * 2.6) * Math.PI);
-      const fine = periodicFbm(u, v * 4, 16, 2, 1321);
-      const h = 0.45 + streak * 0.12 + fine * 0.1;
-      const val = 224 + streak * 14 + (fine - 0.5) * 18;
+      const warpLow = periodicFbm(u, v, 3, 3, 1301);
+      const warpMed = periodicFbm(u, v * 2, 6, 3, 1313);
+      const ringCoord = v * 10 + warpLow * 2.1 + (warpMed - 0.5) * 0.9;
+      const ringWave = Math.sin(ringCoord * Math.PI * 2) * 0.5 + 0.5;
+      const latewood = Math.pow(ringWave, 1.85);
+      const ringEdge = smoothstep(0.62, 0.92, ringWave) * (1 - smoothstep(0.92, 1, ringWave));
+      const fiberFine = periodicFbm(u, v * 10, 16, 3, 1327);
+      const poreStreaks = periodicFbm(u * 2, v * 24, 16, 2, 1341);
+      const poreDip = smoothstep(0.68, 0.92, poreStreaks);
+      const heartwood = periodicFbm(u, v, 2, 2, 1361);
+      const h = 0.5 + latewood * 0.14 + ringEdge * 0.05 + (fiberFine - 0.5) * 0.12 - poreDip * 0.09;
+      const earlyR = 238 + (heartwood - 0.5) * 12;
+      const earlyG = 222 + (heartwood - 0.5) * 11;
+      const earlyB = 196 + (heartwood - 0.5) * 10;
+      const lateR = 198 + (heartwood - 0.5) * 10;
+      const lateG = 176 + (heartwood - 0.5) * 9;
+      const lateB = 146 + (heartwood - 0.5) * 8;
+      const grainMix = latewood * 0.78 + ringEdge * 0.22;
+      const fiberShift = (fiberFine - 0.5) * 14 - poreDip * 14;
+      const r = earlyR * (1 - grainMix) + lateR * grainMix + fiberShift;
+      const g2 = earlyG * (1 - grainMix) + lateG * grainMix + fiberShift * 0.92;
+      const b = earlyB * (1 - grainMix) + lateB * grainMix + fiberShift * 0.82;
+      const rough = 0.3 + (1 - latewood) * 0.12 + poreDip * 0.12 + (1 - fiberFine) * 0.04;
       return {
-        r: val,
-        g: val * 0.95,
-        b: val * 0.88,
+        r,
+        g: g2,
+        b,
         h,
-        rough: 0.34 + (0.5 - streak * 0.5) * 0.14,
+        rough,
         metal: 0,
-        ao: 0.9 + streak * 0.08,
+        ao: 0.96 - latewood * 0.07 - poreDip * 0.1,
         emissive: 0
       };
     }

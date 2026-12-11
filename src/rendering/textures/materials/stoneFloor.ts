@@ -1,45 +1,77 @@
-import { MaterialTileDefinition, periodicFbm, smoothstep, TexId } from '../atlasCore';
+import { hash2d, MaterialTileDefinition, periodicFbm, smoothstep, TexId } from '../atlasCore';
 
 export const stoneFloorMaterial: MaterialTileDefinition = {
   id: TexId.STONE_FLOOR,
-  normalStrength: 2.5,
+  normalStrength: 2.9,
   evalPixel: (_x, _y, u, v) => {
-    const n = 4;
-    const gx = u * n;
-    const gy = v * n;
-    const col = Math.floor(gx);
-    const row = Math.floor(gy);
-    const tx = gx - col;
-    const ty = gy - row;
-    const isGrout = tx < 0.06 || ty < 0.06;
-    const marble = periodicFbm(u, v, 8, 4, 909);
+    const rows = 4;
+    const cols = 4;
+
+    // Gentle organic hand-cut flagstone edge wobble
+    const wobX = (periodicFbm(u, v, 12, 2, 901) - 0.5) * 0.022;
+    const wobY = (periodicFbm(u, v, 12, 2, 907) - 0.5) * 0.022;
+    const uWob = (u + wobX + 1) % 1;
+    const vWob = (v + wobY + 1) % 1;
+
+    const row = Math.floor(vWob * rows);
+    const ty = (vWob * rows) % 1;
+    // Running-bond ashlar stagger for natural carved flagstone courtyard look
+    const uShift = (uWob * cols + (row % 2) * 0.5) % cols;
+    const col = Math.floor(uShift);
+    const tx = uShift - col;
+
+    const groutW = 0.055;
+    const isGrout = tx < groutW || ty < groutW;
+
+    const stoneMacro = periodicFbm(u, v, 8, 4, 909);
+    const mineralNoise = periodicFbm(u * 2, v * 2, 16, 3, 929);
 
     if (isGrout) {
+      const gVal = 148 + (mineralNoise - 0.5) * 18;
       return {
-        r: 136,
-        g: 134,
-        b: 130,
-        h: 0.1,
+        r: gVal + 2,
+        g: gVal,
+        b: gVal - 3,
+        h: 0.08 + mineralNoise * 0.06,
         rough: 0.88,
         metal: 0,
-        ao: 0.52,
+        ao: 0.48 + mineralNoise * 0.08,
         emissive: 0,
       };
     }
 
-    const bx = smoothstep(0.06, 0.14, tx) * (1 - smoothstep(0.92, 1.0, tx));
-    const by = smoothstep(0.06, 0.14, ty) * (1 - smoothstep(0.92, 1.0, ty));
+    // Beveled flagstone edges
+    const bx = smoothstep(groutW, groutW + 0.085, tx) * (1 - smoothstep(0.915, 1.0, tx));
+    const by = smoothstep(groutW, groutW + 0.085, ty) * (1 - smoothstep(0.915, 1.0, ty));
     const bevel = Math.min(bx, by);
-    const checker = (row + col) % 2 === 0 ? 236 : 218;
-    const shade = checker + (marble - 0.5) * 24;
+
+    // Subtle per-slab variation & worn center sheen
+    const slabTone = (hash2d(col, row, 941) - 0.5) * 22;
+    const slabWarm = (hash2d(col, row, 947) - 0.5) * 6;
+    const centerDist = Math.hypot(tx - 0.52, ty - 0.52);
+    const wornSheen = 1 - smoothstep(0.12, 0.48, centerDist);
+
+    // Subtle mineral flecks (quartz highlights + tiny dark mica specks)
+    const brightFleck = smoothstep(0.73, 0.84, mineralNoise) * 14;
+    const darkFleck = (1 - smoothstep(0.18, 0.28, mineralNoise)) * 14;
+
+    const h = 0.28 + bevel * 0.44 + stoneMacro * 0.14 + (mineralNoise - 0.5) * 0.05;
+    const shade = 216 + slabTone + (stoneMacro - 0.5) * 22 + brightFleck - darkFleck - (1 - bevel) * 12;
+
+    const rough = Math.max(
+      0.32,
+      Math.min(0.78, 0.52 - wornSheen * 0.14 + (1 - bevel) * 0.2 + (0.5 - mineralNoise) * 0.08)
+    );
+    const ao = Math.max(0.64, Math.min(1.0, 0.68 + bevel * 0.32));
+
     return {
-      r: shade,
+      r: shade + slabWarm,
       g: shade,
-      b: shade + 3,
-      h: 0.3 + bevel * 0.42 + marble * 0.15,
-      rough: 0.46 + (1 - bevel) * 0.18,
+      b: shade + 2 - slabWarm * 0.5,
+      h,
+      rough,
       metal: 0,
-      ao: 0.72 + bevel * 0.28,
+      ao,
       emissive: 0,
     };
   },
