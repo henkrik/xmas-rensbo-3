@@ -10,6 +10,7 @@ import {
 import { TexId } from '../../textures3d';
 import { addHumanoid3D, CharacterColors3D } from '../entities/humanoid';
 import { DynamicSceneMeshes, MeshBuilder, PointLight3D, rgb } from '../meshBuilder';
+import { getSceneOverride } from '../../sceneOverride';
 import { addDroppedWeapons3D } from '../pickups/droppedWeapons';
 import { addMedkit3D } from '../pickups/medkit';
 import { addProjectilesAndCombatFx3D } from '../vfx/projectiles';
@@ -22,6 +23,10 @@ export function buildDynamicSceneMeshes(
   state: GameState,
   cameraDistance?: number
 ): DynamicSceneMeshes {
+  const override = getSceneOverride();
+  if (override) {
+    return override.dynamicScene;
+  }
   const opaque = new MeshBuilder();
   const translucent = new MeshBuilder();
   const pointLights: PointLight3D[] = [];

@@ -9,7 +9,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "generate-assets": "node scripts/generate-assets.mjs && python3 scripts/generate-portraits.py",
-    "export": "npm run typecheck && node scripts/export-docs.mjs"
+    "export": "npm run typecheck && node scripts/export-docs.mjs",
+    "snap": "node scripts/snapshot.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.21.5",

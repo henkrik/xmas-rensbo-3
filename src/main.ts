@@ -10,8 +10,22 @@ import { attachDebugConsole } from './core/debugConsole';
 import { initSecretSantaDB } from './core/secretSantaDB';
 import secretText from '../inspiration/secret.txt';
 import { cyclePlayerEquipmentSlot } from './entities/player';
-import { createCamera3D, updateCamera3D } from './rendering/math3d';
+import {
+  buildStudioScene,
+  computeTurntablePose,
+  STUDIO_ASSET_IDS,
+  StudioBuildResult,
+} from './rendering/assetStudio';
+import {
+  applyCameraOverride,
+  CameraPose,
+  DEBUG_SHOT_PRESETS,
+  openAllLevelDoorsForInspection,
+  parseCamQueryParam,
+} from './rendering/debugCamera';
+import { createCamera3D, updateCamera3D, Vec3 } from './rendering/math3d';
 import { renderGame, shouldShowEquipmentHud } from './rendering/renderer';
+import { setSceneOverride } from './rendering/sceneOverride';
 import { Hardware3DRenderer, WebGL3DRenderer } from './rendering/webglRenderer';
 import { WebGPURenderer } from './rendering/webgpuRenderer';
 import {
@@ -391,7 +405,58 @@ async function startGame(): Promise<void> {
     },
   });
 
-  const initialLevelId = parseLevelQueryParam(searchParams.get('level'));
+  const shotParam = searchParams.get('shot');
+  const shotPreset = shotParam ? DEBUG_SHOT_PRESETS[shotParam] : undefined;
+  const camParamPose = parseCamQueryParam(searchParams.get('cam'));
+  const studioParam = searchParams.get('studio');
+  const skyParam = searchParams.get('sky');
+  const timeParamRaw = searchParams.get('t');
+  const parsedTime = timeParamRaw !== null ? Number(timeParamRaw) : NaN;
+  const frozenTime: number | null = Number.isFinite(parsedTime)
+    ? parsedTime
+    : studioParam
+      ? 1.5
+      : null;
+  const isNoHud =
+    searchParams.get('nohud') === '1' ||
+    searchParams.get('nohud') === 'true' ||
+    Boolean(studioParam && searchParams.get('nohud') !== '0');
+  const shouldOpenDoors =
+    searchParams.get('openDoors') === '1' ||
+    searchParams.get('openDoors') === 'true' ||
+    Boolean(shotPreset?.openDoors);
+
+  let studioResult: StudioBuildResult | null = null;
+  let studioYawDeg =
+    searchParams.has('yaw') && Number.isFinite(Number(searchParams.get('yaw')))
+      ? Number(searchParams.get('yaw'))
+      : studioParam === 'materials'
+        ? 0
+        : 42;
+  let studioPitchDeg = 20;
+  let studioDistMul =
+    searchParams.has('dist') && Number.isFinite(Number(searchParams.get('dist')))
+      ? Number(searchParams.get('dist'))
+      : 1.0;
+
+  if (studioParam) {
+    studioResult = buildStudioScene(studioParam, frozenTime ?? 1.5);
+    setSceneOverride(studioResult.override);
+    studioPitchDeg =
+      searchParams.has('pitch') && Number.isFinite(Number(searchParams.get('pitch')))
+        ? Number(searchParams.get('pitch'))
+        : studioResult.defaultPitchDeg;
+  } else {
+    setSceneOverride(null);
+  }
+
+  const initialLevelId = studioParam
+    ? skyParam === 'dark'
+      ? 'level-basement'
+      : 'level-outside'
+    : shotPreset
+      ? shotPreset.levelId
+      : parseLevelQueryParam(searchParams.get('level'));
   const hasLevelOverride = searchParams.has('level');
 
   const isDebug = searchParams.has('debug');
@@ -400,14 +465,17 @@ async function startGame(): Promise<void> {
 
   const state = createGameState({
     isMobile: isMobileDevice,
-    showIntroDialogue: !hasLevelOverride,
+    showIntroDialogue: !hasLevelOverride && !shotPreset && !camParamPose && !studioParam,
     initialLevelId,
-    levelParamOverride: hasLevelOverride,
+    levelParamOverride: hasLevelOverride || Boolean(shotPreset || studioParam),
     debug: isDebug,
     cheat: isCheat,
     giveUpSorry: isGiveUpSorry,
     secretSantaDB,
   });
+  if (shouldOpenDoors) {
+    openAllLevelDoorsForInspection(state);
+  }
   state.joystickActive = isMobileDevice;
 
   if (mobileActionBtn) {
@@ -492,6 +560,69 @@ async function startGame(): Promise<void> {
   let fpsFrameCount = 0;
   let fpsAccumSeconds = 0;
   let currentFps = 0;
+  let activeCamOverride: CameraPose | null =
+    camParamPose ?? (shotPreset ? shotPreset.getPose() : null);
+  let snapFramesAfterChange = 0;
+
+  const markSnapPending = (): void => {
+    snapFramesAfterChange = 0;
+    if (typeof window !== 'undefined') {
+      (window as unknown as Record<string, unknown>).__SNAP_READY__ = false;
+    }
+  };
+  markSnapPending();
+
+  if (typeof window !== 'undefined') {
+    const win = window as unknown as Record<string, unknown>;
+    win.__setStudioAngle = (yawDeg: number, pitchDeg: number, distMul = 1.0): void => {
+      studioYawDeg = yawDeg;
+      studioPitchDeg = pitchDeg;
+      studioDistMul = distMul;
+      if (studioResult) {
+        activeCamOverride = computeTurntablePose(
+          studioResult.bounds,
+          studioYawDeg,
+          studioPitchDeg,
+          studioDistMul
+        );
+      }
+      markSnapPending();
+    };
+    win.__setSnapCamera = (eye: Vec3, target: Vec3, fovDeg = 55): void => {
+      activeCamOverride = { eye: { ...eye }, target: { ...target }, fovDeg };
+      markSnapPending();
+    };
+
+    if (studioParam) {
+      window.addEventListener('keydown', (e) => {
+        if (!studioResult) return;
+        if (e.key === 'ArrowLeft') {
+          studioYawDeg -= 8;
+        } else if (e.key === 'ArrowRight') {
+          studioYawDeg += 8;
+        } else if (e.key === 'ArrowUp') {
+          studioPitchDeg = Math.min(78, studioPitchDeg + 6);
+        } else if (e.key === 'ArrowDown') {
+          studioPitchDeg = Math.max(-5, studioPitchDeg - 6);
+        } else if (e.key === '=' || e.key === '+') {
+          studioDistMul = Math.max(0.45, studioDistMul * 0.9);
+        } else if (e.key === '-') {
+          studioDistMul = Math.min(2.5, studioDistMul * 1.12);
+        } else if (e.key === ' ') {
+          const idx = STUDIO_ASSET_IDS.indexOf(studioResult.id as (typeof STUDIO_ASSET_IDS)[number]);
+          const nextId = STUDIO_ASSET_IDS[(idx + 1) % STUDIO_ASSET_IDS.length];
+          studioResult = buildStudioScene(nextId, frozenTime ?? 1.5);
+          setSceneOverride(studioResult.override);
+          studioPitchDeg = studioResult.defaultPitchDeg;
+          state.mapVersion += 1;
+        } else {
+          return;
+        }
+        e.preventDefault();
+        markSnapPending();
+      });
+    }
+  }
 
   function frame(now: number): void {
     applyViewportLayout(false);
@@ -520,9 +651,61 @@ async function startGame(): Promise<void> {
     const isJoystickShown = joystickEnabled || (joystick?.isVisible() ?? false) || (leftJoystick?.isVisible() ?? false);
     state.joystickActive = isJoystickShown;
 
-    updateGameState(state, input, dtSeconds);
-    updateCamera3D(camera3d, state, input, dtSeconds, canvas!.width / canvas!.height);
-    renderGame(ctx!, state, assets, { webgpuRenderer, camera3d });
+    if (frozenTime !== null) {
+      state.elapsedTime = frozenTime;
+    } else if (!studioResult) {
+      updateGameState(state, input, dtSeconds);
+    }
+
+    const aspect = canvas!.width / Math.max(1, canvas!.height);
+    if (studioResult) {
+      const pose = computeTurntablePose(
+        studioResult.bounds,
+        studioYawDeg,
+        studioPitchDeg,
+        studioDistMul
+      );
+      applyCameraOverride(camera3d, pose.eye, pose.target, aspect, pose.fovDeg);
+    } else if (activeCamOverride) {
+      applyCameraOverride(
+        camera3d,
+        activeCamOverride.eye,
+        activeCamOverride.target,
+        aspect,
+        activeCamOverride.fovDeg ?? 55
+      );
+    } else {
+      updateCamera3D(camera3d, state, input, dtSeconds, aspect);
+    }
+
+    renderGame(ctx!, state, assets, {
+      webgpuRenderer,
+      camera3d,
+      hideHud: isNoHud,
+    });
+
+    snapFramesAfterChange += 1;
+    if (snapFramesAfterChange >= 2 && typeof window !== 'undefined') {
+      const win = window as unknown as Record<string, unknown>;
+      win.__SNAP_READY__ = true;
+      win.__SNAP_META__ = {
+        renderer:
+          webgpuRenderer instanceof WebGPURenderer
+            ? 'webgpu'
+            : webgpuRenderer
+              ? 'webgl2'
+              : 'canvas2d',
+        mode: studioResult ? 'studio' : shotPreset ? 'shot' : activeCamOverride ? 'cam' : 'game',
+        id: studioResult?.id ?? shotPreset?.id ?? state.currentLevelId,
+        label: studioResult?.label ?? shotPreset?.label ?? state.currentLevelId,
+        levelId: state.currentLevelId,
+        bounds: studioResult?.bounds ?? null,
+        vertexCount: studioResult?.bounds.vertexCount ?? null,
+        triangleCount: studioResult?.bounds.triangleCount ?? null,
+        width: canvas!.width,
+        height: canvas!.height,
+      };
+    }
 
     // Sync mobile action button visibility and text with nearby interactable
     if (mobileActionBtn) {

@@ -10,6 +10,7 @@ import { GameState } from '../world/gameState';
 import { LevelId } from '../world/levels/types';
 import { TileMap } from '../world/tilemap';
 import { MeshBuilder, MeshData } from './models/meshBuilder';
+import { getSceneOverride } from './sceneOverride';
 import { buildBasementStaticMesh } from './models/levels/basementLevel';
 import { buildOutsideStaticMesh } from './models/levels/outsideLevel';
 import { buildPeopleStaticMesh } from './models/levels/peopleLevel';
@@ -46,6 +47,10 @@ export function getStaticLevelMesh(
   map: TileMap,
   state?: GameState
 ): MeshData {
+  const override = getSceneOverride();
+  if (override) {
+    return override.staticMesh;
+  }
   const version = state?.mapVersion ?? 0;
   const cached = staticMeshCache.get(levelId);
   if (cached && cached.version === version && cached.map === map) {

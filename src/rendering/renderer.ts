@@ -64,6 +64,7 @@ import { Hardware3DRenderer } from './webglRenderer';
 export interface Render3DOptions {
   webgpuRenderer?: Hardware3DRenderer | null;
   camera3d?: Camera3D;
+  hideHud?: boolean;
 }
 
 export interface Camera {
@@ -2724,6 +2725,9 @@ export function renderGame(
     }
 
     // 2D HUD overlay on top of the 3D scene (NPC Billboards, Health Bar, Equipped Item, Dialogue, Interaction Prompts)
+    if (options?.hideHud) {
+      return;
+    }
     if (!state.worldFadedToBlack) {
       drawNpcBillboards3D(ctx, state, cam, assets);
       if (shouldShowHealthBar(state)) {
