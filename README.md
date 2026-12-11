@@ -1,4 +1,4 @@
-# Xmas Rensbo 2: The 3D-ening
+# Xmas Rensbo 3(D)!
 
 **[Play here](https://henkrik.github.io/xmas-rensbo-2/)**
 
