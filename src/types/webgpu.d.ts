@@ -17,6 +17,7 @@ type GPUTextureFormat =
   | 'bgra8unorm'
   | 'rgba8unorm'
   | 'rgba8unorm-srgb'
+  | 'rgba16float'
   | 'depth24plus'
   | 'depth24plus-stencil8'
   | 'depth32float';
@@ -233,6 +234,7 @@ interface GPUSamplerDescriptor {
   minFilter?: GPUFilterMode;
   mipmapFilter?: GPUMipmapFilterMode;
   maxAnisotropy?: number;
+  compare?: GPUCompareFunction;
 }
 
 interface GPUSampler {}

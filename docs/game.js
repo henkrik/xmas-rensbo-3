@@ -5204,6 +5204,14 @@
     }
     return dx < 0 ? "left" : "right";
   }
+  function mat4Identity() {
+    const m = new Float32Array(16);
+    m[0] = 1;
+    m[5] = 1;
+    m[10] = 1;
+    m[15] = 1;
+    return m;
+  }
   function mat4Perspective(fovYRadians, aspect, near, far) {
     const f = 1 / Math.tan(fovYRadians / 2);
     const rangeInv = 1 / (near - far);
@@ -5257,6 +5265,61 @@
       out[col * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3;
       out[col * 4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
     }
+    return out;
+  }
+  function mat4Ortho(left, right, bottom, top, near, far) {
+    const lr = 1 / (left - right);
+    const bt = 1 / (bottom - top);
+    const nf = 1 / (near - far);
+    const out = new Float32Array(16);
+    out[0] = -2 * lr;
+    out[5] = -2 * bt;
+    out[10] = nf;
+    out[12] = (left + right) * lr;
+    out[13] = (top + bottom) * bt;
+    out[14] = near * nf;
+    out[15] = 1;
+    return out;
+  }
+  function mat4Invert(m) {
+    const out = new Float32Array(16);
+    const m00 = m[0], m01 = m[1], m02 = m[2], m03 = m[3];
+    const m10 = m[4], m11 = m[5], m12 = m[6], m13 = m[7];
+    const m20 = m[8], m21 = m[9], m22 = m[10], m23 = m[11];
+    const m30 = m[12], m31 = m[13], m32 = m[14], m33 = m[15];
+    const b00 = m00 * m11 - m01 * m10;
+    const b01 = m00 * m12 - m02 * m10;
+    const b02 = m00 * m13 - m03 * m10;
+    const b03 = m01 * m12 - m02 * m11;
+    const b04 = m01 * m13 - m03 * m11;
+    const b05 = m02 * m13 - m03 * m12;
+    const b06 = m20 * m31 - m21 * m30;
+    const b07 = m20 * m32 - m22 * m30;
+    const b08 = m20 * m33 - m23 * m30;
+    const b09 = m21 * m32 - m22 * m31;
+    const b10 = m21 * m33 - m23 * m31;
+    const b11 = m22 * m33 - m23 * m32;
+    let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+    if (Math.abs(det) < 1e-10) {
+      return mat4Identity();
+    }
+    det = 1 / det;
+    out[0] = (m11 * b11 - m12 * b10 + m13 * b09) * det;
+    out[1] = (m02 * b10 - m01 * b11 - m03 * b09) * det;
+    out[2] = (m31 * b05 - m32 * b04 + m33 * b03) * det;
+    out[3] = (m22 * b04 - m21 * b05 - m23 * b03) * det;
+    out[4] = (m12 * b08 - m10 * b11 - m13 * b07) * det;
+    out[5] = (m00 * b11 - m02 * b08 + m03 * b07) * det;
+    out[6] = (m32 * b02 - m30 * b05 - m33 * b01) * det;
+    out[7] = (m20 * b05 - m22 * b02 + m23 * b01) * det;
+    out[8] = (m10 * b10 - m11 * b08 + m13 * b06) * det;
+    out[9] = (m01 * b08 - m00 * b10 - m03 * b06) * det;
+    out[10] = (m30 * b04 - m31 * b02 + m33 * b00) * det;
+    out[11] = (m21 * b02 - m20 * b04 - m23 * b00) * det;
+    out[12] = (m11 * b07 - m10 * b09 - m12 * b06) * det;
+    out[13] = (m00 * b09 - m01 * b07 + m02 * b06) * det;
+    out[14] = (m31 * b01 - m30 * b03 - m32 * b00) * det;
+    out[15] = (m20 * b03 - m21 * b01 + m22 * b00) * det;
     return out;
   }
   function projectWorldToScreen(pt, viewProj, viewportW, viewportH) {
@@ -9617,8 +9680,9 @@
 
   // src/rendering/textures3d.ts
   var ATLAS_COLS = 4;
-  var ATLAS_ROWS = 5;
+  var ATLAS_ROWS = 6;
   var TILE_RES = 256;
+  var TILE_COUNT = ATLAS_COLS * ATLAS_ROWS;
   var ATLAS_WIDTH = ATLAS_COLS * TILE_RES;
   var ATLAS_HEIGHT = ATLAS_ROWS * TILE_RES;
   var TexId = {
@@ -9641,7 +9705,11 @@
     WINDOW_GLOW: 16,
     BOOKSHELF: 17,
     CHESSBOARD: 18,
-    GIFT_WRAP: 19
+    GIFT_WRAP: 19,
+    EMISSIVE_GLOW: 20,
+    METAL_BRUSHED: 21,
+    ICE_CRYSTAL: 22,
+    VELVET_FUR: 23
   };
   function hash2d(ix, iy, seed = 0) {
     let n = ix * 374761393 + iy * 668265263 + seed * 1442695041;
@@ -9652,16 +9720,86 @@
     const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
     return t * t * (3 - 2 * t);
   }
-  function setTilePixel(data, tileId, x, y, r, g2, b, a = 255) {
+  function clampByte(v) {
+    return Math.max(0, Math.min(255, Math.round(v)));
+  }
+  function periodicNoise(x, y, period, seed) {
+    const fx = (x % period + period) % period;
+    const fy = (y % period + period) % period;
+    const ix = Math.floor(fx);
+    const iy = Math.floor(fy);
+    const tx = fx - ix;
+    const ty = fy - iy;
+    const sx = tx * tx * (3 - 2 * tx);
+    const sy = ty * ty * (3 - 2 * ty);
+    const ix1 = (ix + 1) % period;
+    const iy1 = (iy + 1) % period;
+    const v00 = hash2d(ix, iy, seed);
+    const v10 = hash2d(ix1, iy, seed);
+    const v01 = hash2d(ix, iy1, seed);
+    const v11 = hash2d(ix1, iy1, seed);
+    const vx0 = v00 + (v10 - v00) * sx;
+    const vx1 = v01 + (v11 - v01) * sx;
+    return vx0 + (vx1 - vx0) * sy;
+  }
+  function periodicFbm(u, v, baseFreq, octaves, seed) {
+    let sum = 0;
+    let amp = 0.5;
+    let norm = 0;
+    let freq = baseFreq;
+    for (let o = 0; o < octaves; o++) {
+      sum += amp * periodicNoise(u * freq, v * freq, freq, seed + o * 31);
+      norm += amp;
+      amp *= 0.5;
+      freq *= 2;
+    }
+    return sum / Math.max(1e-5, norm);
+  }
+  function writePixelToAtlas(buf, tileId, x, y, c0, c1, c2, c3) {
     const col = tileId % ATLAS_COLS;
     const row = Math.floor(tileId / ATLAS_COLS);
     const px = col * TILE_RES + (x & TILE_RES - 1);
     const py = row * TILE_RES + (y & TILE_RES - 1);
     const idx = (py * ATLAS_WIDTH + px) * 4;
-    data[idx] = Math.max(0, Math.min(255, Math.round(r)));
-    data[idx + 1] = Math.max(0, Math.min(255, Math.round(g2)));
-    data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
-    data[idx + 3] = Math.max(0, Math.min(255, Math.round(a)));
+    buf[idx] = clampByte(c0);
+    buf[idx + 1] = clampByte(c1);
+    buf[idx + 2] = clampByte(c2);
+    buf[idx + 3] = clampByte(c3);
+  }
+  function bakeTileNormals(normalData, tileId, heightField, strength) {
+    const mask = TILE_RES - 1;
+    const hAt = (x, y) => heightField[(y & mask) << 8 | x & mask];
+    for (let y = 0; y < TILE_RES; y++) {
+      for (let x = 0; x < TILE_RES; x++) {
+        const tl = hAt(x - 1, y - 1);
+        const t = hAt(x, y - 1);
+        const tr = hAt(x + 1, y - 1);
+        const l = hAt(x - 1, y);
+        const r = hAt(x + 1, y);
+        const bl = hAt(x - 1, y + 1);
+        const b = hAt(x, y + 1);
+        const br = hAt(x + 1, y + 1);
+        const dX = tr + 2 * r + br - (tl + 2 * l + bl);
+        const dY = bl + 2 * b + br - (tl + 2 * t + tr);
+        let nx = -dX * strength;
+        let ny = -dY * strength;
+        let nz = 1;
+        const invLen = 1 / Math.hypot(nx, ny, nz);
+        nx *= invLen;
+        ny *= invLen;
+        nz *= invLen;
+        writePixelToAtlas(
+          normalData,
+          tileId,
+          x,
+          y,
+          (nx * 0.5 + 0.5) * 255,
+          (ny * 0.5 + 0.5) * 255,
+          (nz * 0.5 + 0.5) * 255,
+          255
+        );
+      }
+    }
   }
   var cachedAtlas = null;
   function getProceduralTextureAtlas() {
@@ -9669,344 +9807,685 @@
       return cachedAtlas;
     }
     const data = new Uint8Array(ATLAS_WIDTH * ATLAS_HEIGHT * 4);
-    for (let y = 0; y < TILE_RES; y++) {
-      for (let x = 0; x < TILE_RES; x++) {
-        setTilePixel(data, TexId.SOLID, x, y, 255, 255, 255, 255);
-      }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      for (let x = 0; x < TILE_RES; x++) {
-        const u = x / TILE_RES * Math.PI * 2;
-        const v = y / TILE_RES * Math.PI * 2;
-        const swirl = Math.sin(u * 2 + Math.sin(v * 2) * 1.45) * 0.5 + Math.cos(v * 2 - Math.cos(u * 2) * 1.35) * 0.5;
-        const bandHi = smoothstep(0.42, 0.56, swirl);
-        const bandLo = 1 - smoothstep(-0.56, -0.4, swirl);
-        const sparkle = hash2d(x, y, 101) > 0.992 ? 12 : 0;
-        const r = 240 + bandHi * 15 - bandLo * 18 + sparkle;
-        const g2 = 245 + bandHi * 10 - bandLo * 12 + sparkle;
-        const b = 254 + bandHi * 1 - bandLo * 4;
-        setTilePixel(data, TexId.SNOW, x, y, r, g2, b, 255);
-      }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      for (let x = 0; x < TILE_RES; x++) {
-        const cellX = Math.floor(x / 16);
-        const cellY = Math.floor(y / 16);
-        const lx = (x % 16 - 8) / 8;
-        const ly = (y % 16 - 8) / 8;
-        const dist = Math.hypot(lx, ly);
-        const rnd = hash2d(cellX, cellY, 2);
-        const dome = Math.sqrt(Math.max(0, 1 - dist * dist));
-        const base = rnd > 0.65 ? 236 : rnd > 0.3 ? 208 : 190;
-        const rim = smoothstep(0.75, 0.92, dist);
-        const v = (base + dome * 22) * (1 - rim * 0.22);
-        setTilePixel(data, TexId.GRAVEL, x, y, v, v + 2, v + 7, 255);
-      }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      const plankRow = y % 32;
-      const plankIdx = Math.floor(y / 32);
-      for (let x = 0; x < TILE_RES; x++) {
-        const grain = Math.sin(x / TILE_RES * Math.PI * 8 + plankIdx * 1.7 + Math.sin(y * 0.15) * 0.8) * 5;
-        const bevel = plankRow / 32 * 10;
-        let v = 242 + bevel + grain;
-        if (plankRow < 3) {
-          v = 178 + plankRow * 12;
-        } else if (plankRow === 3 || plankRow === 4) {
-          v = 255;
-        }
-        setTilePixel(data, TexId.HOUSE_SIDING, x, y, v, v, v, 255);
-      }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      const row = Math.floor(y / 32);
-      const ry = y % 32;
-      for (let x = 0; x < TILE_RES; x++) {
-        const offsetX = (x + row % 2 * 32) % 64;
-        const cx = (offsetX - 32) / 32;
-        const arch = Math.sqrt(Math.max(0, 1 - cx * cx)) * 10;
-        const tileIdHash = hash2d(Math.floor((x + row % 2 * 32) / 64), row, 4);
-        let v = 224 + (tileIdHash - 0.5) * 26 + ry / 32 * 14;
-        if (ry < 3 || Math.abs(offsetX - 32) >= 30) {
-          v = 148;
-        } else if (ry > 25 - arch * 0.35) {
-          v = 252;
-        }
-        setTilePixel(data, TexId.ROOF_SLATE, x, y, v, v + 3, v + 8, 255);
-      }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      const ry = y % 42;
-      const logIdx = Math.floor(y / 42);
-      for (let x = 0; x < TILE_RES; x++) {
-        const normY = (ry - 21) / 21;
-        const cyl = Math.sqrt(Math.max(0, 1 - normY * normY));
-        const whorl = Math.sin(x / TILE_RES * Math.PI * 6 + logIdx * 2.3 + Math.sin(normY * 3) * 1.4) * 10;
-        let v = 172 + cyl * 74 + whorl;
-        if (ry <= 2 || ry >= 40) {
-          v = 118;
-        }
-        setTilePixel(data, TexId.LOG_WALL, x, y, v, v * 0.95, v * 0.88, 255);
-      }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      const row = Math.floor(y / 32);
-      const ry = y % 32;
-      for (let x = 0; x < TILE_RES; x++) {
-        const bx = (x + row % 2 * 32) % 64;
-        const brickId = Math.floor((x + row % 2 * 32) / 64);
-        const isMortar = ry < 4 || bx < 4;
-        if (isMortar) {
-          const m = 220 + (ry === 2 || bx === 2 ? -12 : 4);
-          setTilePixel(data, TexId.BRICK_RED, x, y, m, m - 4, m - 10, 255);
-        } else {
-          const rnd = hash2d(brickId, row, 6);
-          const bevel = ry < 7 || bx < 7 ? 14 : ry > 28 || bx > 60 ? -16 : 0;
-          const shade = (rnd > 0.65 ? 244 : rnd > 0.25 ? 224 : 202) + bevel;
-          setTilePixel(data, TexId.BRICK_RED, x, y, shade, shade * 0.85, shade * 0.8, 255);
-        }
-      }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      for (let x = 0; x < TILE_RES; x++) {
-        const rx = x % 32;
-        const grain = Math.sin(y / TILE_RES * Math.PI * 8 + Math.floor(x / 32)) * 4;
-        let v = 238 + grain;
-        if (rx < 3) {
-          v = 168;
-        } else if (rx >= 3 && rx <= 6) {
-          v = 255;
-        } else if (rx >= 22 && rx <= 24) {
-          v = 212;
-        }
-        setTilePixel(data, TexId.BLUE_SIDING, x, y, v, v, v, 255);
-      }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      const plankCol = Math.floor(y / 32);
-      const py = y % 32;
-      for (let x = 0; x < TILE_RES; x++) {
-        const jointX = (x + plankCol % 2 * 96) % 192;
-        const isSeam = py < 2 || jointX < 2;
-        if (isSeam) {
-          setTilePixel(data, TexId.WOOD_FLOOR, x, y, 156, 142, 128, 255);
-        } else {
-          const cathedral = Math.sin(
-            Math.hypot(x % 192 - 96, (py - 16) * 4.5) * 0.18 + plankCol * 1.7
-          ) * 9;
-          const bevel = py === 2 || jointX === 2 ? 10 : 0;
-          const plankTone = (plankCol % 3 === 0 ? 245 : plankCol % 3 === 1 ? 235 : 226) + cathedral + bevel;
-          setTilePixel(
-            data,
-            TexId.WOOD_FLOOR,
+    const normalData = new Uint8Array(ATLAS_WIDTH * ATLAS_HEIGHT * 4);
+    const materialData = new Uint8Array(ATLAS_WIDTH * ATLAS_HEIGHT * 4);
+    const heightField = new Float32Array(TILE_RES * TILE_RES);
+    const setTile = (tileId, normalStrength, fn) => {
+      for (let y = 0; y < TILE_RES; y++) {
+        const v = y / TILE_RES;
+        for (let x = 0; x < TILE_RES; x++) {
+          const u = x / TILE_RES;
+          const p = fn(x, y, u, v);
+          heightField[y * TILE_RES + x] = p.h;
+          writePixelToAtlas(data, tileId, x, y, p.r, p.g, p.b, p.a ?? 255);
+          writePixelToAtlas(
+            materialData,
+            tileId,
             x,
             y,
-            plankTone,
-            plankTone * 0.97,
-            plankTone * 0.93,
-            255
+            p.rough * 255,
+            (p.metal ?? 0) * 255,
+            (p.ao ?? 1) * 255,
+            (p.emissive ?? 0) * 255
           );
         }
       }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      const ty = y % 64;
-      const row = Math.floor(y / 64);
-      for (let x = 0; x < TILE_RES; x++) {
-        const tx = x % 64;
-        const col = Math.floor(x / 64);
-        if (tx < 3 || ty < 3) {
-          setTilePixel(data, TexId.STONE_FLOOR, x, y, 158, 154, 148, 255);
-        } else {
-          const bevel = tx < 7 || ty < 7 ? 14 : tx > 59 || ty > 59 ? -12 : 0;
-          const marble = Math.sin((x + y) * 0.08 + Math.sin(x * 0.05) * 2) * 5;
-          const checker = (row + col) % 2 === 0 ? 238 : 224;
-          const v = checker + bevel + marble;
-          setTilePixel(data, TexId.STONE_FLOOR, x, y, v, v, v, 255);
-        }
+      bakeTileNormals(normalData, tileId, heightField, normalStrength);
+    };
+    setTile(TexId.SOLID, 0.35, (_x, _y, u, v) => {
+      const micro = periodicFbm(u, v, 8, 3, 10) * 0.04;
+      return {
+        r: 255,
+        g: 255,
+        b: 255,
+        h: micro,
+        rough: 0.56,
+        metal: 0,
+        ao: 0.96 + micro * 0.5,
+        emissive: 0
+      };
+    });
+    setTile(TexId.SNOW, 0.6, (x, y, u, v) => {
+      const drift = Math.sin(u * Math.PI * 2 + Math.sin(v * Math.PI * 2) * 0.85) * 0.25 + periodicFbm(u, v, 4, 4, 101) * 0.55;
+      const fine = periodicFbm(u, v, 16, 2, 107) * 0.2;
+      const h = drift + fine;
+      const grain = hash2d(x, y, 109) > 0.985 ? 10 : 0;
+      const shadowTint = smoothstep(0.25, 0.72, h);
+      return {
+        r: 226 + shadowTint * 29 + grain,
+        g: 236 + shadowTint * 19 + grain,
+        b: 252 + shadowTint * 3,
+        h,
+        rough: 0.38 + (1 - shadowTint) * 0.14,
+        metal: 0,
+        ao: 0.88 + shadowTint * 0.12,
+        emissive: 0
+      };
+    });
+    setTile(TexId.GRAVEL, 0.95, (_x, _y, u, v) => {
+      const fbmCoarse = periodicFbm(u, v, 8, 3, 202);
+      const fbmFine = periodicFbm(u, v, 32, 3, 219);
+      const fbmFrost = periodicFbm(u, v, 4, 3, 233);
+      const grit = periodicNoise(u * 64, v * 64, 64, 241);
+      const h = fbmCoarse * 0.45 + fbmFine * 0.35 + grit * 0.2;
+      const frostMask = smoothstep(0.54, 0.78, fbmFrost) * 0.65;
+      const stoneShade = 132 + fbmCoarse * 48 + fbmFine * 26 + (grit - 0.5) * 28;
+      const r = stoneShade * (1 - frostMask) + 216 * frostMask;
+      const g2 = (stoneShade + 4) * (1 - frostMask) + 226 * frostMask;
+      const b = (stoneShade + 14) * (1 - frostMask) + 244 * frostMask;
+      return {
+        r,
+        g: g2,
+        b,
+        h,
+        rough: 0.68 - frostMask * 0.22,
+        metal: 0,
+        ao: 0.76 + fbmCoarse * 0.24,
+        emissive: 0
+      };
+    });
+    setTile(TexId.HOUSE_SIDING, 2.4, (_x, _y, u, v) => {
+      const planks = 8;
+      const py = v * planks % 1;
+      const plankIdx = Math.floor(v * planks);
+      const grain = periodicFbm(u * 2.5 + plankIdx * 0.17, v * 0.5, 8, 3, 303);
+      const lapShadow = smoothstep(0, 0.14, py);
+      const bevelEdge = smoothstep(0.92, 1, py);
+      const h = py * 0.68 + grain * 0.12 - bevelEdge * 0.2;
+      const val = 205 + lapShadow * 36 + grain * 14 - bevelEdge * 22;
+      return {
+        r: val,
+        g: val,
+        b: val - 2,
+        h,
+        rough: 0.44 + (1 - lapShadow) * 0.16,
+        metal: 0,
+        ao: 0.68 + lapShadow * 0.32,
+        emissive: 0
+      };
+    });
+    setTile(TexId.ROOF_SLATE, 2.7, (_x, _y, u, v) => {
+      const rows = 8;
+      const cols = 4;
+      const row = Math.floor(v * rows);
+      const ry = v * rows % 1;
+      const uShift = (u * cols + row % 2 * 0.5) % cols;
+      const col = Math.floor(uShift);
+      const rx = uShift - col;
+      const seamX = Math.min(rx, 1 - rx);
+      const tileRand = hash2d(col, row, 404);
+      const noise = periodicFbm(u, v, 12, 3, 409);
+      const isGap = ry < 0.08 || seamX < 0.035;
+      const frostLip = smoothstep(0.76, 0.96, ry) * (0.4 + 0.6 * noise);
+      const h = isGap ? 0.05 : 0.25 + ry * 0.55 + noise * 0.15 + frostLip * 0.12;
+      const base = 185 + (tileRand - 0.5) * 32 + noise * 18;
+      const shade = isGap ? 118 : base + frostLip * 55;
+      return {
+        r: shade,
+        g: shade + 5 + frostLip * 8,
+        b: shade + 16 + frostLip * 14,
+        h,
+        rough: isGap ? 0.82 : 0.38 - frostLip * 0.12,
+        metal: 0,
+        ao: isGap ? 0.45 : 0.78 + ry * 0.22,
+        emissive: 0
+      };
+    });
+    setTile(TexId.LOG_WALL, 3.2, (_x, _y, u, v) => {
+      const logs = 6;
+      const logIdx = Math.floor(v * logs);
+      const ly = v * logs % 1;
+      const cy = (ly - 0.5) * 2;
+      const cyl = Math.sqrt(Math.max(0, 1 - cy * cy));
+      const grain = Math.sin(u * Math.PI * 6 + logIdx * 2.1 + periodicFbm(u, v, 8, 3, 505) * 3.5);
+      const isChink = ly < 0.06 || ly > 0.94;
+      const h = isChink ? 0.06 : 0.2 + cyl * 0.72 + grain * 0.04;
+      const vCol = isChink ? 128 : 178 + cyl * 62 + grain * 10;
+      return {
+        r: vCol,
+        g: vCol * 0.95,
+        b: vCol * 0.88,
+        h,
+        rough: isChink ? 0.88 : 0.62 - cyl * 0.12,
+        metal: 0,
+        ao: isChink ? 0.44 : 0.68 + cyl * 0.32,
+        emissive: 0
+      };
+    });
+    setTile(TexId.BRICK_RED, 2.9, (_x, _y, u, v) => {
+      const rows = 8;
+      const cols = 4;
+      const row = Math.floor(v * rows);
+      const ry = v * rows % 1;
+      const uShift = (u * cols + row % 2 * 0.5) % cols;
+      const col = Math.floor(uShift);
+      const rx = uShift - col;
+      const isMortar = ry < 0.12 || rx < 0.06;
+      const grain = periodicFbm(u, v, 16, 3, 606);
+      if (isMortar) {
+        return {
+          r: 204 + grain * 18,
+          g: 198 + grain * 18,
+          b: 188 + grain * 16,
+          h: 0.12 + grain * 0.08,
+          rough: 0.9,
+          metal: 0,
+          ao: 0.58,
+          emissive: 0
+        };
       }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      const ty = y % 32;
-      for (let x = 0; x < TILE_RES; x++) {
-        const tx = x % 32;
-        if (tx < 2 || ty < 2) {
-          setTilePixel(data, TexId.BATHROOM_TILE, x, y, 192, 214, 222, 255);
-        } else {
-          const distHi = Math.hypot(tx - 10, ty - 10);
-          const spec = distHi < 6 ? (1 - distHi / 6) * 22 : 0;
-          const bevel = tx < 5 || ty < 5 ? 10 : tx > 28 || ty > 28 ? -10 : 0;
-          setTilePixel(
-            data,
-            TexId.BATHROOM_TILE,
-            x,
-            y,
-            232 + spec + bevel,
-            244 + spec + bevel,
-            248 + spec + bevel,
-            255
-          );
-        }
+      const bx = smoothstep(0.06, 0.14, rx) * (1 - smoothstep(0.92, 1, rx));
+      const by = smoothstep(0.12, 0.22, ry) * (1 - smoothstep(0.9, 1, ry));
+      const bevel = Math.min(bx, by);
+      const rnd = hash2d(col, row, 613);
+      const h = 0.32 + bevel * 0.45 + grain * 0.14;
+      const shade = 192 + rnd * 46 + grain * 18;
+      return {
+        r: shade,
+        g: shade * 0.82,
+        b: shade * 0.76,
+        h,
+        rough: 0.72 + (1 - bevel) * 0.14,
+        metal: 0,
+        ao: 0.72 + bevel * 0.28,
+        emissive: 0
+      };
+    });
+    setTile(TexId.BLUE_SIDING, 2.4, (_x, _y, u, v) => {
+      const boards = 8;
+      const bx = u * boards % 1;
+      const bIdx = Math.floor(u * boards);
+      const grain = periodicFbm(u * 0.5, v * 2.5 + bIdx * 0.23, 8, 3, 707);
+      const isBatten = bx < 0.22;
+      const battenProfile = isBatten ? Math.sin(bx / 0.22 * Math.PI) : 0;
+      const h = isBatten ? 0.55 + battenProfile * 0.35 : 0.22 + grain * 0.1;
+      const shade = isBatten ? 228 + battenProfile * 24 : 216 + grain * 18;
+      return {
+        r: shade,
+        g: shade,
+        b: shade,
+        h,
+        rough: 0.45,
+        metal: 0,
+        ao: isBatten ? 0.85 + battenProfile * 0.15 : bx < 0.28 || bx > 0.94 ? 0.65 : 0.95,
+        emissive: 0
+      };
+    });
+    setTile(TexId.WOOD_FLOOR, 1.9, (_x, _y, u, v) => {
+      const planksY = 8;
+      const row = Math.floor(v * planksY);
+      const ry = v * planksY % 1;
+      const uShift = (u * 2 + row % 2 * 0.5) % 2;
+      const col = Math.floor(uShift);
+      const rx = uShift - col;
+      const isSeam = ry < 0.05 || rx < 0.025;
+      const toneRnd = hash2d(col, row, 808);
+      const woodWave = Math.sin(
+        Math.hypot((rx - 0.5) * 1.8, (ry - 0.5) * 4.5) * 16 + periodicFbm(u * 2, v * 4, 8, 3, 811) * 4
+      );
+      if (isSeam) {
+        return {
+          r: 132,
+          g: 112,
+          b: 92,
+          h: 0.06,
+          rough: 0.82,
+          metal: 0,
+          ao: 0.45,
+          emissive: 0
+        };
       }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      for (let x = 0; x < TILE_RES; x++) {
-        const stripe = Math.floor(x / 32) % 2 === 0 ? 248 : 239;
-        const motif = Math.sin(x / 32 * Math.PI * 2) * Math.cos(y / 48 * Math.PI * 2) * 5;
-        let v = stripe + motif;
-        if (y < 14 || y >= TILE_RES - 14) {
-          v = y < 4 || y >= TILE_RES - 4 ? 204 : 254;
-        }
-        setTilePixel(data, TexId.INTERIOR_WALL, x, y, v, v - 1, v - 3, 255);
+      const h = 0.4 + woodWave * 0.04;
+      const base = 224 + (toneRnd - 0.5) * 24 + woodWave * 8;
+      return {
+        r: base,
+        g: base * 0.96,
+        b: base * 0.9,
+        h,
+        rough: 0.24 + Math.abs(woodWave) * 0.08,
+        metal: 0,
+        ao: 0.92,
+        emissive: 0
+      };
+    });
+    setTile(TexId.STONE_FLOOR, 2.5, (_x, _y, u, v) => {
+      const n = 4;
+      const gx = u * n;
+      const gy = v * n;
+      const col = Math.floor(gx);
+      const row = Math.floor(gy);
+      const tx = gx - col;
+      const ty = gy - row;
+      const isGrout = tx < 0.06 || ty < 0.06;
+      const marble = periodicFbm(u, v, 8, 4, 909);
+      if (isGrout) {
+        return {
+          r: 136,
+          g: 134,
+          b: 130,
+          h: 0.1,
+          rough: 0.88,
+          metal: 0,
+          ao: 0.52,
+          emissive: 0
+        };
       }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      const row = Math.floor(y / 48);
-      const ry = y % 48;
-      for (let x = 0; x < TILE_RES; x++) {
-        const ox = (x + row % 2 * 32) % 64;
-        const dx = (ox - 32) / 32;
-        const scallop = 36 - dx * dx * 18;
-        const needleAngle = Math.atan2(ry, ox - 32);
-        const needleWave = Math.sin(needleAngle * 18) * 5;
-        let v = 232 + needleWave;
-        if (ry > scallop && ry <= scallop + 5) {
-          v = 162;
-        } else if (ry > scallop - 8 && ry <= scallop) {
-          v = 255;
-        }
-        setTilePixel(data, TexId.PINE_FOLIAGE, x, y, v, v, v, 255);
+      const bx = smoothstep(0.06, 0.14, tx) * (1 - smoothstep(0.92, 1, tx));
+      const by = smoothstep(0.06, 0.14, ty) * (1 - smoothstep(0.92, 1, ty));
+      const bevel = Math.min(bx, by);
+      const checker = (row + col) % 2 === 0 ? 236 : 218;
+      const shade = checker + (marble - 0.5) * 24;
+      return {
+        r: shade,
+        g: shade,
+        b: shade + 3,
+        h: 0.3 + bevel * 0.42 + marble * 0.15,
+        rough: 0.46 + (1 - bevel) * 0.18,
+        metal: 0,
+        ao: 0.72 + bevel * 0.28,
+        emissive: 0
+      };
+    });
+    setTile(TexId.BATHROOM_TILE, 2.2, (_x, _y, u, v) => {
+      const n = 8;
+      const tx = u * n % 1;
+      const ty = v * n % 1;
+      const isGrout = tx < 0.07 || ty < 0.07;
+      if (isGrout) {
+        return {
+          r: 178,
+          g: 198,
+          b: 208,
+          h: 0.1,
+          rough: 0.75,
+          metal: 0,
+          ao: 0.62,
+          emissive: 0
+        };
       }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      for (let x = 0; x < TILE_RES; x++) {
-        const nx = (x - 128) / 128;
-        const ny = (y - 128) / 128;
-        const ring = Math.sin(
-          Math.hypot(nx * 0.75, ny * 1.85) * 22 + Math.sin(ny * 5) * 1.6
-        );
-        const v = 236 + smoothstep(0.45, 0.65, ring) * 18 - (1 - smoothstep(-0.65, -0.45, ring)) * 26;
-        setTilePixel(data, TexId.WOOD_GRAIN, x, y, v, v * 0.96, v * 0.9, 255);
+      const bx = smoothstep(0.07, 0.16, tx) * (1 - smoothstep(0.9, 1, tx));
+      const by = smoothstep(0.07, 0.16, ty) * (1 - smoothstep(0.9, 1, ty));
+      const dome = Math.min(bx, by);
+      return {
+        r: 234 + dome * 12,
+        g: 245 + dome * 8,
+        b: 252,
+        h: 0.45 + dome * 0.38,
+        rough: 0.12 + (1 - dome) * 0.12,
+        metal: 0,
+        ao: 0.85 + dome * 0.15,
+        emissive: 0
+      };
+    });
+    setTile(TexId.INTERIOR_WALL, 1.6, (_x, _y, u, v) => {
+      const stripe = Math.floor(u * 8) % 2 === 0 ? 1 : 0;
+      const motif = Math.sin(u * Math.PI * 16) * Math.cos(v * Math.PI * 10) * 0.5 + 0.5;
+      const trim = v < 0.05 || v > 0.95 ? 1 : 0;
+      const h = 0.35 + motif * 0.28 + trim * 0.2;
+      const base = trim ? v < 0.018 || v > 0.982 ? 196 : 250 : 236 + stripe * 8 + motif * 10;
+      return {
+        r: base,
+        g: base - 2,
+        b: base - 6,
+        h,
+        rough: 0.52 - motif * 0.14,
+        metal: trim ? 0.12 : 0,
+        ao: 0.92 + motif * 0.08,
+        emissive: 0
+      };
+    });
+    setTile(TexId.PINE_FOLIAGE, 2.6, (_x, _y, u, v) => {
+      const rows = 5;
+      const row = Math.floor(v * rows);
+      const ry = v * rows % 1;
+      const ox = (u * 4 + row % 2 * 0.5) % 1;
+      const dx = (ox - 0.5) * 2;
+      const scallop = 0.78 - dx * dx * 0.36;
+      const needle = Math.sin(Math.atan2(ry, dx) * 22) * 0.5 + 0.5;
+      const isUnderShadow = ry > scallop && ry < scallop + 0.12;
+      const isSnowTip = ry > scallop - 0.16 && ry <= scallop;
+      const h = isUnderShadow ? 0.1 : 0.35 + (1 - ry) * 0.4 + needle * 0.14 + (isSnowTip ? 0.12 : 0);
+      const shade = isUnderShadow ? 148 : isSnowTip ? 250 : 216 + needle * 22;
+      return {
+        r: shade,
+        g: shade,
+        b: shade + (isSnowTip ? 5 : 0),
+        h,
+        rough: isSnowTip ? 0.42 : 0.68,
+        metal: 0,
+        ao: isUnderShadow ? 0.42 : 0.85 + needle * 0.15,
+        emissive: 0
+      };
+    });
+    setTile(TexId.WOOD_GRAIN, 0.9, (_x, _y, u, v) => {
+      const fbm = periodicFbm(u * 0.5, v * 2, 8, 3, 1313);
+      const streak = Math.sin((v * 14 + fbm * 2.6) * Math.PI);
+      const fine = periodicFbm(u, v * 4, 16, 2, 1321);
+      const h = 0.45 + streak * 0.12 + fine * 0.1;
+      const val = 224 + streak * 14 + (fine - 0.5) * 18;
+      return {
+        r: val,
+        g: val * 0.95,
+        b: val * 0.88,
+        h,
+        rough: 0.34 + (0.5 - streak * 0.5) * 0.14,
+        metal: 0,
+        ao: 0.9 + streak * 0.08,
+        emissive: 0
+      };
+    });
+    setTile(TexId.BIRCH_BARK, 2.3, (_x, _y, u, v) => {
+      const band = Math.floor(v * 24);
+      const bv = v * 24 % 1;
+      const col = Math.floor(u * 7);
+      const rnd = hash2d(col, band, 1414);
+      const noise = periodicFbm(u, v, 12, 3, 1419);
+      const isKnot = rnd > 0.74 && bv > 0.22 && bv < 0.78;
+      const h = isKnot ? 0.18 : 0.52 + noise * 0.18;
+      const val = isKnot ? 88 : 242 - Math.sin(u * Math.PI * 6) * 8 + noise * 10;
+      return {
+        r: val,
+        g: val,
+        b: val,
+        h,
+        rough: isKnot ? 0.86 : 0.64,
+        metal: 0,
+        ao: isKnot ? 0.58 : 0.95,
+        emissive: 0
+      };
+    });
+    setTile(TexId.FABRIC, 0.95, (x, y, u, v) => {
+      const ux = u * 4 % 1 - 0.5;
+      const vy = v * 4 % 1 - 0.5;
+      const d = (Math.abs(ux) + Math.abs(vy)) * 2;
+      const puff = Math.cos(Math.min(1, d) * Math.PI * 0.5);
+      const weave = (x + y) % 4 === 0 ? -0.04 : 0.02;
+      const shade = 218 + puff * 28 + weave * 80;
+      return {
+        r: shade,
+        g: shade,
+        b: shade,
+        h: 0.25 + puff * 0.55 + weave,
+        rough: 0.82 - puff * 0.1,
+        metal: 0,
+        ao: 0.62 + puff * 0.38,
+        emissive: 0
+      };
+    });
+    setTile(TexId.WINDOW_GLOW, 2.2, (_x, _y, u, v) => {
+      const isFrame = u < 0.07 || u > 0.93 || v < 0.07 || v > 0.93;
+      const isMullion = Math.abs(u - 0.5) < 0.032 || Math.abs(v - 0.5) < 0.032;
+      if (isFrame || isMullion) {
+        return {
+          r: 72,
+          g: 50,
+          b: 36,
+          h: 0.78,
+          rough: 0.48,
+          metal: 0,
+          ao: 0.82,
+          emissive: 0
+        };
       }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      const band = Math.floor(y / 10);
-      for (let x = 0; x < TILE_RES; x++) {
-        const rnd = hash2d(Math.floor(x / 36), band, 14);
-        const isKnot = rnd > 0.76 && y % 10 >= 2 && y % 10 <= 7;
-        const v = isKnot ? 96 : 248 - Math.sin(x * 0.05) * 6;
-        setTilePixel(data, TexId.BIRCH_BARK, x, y, v, v, v, 255);
-      }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      for (let x = 0; x < TILE_RES; x++) {
-        const u = x % 64 - 32;
-        const v = y % 64 - 32;
-        const diamondDist = (Math.abs(u) + Math.abs(v)) / 32;
-        const puff = Math.cos(Math.min(1, diamondDist) * Math.PI * 0.5) * 18;
-        const weave = (x + y) % 4 === 0 ? -4 : 2;
-        const shade = 228 + puff + weave;
-        setTilePixel(data, TexId.FABRIC, x, y, shade, shade, shade, 255);
-      }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      for (let x = 0; x < TILE_RES; x++) {
-        const isBorder = x < 16 || x >= TILE_RES - 16 || y < 16 || y >= TILE_RES - 16;
-        const isCrossbar = Math.abs(x - 128) < 7 || Math.abs(y - 128) < 7;
-        if (isBorder || isCrossbar) {
-          const bevel = Math.abs(x - 128) < 3 || Math.abs(y - 128) < 3 ? 92 : 68;
-          setTilePixel(data, TexId.WINDOW_GLOW, x, y, bevel, bevel * 0.72, bevel * 0.52, 255);
-        } else {
-          const dist = Math.hypot(x - 128, y - 128) / 150;
-          const glow = Math.max(0, 1 - dist * 0.38);
-          const sheen = Math.abs(x + y - 220) < 18 ? 18 : 0;
-          setTilePixel(
-            data,
-            TexId.WINDOW_GLOW,
-            x,
-            y,
-            255,
-            Math.min(255, Math.round(232 * glow + 20 + sheen)),
-            Math.min(255, Math.round(150 * glow + 15 + sheen)),
-            255
-          );
-        }
-      }
-    }
+      const dist = Math.hypot(u - 0.5, v - 0.5) / 0.6;
+      const warmth = Math.max(0.35, 1 - dist * 0.45);
+      const frostCorner = smoothstep(0.6, 1, dist) * 0.25;
+      return {
+        r: 255,
+        g: 215 * warmth + 36,
+        b: 120 * warmth + frostCorner * 110,
+        h: 0.25,
+        rough: 0.14,
+        metal: 0,
+        ao: 1,
+        emissive: 0.82 * warmth + 0.18
+      };
+    });
     const bookColors = [
-      [196, 48, 43],
-      [46, 118, 178],
-      [52, 146, 84],
-      [214, 158, 46],
-      [136, 78, 160],
-      [184, 92, 56]
+      [186, 46, 42],
+      [42, 108, 172],
+      [48, 138, 78],
+      [206, 150, 44],
+      [126, 72, 154],
+      [174, 86, 52]
     ];
-    for (let y = 0; y < TILE_RES; y++) {
-      const shelfRow = Math.floor(y / 64);
-      const sy = y % 64;
-      for (let x = 0; x < TILE_RES; x++) {
-        if (sy >= 54 || x < 10 || x >= TILE_RES - 10) {
-          const bevel = sy === 54 ? 172 : 142;
-          setTilePixel(data, TexId.BOOKSHELF, x, y, bevel, bevel * 0.65, bevel * 0.38, 255);
-        } else {
-          const bookIdx = Math.floor(x / 22) + shelfRow * 11;
-          const bx = x % 22;
-          const topHeight = 6 + Math.floor(hash2d(bookIdx, shelfRow, 17) * 10);
-          if (sy < topHeight) {
-            setTilePixel(data, TexId.BOOKSHELF, x, y, 48, 30, 20, 255);
-          } else if (bx <= 1 || bx >= 21) {
-            setTilePixel(data, TexId.BOOKSHELF, x, y, 38, 24, 16, 255);
-          } else if (sy === topHeight + 5 || sy === topHeight + 6 || sy === 46 || sy === 47) {
-            setTilePixel(data, TexId.BOOKSHELF, x, y, 250, 216, 96, 255);
-          } else {
-            const [br, bg, bb] = bookColors[bookIdx % bookColors.length];
-            const cyl = Math.sin(bx / 22 * Math.PI) * 18;
-            setTilePixel(data, TexId.BOOKSHELF, x, y, br + cyl, bg + cyl, bb + cyl, 255);
-          }
-        }
+    setTile(TexId.BOOKSHELF, 2.5, (x, _y, u, v) => {
+      const shelfRow = Math.floor(v * 4);
+      const sy = v * 4 % 1 * 64;
+      if (sy >= 54 || u < 0.04 || u > 0.96) {
+        const bevel = sy === 54 ? 176 : 142;
+        return {
+          r: bevel,
+          g: bevel * 0.66,
+          b: bevel * 0.4,
+          h: 0.82,
+          rough: 0.42,
+          metal: 0,
+          ao: 0.85,
+          emissive: 0
+        };
       }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      const cy = Math.floor(y / 32);
-      for (let x = 0; x < TILE_RES; x++) {
-        const cx = Math.floor(x / 32);
-        const isLight = (cx + cy) % 2 === 0;
-        const grain = Math.sin(x * 0.25 + cy) * 4;
-        if (isLight) {
-          setTilePixel(data, TexId.CHESSBOARD, x, y, 248 + grain, 236 + grain, 208 + grain, 255);
-        } else {
-          setTilePixel(data, TexId.CHESSBOARD, x, y, 88 + grain, 52 + grain, 32 + grain, 255);
-        }
+      const bookIdx = Math.floor(x / 22) + shelfRow * 11;
+      const bx = x % 22;
+      const topHeight = 6 + Math.floor(hash2d(bookIdx, shelfRow, 17) * 10);
+      if (sy < topHeight) {
+        return { r: 34, g: 22, b: 16, h: 0.1, rough: 0.9, metal: 0, ao: 0.35, emissive: 0 };
       }
-    }
-    for (let y = 0; y < TILE_RES; y++) {
-      for (let x = 0; x < TILE_RES; x++) {
-        const isRibbon = Math.abs(x - 128) < 22 || Math.abs(y - 128) < 22;
-        if (isRibbon) {
-          const isEdge = Math.abs(Math.abs(x - 128) - 20) <= 2 || Math.abs(Math.abs(y - 128) - 20) <= 2;
-          setTilePixel(
-            data,
-            TexId.GIFT_WRAP,
-            x,
-            y,
-            255,
-            isEdge ? 200 : 236,
-            isEdge ? 42 : 98,
-            255
-          );
-        } else {
-          const wave = Math.sin((x + y) / 48 * Math.PI * 2);
-          const stripe = wave > 0 ? 252 : 224;
-          setTilePixel(data, TexId.GIFT_WRAP, x, y, stripe, stripe, stripe, 255);
-        }
+      if (bx <= 1 || bx >= 21) {
+        return { r: 32, g: 20, b: 14, h: 0.25, rough: 0.85, metal: 0, ao: 0.48, emissive: 0 };
       }
-    }
+      const spineArc = Math.sin(bx / 22 * Math.PI);
+      const isGold = Math.abs(sy - (topHeight + 5.5)) < 1.3 || Math.abs(sy - 46.5) < 1.3;
+      if (isGold) {
+        return {
+          r: 250,
+          g: 214,
+          b: 98,
+          h: 0.56 + spineArc * 0.22,
+          rough: 0.22,
+          metal: 0.88,
+          ao: 0.95,
+          emissive: 0
+        };
+      }
+      const [br, bg, bb] = bookColors[bookIdx % bookColors.length];
+      return {
+        r: br + spineArc * 18,
+        g: bg + spineArc * 18,
+        b: bb + spineArc * 18,
+        h: 0.45 + spineArc * 0.25,
+        rough: 0.52,
+        metal: 0,
+        ao: 0.72 + spineArc * 0.28,
+        emissive: 0
+      };
+    });
+    setTile(TexId.CHESSBOARD, 1.4, (_x, _y, u, v) => {
+      const cx = Math.floor(u * 8);
+      const cy = Math.floor(v * 8);
+      const tx = u * 8 % 1;
+      const ty = v * 8 % 1;
+      const isLight = (cx + cy) % 2 === 0;
+      const seam = tx < 0.04 || ty < 0.04;
+      const grain = Math.sin(u * 64 + cy) * 5;
+      if (isLight) {
+        return {
+          r: 244 + grain,
+          g: 232 + grain,
+          b: 204 + grain,
+          h: seam ? 0.35 : 0.5,
+          rough: 0.26,
+          metal: 0,
+          ao: seam ? 0.75 : 0.96,
+          emissive: 0
+        };
+      }
+      return {
+        r: 86 + grain,
+        g: 50 + grain,
+        b: 30 + grain,
+        h: seam ? 0.35 : 0.48,
+        rough: 0.26,
+        metal: 0,
+        ao: seam ? 0.75 : 0.96,
+        emissive: 0
+      };
+    });
+    setTile(TexId.GIFT_WRAP, 2, (_x, _y, u, v) => {
+      const dx = Math.abs(u - 0.5);
+      const dy = Math.abs(v - 0.5);
+      const isRibbon = dx < 0.086 || dy < 0.086;
+      if (isRibbon) {
+        const isEdge = Math.abs(dx - 0.078) < 8e-3 || Math.abs(dy - 0.078) < 8e-3;
+        return {
+          r: 255,
+          g: isEdge ? 198 : 232,
+          b: isEdge ? 46 : 104,
+          h: 0.72,
+          rough: 0.2,
+          metal: 0.85,
+          ao: 0.98,
+          emissive: 0
+        };
+      }
+      const wave = Math.sin((u + v) * Math.PI * 10);
+      const stripe = wave > 0 ? 250 : 220;
+      return {
+        r: stripe,
+        g: stripe,
+        b: stripe,
+        h: 0.35 + wave * 0.05,
+        rough: 0.32,
+        metal: 0.12,
+        ao: 0.96,
+        emissive: 0
+      };
+    });
+    setTile(TexId.EMISSIVE_GLOW, 0.4, (_x, _y, u, v) => {
+      const dist = Math.hypot(u - 0.5, v - 0.5) * 1.4;
+      const core = Math.max(0.4, 1 - dist * 0.35);
+      return {
+        r: 255,
+        g: 255,
+        b: 255,
+        h: core * 0.5,
+        rough: 0.18,
+        metal: 0,
+        ao: 1,
+        emissive: 0.88 + core * 0.12
+      };
+    });
+    setTile(TexId.METAL_BRUSHED, 1.3, (_x, _y, u, v) => {
+      const brush = periodicFbm(u * 0.4, v * 4, 16, 3, 2121);
+      const sheen = 228 + (brush - 0.5) * 32;
+      return {
+        r: sheen,
+        g: sheen,
+        b: sheen + 4,
+        h: 0.5 + brush * 0.12,
+        rough: 0.2 + brush * 0.12,
+        metal: 0.9,
+        ao: 0.92 + brush * 0.08,
+        emissive: 0
+      };
+    });
+    setTile(TexId.ICE_CRYSTAL, 2.2, (_x, _y, u, v) => {
+      const facet = periodicFbm(u, v, 8, 4, 2222);
+      const streak = Math.sin((u * 3 + v * 5) * Math.PI + facet * 4) * 0.5 + 0.5;
+      return {
+        r: 215 + streak * 35,
+        g: 238 + streak * 17,
+        b: 255,
+        h: 0.4 + facet * 0.35 + streak * 0.15,
+        rough: 0.08 + (1 - streak) * 0.1,
+        metal: 0.06,
+        ao: 0.95,
+        emissive: 0.06 * streak
+      };
+    });
+    setTile(TexId.VELVET_FUR, 0.45, (_x, _y, u, v) => {
+      const pile = periodicFbm(u, v, 16, 4, 2323);
+      const tuft = periodicFbm(u, v, 6, 3, 2329);
+      const shade = 222 + pile * 24 + tuft * 10;
+      return {
+        r: shade,
+        g: shade,
+        b: shade,
+        h: 0.35 + pile * 0.4 + tuft * 0.25,
+        rough: 0.84 - pile * 0.12,
+        metal: 0,
+        ao: 0.72 + tuft * 0.28,
+        emissive: 0
+      };
+    });
     cachedAtlas = {
       width: ATLAS_WIDTH,
       height: ATLAS_HEIGHT,
-      data
+      tileCount: TILE_COUNT,
+      data,
+      normalData,
+      materialData
     };
     return cachedAtlas;
+  }
+  function extractAtlasLayerMipChain(atlasBuffer, tileCount = TILE_COUNT, renormalizeNormals = false) {
+    const levels = [];
+    const base = new Uint8Array(tileCount * TILE_RES * TILE_RES * 4);
+    for (let tid = 0; tid < tileCount; tid++) {
+      const col = tid % ATLAS_COLS;
+      const row = Math.floor(tid / ATLAS_COLS);
+      const srcX0 = col * TILE_RES;
+      const srcY0 = row * TILE_RES;
+      const layerOffset = tid * TILE_RES * TILE_RES * 4;
+      for (let y = 0; y < TILE_RES; y++) {
+        const srcRowStart = ((srcY0 + y) * ATLAS_WIDTH + srcX0) * 4;
+        const dstRowStart = layerOffset + y * TILE_RES * 4;
+        base.set(atlasBuffer.subarray(srcRowStart, srcRowStart + TILE_RES * 4), dstRowStart);
+      }
+    }
+    levels.push(base);
+    let prevRes = TILE_RES;
+    let prev = base;
+    while (prevRes > 1) {
+      const nextRes = prevRes >> 1;
+      const next = new Uint8Array(tileCount * nextRes * nextRes * 4);
+      for (let tid = 0; tid < tileCount; tid++) {
+        const srcLayerOff = tid * prevRes * prevRes * 4;
+        const dstLayerOff = tid * nextRes * nextRes * 4;
+        for (let y = 0; y < nextRes; y++) {
+          const sy = y * 2;
+          for (let x = 0; x < nextRes; x++) {
+            const sx = x * 2;
+            const i00 = srcLayerOff + (sy * prevRes + sx) * 4;
+            const i10 = srcLayerOff + (sy * prevRes + sx + 1) * 4;
+            const i01 = srcLayerOff + ((sy + 1) * prevRes + sx) * 4;
+            const i11 = srcLayerOff + ((sy + 1) * prevRes + sx + 1) * 4;
+            const dstIdx = dstLayerOff + (y * nextRes + x) * 4;
+            let r = (prev[i00] + prev[i10] + prev[i01] + prev[i11]) * 0.25;
+            let g2 = (prev[i00 + 1] + prev[i10 + 1] + prev[i01 + 1] + prev[i11 + 1]) * 0.25;
+            let b = (prev[i00 + 2] + prev[i10 + 2] + prev[i01 + 2] + prev[i11 + 2]) * 0.25;
+            const a = (prev[i00 + 3] + prev[i10 + 3] + prev[i01 + 3] + prev[i11 + 3]) * 0.25;
+            if (renormalizeNormals) {
+              const nx = r / 255 * 2 - 1;
+              const ny = g2 / 255 * 2 - 1;
+              const nz = b / 255 * 2 - 1;
+              const len = Math.hypot(nx, ny, nz) || 1;
+              r = (nx / len * 0.5 + 0.5) * 255;
+              g2 = (ny / len * 0.5 + 0.5) * 255;
+              b = (nz / len * 0.5 + 0.5) * 255;
+            }
+            next[dstIdx] = Math.round(r);
+            next[dstIdx + 1] = Math.round(g2);
+            next[dstIdx + 2] = Math.round(b);
+            next[dstIdx + 3] = Math.round(a);
+          }
+        }
+      }
+      levels.push(next);
+      prev = next;
+      prevRes = nextRes;
+    }
+    return levels;
   }
 
   // src/rendering/models3d.ts
@@ -10455,23 +10934,38 @@
       vertexCount: outlineFloats / FLOATS_PER_VERTEX
     };
   }
-  function addPineTree3D(mb, cx, baseY, cz, variant, scale = 1) {
-    mb.addSphere(cx, baseY + 0.4, cz, 4.2 * scale, 1.4 * scale, 4.2 * scale, 5, 8, rgb(242, 248, 255), TexId.SNOW, 0.35);
+  function addPineTree3D(mb, cx, baseY, cz, variant, scale = 1, festiveLights = false) {
+    mb.addSphere(cx, baseY + 0.4, cz, 4.4 * scale, 1.5 * scale, 4.4 * scale, 5, 8, rgb(242, 248, 255), TexId.SNOW, 0.35);
     if (variant === 0) {
       mb.addCylinder(cx, baseY, cz, 2.5 * scale, 1.5 * scale, 9.5 * scale, 8, rgb(92, 58, 33), TexId.WOOD_GRAIN, 0.6);
-      mb.addCone(cx, baseY + 4.5 * scale, cz, 9.4 * scale, 9.5 * scale, 9, rgb(26, 88, 48), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 9.8 * scale, cz, 7.8 * scale, 9 * scale, 9, rgb(34, 108, 58), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 15 * scale, cz, 6 * scale, 8.2 * scale, 8, rgb(44, 126, 68), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 19.8 * scale, cz, 4.2 * scale, 7.2 * scale, 8, rgb(56, 142, 80), TexId.PINE_FOLIAGE, 0.7);
+      mb.addCone(cx, baseY + 4.5 * scale, cz, 9.4 * scale, 9.5 * scale, 10, rgb(26, 88, 48), TexId.PINE_FOLIAGE, 0.7);
+      mb.addCone(cx, baseY + 9.8 * scale, cz, 7.8 * scale, 9 * scale, 10, rgb(34, 108, 58), TexId.PINE_FOLIAGE, 0.7);
+      mb.addCone(cx, baseY + 15 * scale, cz, 6 * scale, 8.2 * scale, 9, rgb(44, 126, 68), TexId.PINE_FOLIAGE, 0.7);
+      mb.addCone(cx, baseY + 19.8 * scale, cz, 4.2 * scale, 7.2 * scale, 9, rgb(56, 142, 80), TexId.PINE_FOLIAGE, 0.7);
       mb.addCone(cx, baseY + 23 * scale, cz, 2.8 * scale, 4.8 * scale, 8, rgb(246, 250, 255), TexId.SNOW, 0.55);
+      if (festiveLights) {
+        const bulbCols = [
+          rgb(255, 224, 112),
+          rgb(255, 92, 76),
+          rgb(92, 242, 148),
+          rgb(112, 206, 255)
+        ];
+        for (let i = 0; i < 8; i++) {
+          const ang = i / 8 * Math.PI * 2 + 0.3;
+          const hT = i % 4 * 0.22;
+          const r = (7.4 - hT * 4.5) * scale;
+          const by = baseY + (7.5 + hT * 13.5) * scale;
+          mb.addSphere(cx + Math.cos(ang) * r, by, cz + Math.sin(ang) * r, 0.52 * scale, 0.52 * scale, 0.52 * scale, 5, 6, bulbCols[i % bulbCols.length], TexId.EMISSIVE_GLOW, 0);
+        }
+      }
     } else if (variant === 1) {
-      addPineTree3D(mb, cx - 3.4 * scale, baseY, cz + 1.5 * scale, 0, 0.74 * scale);
-      addPineTree3D(mb, cx + 3.2 * scale, baseY, cz - 1.2 * scale, 2, 0.88 * scale);
+      addPineTree3D(mb, cx - 3.4 * scale, baseY, cz + 1.5 * scale, 0, 0.74 * scale, festiveLights);
+      addPineTree3D(mb, cx + 3.2 * scale, baseY, cz - 1.2 * scale, 2, 0.88 * scale, false);
     } else if (variant === 2) {
       mb.addCylinder(cx, baseY, cz, 2.1 * scale, 1.3 * scale, 7.5 * scale, 8, rgb(84, 52, 30), TexId.WOOD_GRAIN, 0.6);
-      mb.addCone(cx, baseY + 3.8 * scale, cz, 8 * scale, 11.5 * scale, 9, rgb(32, 102, 74), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 9.8 * scale, cz, 6.2 * scale, 10.5 * scale, 9, rgb(46, 124, 92), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 15.5 * scale, cz, 4.4 * scale, 9 * scale, 8, rgb(60, 144, 108), TexId.PINE_FOLIAGE, 0.7);
+      mb.addCone(cx, baseY + 3.8 * scale, cz, 8 * scale, 11.5 * scale, 10, rgb(32, 102, 74), TexId.PINE_FOLIAGE, 0.7);
+      mb.addCone(cx, baseY + 9.8 * scale, cz, 6.2 * scale, 10.5 * scale, 10, rgb(46, 124, 92), TexId.PINE_FOLIAGE, 0.7);
+      mb.addCone(cx, baseY + 15.5 * scale, cz, 4.4 * scale, 9 * scale, 9, rgb(60, 144, 108), TexId.PINE_FOLIAGE, 0.7);
       mb.addCone(cx, baseY + 20.2 * scale, cz, 2.8 * scale, 5.2 * scale, 8, rgb(244, 250, 255), TexId.SNOW, 0.55);
     } else if (variant === 3) {
       mb.addCylinder(cx, baseY, cz, 2.3 * scale, 1.8 * scale, 9 * scale, 8, rgb(132, 70, 38), TexId.WOOD_GRAIN, 0.65);
@@ -10486,6 +10980,125 @@
       mb.addSphere(cx - 2.2 * scale, baseY + 17.2 * scale, cz + 0.6 * scale, 4.4 * scale, 3.2 * scale, 4.4 * scale, 6, 9, rgb(232, 242, 252), TexId.SNOW, 0.6);
       mb.addSphere(cx + 2.2 * scale, baseY + 18 * scale, cz - 0.6 * scale, 4.2 * scale, 3 * scale, 4.2 * scale, 6, 9, rgb(236, 245, 255), TexId.SNOW, 0.6);
       mb.addSphere(cx, baseY + 19.6 * scale, cz, 4.8 * scale, 3.4 * scale, 4.8 * scale, 6, 9, rgb(246, 250, 255), TexId.SNOW, 0.6);
+    }
+  }
+  function addFairyLightGarland3D(mb, x0, y0, z0, x1, y1, z1, count, sag = 1.6) {
+    const palette = [
+      rgb(255, 224, 118),
+      rgb(255, 86, 72),
+      rgb(92, 245, 148),
+      rgb(255, 198, 78),
+      rgb(112, 206, 255)
+    ];
+    for (let i = 0; i <= count; i++) {
+      const t = i / Math.max(1, count);
+      const x = x0 + (x1 - x0) * t;
+      const z = z0 + (z1 - z0) * t;
+      const drop = Math.sin(t * Math.PI) * sag;
+      const y = y0 + (y1 - y0) * t - drop;
+      mb.addSphere(x, y, z, 0.55, 0.65, 0.55, 5, 6, palette[i % palette.length], TexId.EMISSIVE_GLOW, 0);
+    }
+  }
+  function addIcicleRow3D(mb, x0, y0, z0, x1, y1, z1, count) {
+    for (let i = 0; i < count; i++) {
+      const t = (i + 0.5) / count;
+      const x = x0 + (x1 - x0) * t;
+      const y = y0 + (y1 - y0) * t;
+      const z = z0 + (z1 - z0) * t;
+      const len = 1.8 + i * 7 % 5 * 0.45;
+      mb.addCone(x, y - len, z, 0.42, len, 5, rgb(216, 240, 255), TexId.ICE_CRYSTAL, 0);
+    }
+  }
+  function addOutsideHorizonRing3D(mb, map) {
+    const ts = map.tileSize;
+    const minPlayX = 0;
+    const maxPlayX = map.cols * ts;
+    const minPlayZ = 0;
+    const maxPlayZ = map.rows * ts;
+    const skirtMinX = -480;
+    const skirtMaxX = 992;
+    const skirtMinZ = -480;
+    const skirtMaxZ = 928;
+    const step = 32;
+    const skirtHeight = (x, z) => {
+      const base = getTerrainHeight(
+        Math.max(minPlayX, Math.min(maxPlayX, x)),
+        Math.max(minPlayZ, Math.min(maxPlayZ, z)),
+        "level-outside"
+      );
+      const dx = Math.max(0, minPlayX - x, x - maxPlayX);
+      const dz = Math.max(0, minPlayZ - z, z - maxPlayZ);
+      const distOut = Math.hypot(dx, dz);
+      if (distOut <= 1) return base;
+      const ridge = Math.pow(Math.min(1, distOut / 380), 1.35) * 42;
+      const wave = Math.sin(x * 0.015) * Math.cos(z * 0.014) * 7.5;
+      return base + ridge + wave;
+    };
+    for (let z = skirtMinZ; z < skirtMaxZ; z += step) {
+      for (let x = skirtMinX; x < skirtMaxX; x += step) {
+        const cx = x + step * 0.5;
+        const cz = z + step * 0.5;
+        if (cx > minPlayX && cx < maxPlayX && cz > minPlayZ && cz < maxPlayZ) {
+          continue;
+        }
+        const x1 = x + step;
+        const z1 = z + step;
+        const y00 = skirtHeight(x, z);
+        const y10 = skirtHeight(x1, z);
+        const y11 = skirtHeight(x1, z1);
+        const y01 = skirtHeight(x, z1);
+        const u0 = (x - skirtMinX) / step * 0.5;
+        const u1 = u0 + 0.5;
+        const v0 = (z - skirtMinZ) / step * 0.5;
+        const v1 = v0 + 0.5;
+        const c = rgb(228, 238, 254);
+        mb.pushVertex(x, y00, z, 0, 1, 0, u0, v0, c, TexId.SNOW, 0);
+        mb.pushVertex(x, y01, z1, 0, 1, 0, u0, v1, c, TexId.SNOW, 0);
+        mb.pushVertex(x1, y11, z1, 0, 1, 0, u1, v1, c, TexId.SNOW, 0);
+        mb.pushVertex(x, y00, z, 0, 1, 0, u0, v0, c, TexId.SNOW, 0);
+        mb.pushVertex(x1, y11, z1, 0, 1, 0, u1, v1, c, TexId.SNOW, 0);
+        mb.pushVertex(x1, y10, z, 0, 1, 0, u1, v0, c, TexId.SNOW, 0);
+      }
+    }
+    const addMountainMassif = (mx, mz, rad, h, seed) => {
+      const by = skirtHeight(mx, mz) - 14;
+      const subCount = 3;
+      for (let k = 0; k < subCount; k++) {
+        const ang = seed * 1.7 + k * 2.1;
+        const offR = k === 0 ? 0 : rad * (0.36 + k % 2 * 0.14);
+        const px = mx + Math.cos(ang) * offR;
+        const pz = mz + Math.sin(ang) * offR * 0.65;
+        const sRad = k === 0 ? rad : rad * (0.68 - k * 0.1);
+        const sH = k === 0 ? h : h * (0.72 - k * 0.12);
+        const segs = 11 + (seed + k) % 3;
+        mb.addCone(px, by, pz, sRad, sH, segs, rgb(66, 78, 104), TexId.STONE_FLOOR, 0);
+        mb.addCone(px, by + sH * 0.45, pz, sRad * 0.56, sH * 0.56, segs, rgb(232, 242, 255), TexId.SNOW, 0);
+      }
+    };
+    const massifs = [
+      [-280, -290, 175, 165],
+      [-60, -340, 185, 195],
+      [160, -360, 195, 170],
+      // Lower pass behind Villa so Giant Moon shines between peaks!
+      [390, -330, 190, 210],
+      [640, -270, 185, 175],
+      [840, -140, 175, 150],
+      [-330, -40, 165, 145],
+      [-340, 210, 165, 130],
+      [-310, 460, 160, 120],
+      [850, 90, 165, 145],
+      [840, 330, 165, 130]
+    ];
+    massifs.forEach(([mx, mz, rad, h], idx) => addMountainMassif(mx, mz, rad, h, idx + 1));
+    for (let i = 0; i < 24; i++) {
+      const ang = -Math.PI * 0.92 + i / 23 * (Math.PI * 1.84);
+      const rx = 256 + Math.sin(ang) * 335;
+      const rz = 210 - Math.cos(ang) * 305;
+      if (rx > -16 && rx < 528 && rz > -16 && rz < 464) continue;
+      const fy = skirtHeight(rx, rz);
+      const scale = 1.2 + i % 3 * 0.3;
+      mb.addCone(rx, fy, rz, 10 * scale, 28 * scale, 7, rgb(24, 72, 48), TexId.PINE_FOLIAGE, 0);
+      mb.addCone(rx, fy + 16 * scale, rz, 5 * scale, 13 * scale, 7, rgb(240, 248, 255), TexId.SNOW, 0);
     }
   }
   function addThujaTree3D(mb, cx, baseY, cz) {
@@ -10619,6 +11232,7 @@
         mb.pushVertex(x1, y10, z0, n10.x, n10.y, n10.z, u1, v0, color, texId, 0);
       }
     }
+    addOutsideHorizonRing3D(mb, map);
     for (let r = 0; r < map.rows; r++) {
       for (let c = 0; c < map.cols; c++) {
         const tile = map.tiles[r][c];
@@ -10631,7 +11245,8 @@
             addGraniteCliff3D(mb, cx, baseY, cz, seed);
           }
           const variant = seed < 3 ? 0 : seed < 5 ? 1 : seed < 7 ? 2 : seed < 9 ? 3 : 4;
-          addPineTree3D(mb, cx, baseY, cz, variant, 1);
+          const festive = r >= 9 && r <= 20 && seed % 2 === 0;
+          addPineTree3D(mb, cx, baseY, cz, variant, 1, festive);
         } else if (tile === 3 /* Thuja */) {
           addThujaTree3D(mb, cx, baseY, cz);
         } else if (tile === 4 /* Hedge */) {
@@ -10705,15 +11320,22 @@
       mb.addBeveledBox(168 - 6.4, baseY + 4.2, z1 + 0.8, 12, 17.8, 1.6, 0.45, rgb(124, 64, 34), TexId.WOOD_GRAIN, 0.6);
       mb.addBeveledBox(168 + 6.4, baseY + 4.2, z1 + 0.8, 12, 17.8, 1.6, 0.45, rgb(124, 64, 34), TexId.WOOD_GRAIN, 0.6);
       mb.addBox(168, baseY + 4.2, z1 + 1, 0.7, 17.8, 1.7, rgb(52, 28, 16), TexId.SOLID, 0.2);
-      mb.addSphere(168 - 1.9, baseY + 12.2, z1 + 1.9, 0.7, 1.1, 0.6, 4, 6, rgb(242, 200, 74), TexId.SOLID, 0.3);
-      mb.addSphere(168 + 1.9, baseY + 12.2, z1 + 1.9, 0.7, 1.1, 0.6, 4, 6, rgb(242, 200, 74), TexId.SOLID, 0.3);
+      mb.addSphere(168 - 1.9, baseY + 12.2, z1 + 1.9, 0.7, 1.1, 0.6, 4, 6, rgb(242, 200, 74), TexId.METAL_BRUSHED, 0.3);
+      mb.addSphere(168 + 1.9, baseY + 12.2, z1 + 1.9, 0.7, 1.1, 0.6, 4, 6, rgb(242, 200, 74), TexId.METAL_BRUSHED, 0.3);
+      addFairyLightGarland3D(mb, x0 - 2, baseY + wallH + 1.2, z1 + 4.4, x1 + 2, baseY + wallH + 1.2, z1 + 4.4, 24, 1.4);
+      addIcicleRow3D(mb, x0, baseY + wallH + 1.2, z1 + 4.2, x1, baseY + wallH + 1.2, z1 + 4.2, 22);
+      addFairyLightGarland3D(mb, 142, baseY + 23.6, z1 + 12.5, 194, baseY + 23.6, z1 + 12.5, 10, 0.9);
+      for (const lx of [146, 190]) {
+        mb.addCylinder(lx, baseY + 17.6, z1 + 11.4, 1.4, 0.6, 1.2, 8, rgb(212, 168, 62), TexId.METAL_BRUSHED, 0.3);
+        mb.addSphere(lx, baseY + 16.4, z1 + 11.4, 1.2, 1.5, 1.2, 6, 8, rgb(255, 224, 120), TexId.EMISSIVE_GLOW, 0);
+      }
       const doorX = 13.5 * ts;
       mb.addBox(doorX, baseY + 2, z1 + 0.4, 15, 19.5, 1.4, rgb(248, 248, 252), TexId.SOLID, 0.5);
       mb.addBeveledBox(doorX, baseY + 2, z1 + 0.8, 12.5, 18, 1.6, 0.5, rgb(124, 64, 34), TexId.WOOD_GRAIN, 0.6);
       mb.addTorus(doorX, baseY + 13.5, z1 + 2, 2.6, 0.95, 14, 8, "z", rgb(34, 128, 54), TexId.PINE_FOLIAGE, 0.4);
       mb.addSphere(doorX, baseY + 15.8, z1 + 2.4, 1.1, 0.8, 0.7, 6, 8, rgb(224, 36, 42), TexId.SOLID, 0.3);
-      mb.addSphere(doorX - 9.5, baseY + 14.5, z1 + 1.6, 1.3, 1.8, 1.3, 6, 8, rgb(255, 228, 120), TexId.SOLID, 0.35);
-      mb.addSphere(doorX + 9.5, baseY + 14.5, z1 + 1.6, 1.3, 1.8, 1.3, 6, 8, rgb(255, 228, 120), TexId.SOLID, 0.35);
+      mb.addSphere(doorX - 9.5, baseY + 14.5, z1 + 1.6, 1.3, 1.8, 1.3, 6, 8, rgb(255, 228, 120), TexId.EMISSIVE_GLOW, 0.35);
+      mb.addSphere(doorX + 9.5, baseY + 14.5, z1 + 1.6, 1.3, 1.8, 1.3, 6, 8, rgb(255, 228, 120), TexId.EMISSIVE_GLOW, 0.35);
     }
     for (const [stugaCol, wallColor, gableColor] of [
       [21, rgb(172, 106, 58), rgb(156, 94, 48)],
@@ -10735,6 +11357,8 @@
         mb.addBox(kx, baseY + 1, kz, 5.2, 20.2, 5.2, gableColor, TexId.LOG_WALL, 0.6);
       }
       mb.addGableRoof(cx, baseY + 21, cz, w + 7, 12, d + 7, true, rgb(58, 68, 86), gableColor, TexId.ROOF_SLATE, 0.85, true);
+      addFairyLightGarland3D(mb, cx - w * 0.5, baseY + 20.8, cz + d * 0.5 + 3.6, cx + w * 0.5, baseY + 20.8, cz + d * 0.5 + 3.6, 10, 1);
+      addIcicleRow3D(mb, cx - w * 0.5, baseY + 20.8, cz + d * 0.5 + 3.4, cx + w * 0.5, baseY + 20.8, cz + d * 0.5 + 3.4, 8);
       mb.addBox(cx + 12, baseY + 26, cz - 8, 7, 9, 7, rgb(182, 60, 46), TexId.BRICK_RED, 0.6);
       mb.addBox(cx + 12, baseY + 34.5, cz - 8, 8.2, 1.5, 8.2, rgb(245, 250, 255), TexId.SNOW, 0.4);
       mb.addBeveledBox(cx - 11, baseY + 1, cz + d * 0.5 + 0.5, 10.5, 15.5, 1.6, 0.4, rgb(112, 62, 32), TexId.WOOD_GRAIN, 0.55);
@@ -10768,8 +11392,8 @@
       mb.addBeveledBox(cx - 20, baseY + 1, cz + d * 0.5 + 0.5, 32, 15.5, 1.5, 0.4, rgb(234, 240, 248), TexId.HOUSE_SIDING, 0.55);
       mb.addBeveledBox(cx + 20, baseY + 1, cz + d * 0.5 + 0.5, 32, 15.5, 1.5, 0.4, rgb(234, 240, 248), TexId.HOUSE_SIDING, 0.55);
       const wbY = getTerrainHeight(128, 358, "level-outside");
-      mb.addBeveledBox(129, wbY + 7.5, 358, 3.4, 7.2, 5.6, 0.5, rgb(38, 44, 54), TexId.SOLID, 0.55);
-      mb.addTorus(130.9, wbY + 11.5, 358, 1.2, 0.35, 10, 6, "x", rgb(64, 248, 136), TexId.SOLID, 0.25);
+      mb.addBeveledBox(129, wbY + 7.5, 358, 3.4, 7.2, 5.6, 0.5, rgb(38, 44, 54), TexId.METAL_BRUSHED, 0.55);
+      mb.addTorus(130.9, wbY + 11.5, 358, 1.2, 0.35, 10, 6, "x", rgb(64, 248, 136), TexId.EMISSIVE_GLOW, 0.25);
     }
     {
       const carX = 18.5 * ts;
@@ -10783,17 +11407,17 @@
         [14, 9.8]
       ]) {
         mb.addTorus(carX + wx, baseY + 3.6, carZ + wz, 2.6, 1.2, 14, 8, "z", rgb(26, 28, 34), TexId.SOLID, 0.5);
-        mb.addCylinder(carX + wx, baseY + 2.2, carZ + wz, 1.8, 1.8, 2.8, 10, rgb(212, 220, 232), TexId.SOLID, 0.35);
+        mb.addCylinder(carX + wx, baseY + 2.2, carZ + wz, 1.8, 1.8, 2.8, 10, rgb(222, 228, 238), TexId.METAL_BRUSHED, 0.35);
       }
-      mb.addBeveledBox(carX, baseY + 2.4, carZ, 45, 6.8, 21, 1.4, rgb(38, 134, 156), TexId.SOLID, 0.75);
+      mb.addBeveledBox(carX, baseY + 2.4, carZ, 45, 6.8, 21, 1.4, rgb(38, 134, 156), TexId.METAL_BRUSHED, 0.75);
       mb.addBeveledBox(carX, baseY + 2, carZ, 47, 2.8, 20, 0.8, rgb(28, 36, 46), TexId.SOLID, 0.55);
-      mb.addBeveledBox(carX - 1.5, baseY + 8.6, carZ, 26, 5.8, 17.5, 1.6, rgb(24, 34, 48), TexId.SOLID, 0.7);
-      mb.addBeveledBox(carX - 1.5, baseY + 13.6, carZ, 21, 1.4, 15.5, 0.5, rgb(44, 148, 170), TexId.SOLID, 0.55);
+      mb.addBeveledBox(carX - 1.5, baseY + 8.6, carZ, 26, 5.8, 17.5, 1.6, rgb(36, 58, 86), TexId.ICE_CRYSTAL, 0.7);
+      mb.addBeveledBox(carX - 1.5, baseY + 13.6, carZ, 21, 1.4, 15.5, 0.5, rgb(44, 148, 170), TexId.METAL_BRUSHED, 0.55);
       mb.addBeveledBox(carX - 1.5, baseY + 14.6, carZ, 19, 1.3, 14, 0.5, rgb(244, 250, 255), TexId.SNOW, 0.4);
-      mb.addSphere(carX - 9, baseY + 9.2, carZ - 10.2, 1.2, 0.9, 1.5, 6, 8, rgb(38, 134, 156), TexId.SOLID, 0.4);
-      mb.addSphere(carX - 9, baseY + 9.2, carZ + 10.2, 1.2, 0.9, 1.5, 6, 8, rgb(38, 134, 156), TexId.SOLID, 0.4);
-      mb.addBox(carX - 22.8, baseY + 5.8, carZ, 1, 1.6, 17, rgb(255, 248, 200), TexId.SOLID, 0.3);
-      mb.addBox(carX + 22.8, baseY + 6, carZ, 1, 1.6, 17, rgb(238, 38, 48), TexId.SOLID, 0.3);
+      mb.addSphere(carX - 9, baseY + 9.2, carZ - 10.2, 1.2, 0.9, 1.5, 6, 8, rgb(38, 134, 156), TexId.METAL_BRUSHED, 0.4);
+      mb.addSphere(carX - 9, baseY + 9.2, carZ + 10.2, 1.2, 0.9, 1.5, 6, 8, rgb(38, 134, 156), TexId.METAL_BRUSHED, 0.4);
+      mb.addBox(carX - 22.8, baseY + 5.8, carZ, 1, 1.6, 17, rgb(255, 248, 200), TexId.EMISSIVE_GLOW, 0.3);
+      mb.addBox(carX + 22.8, baseY + 6, carZ, 1, 1.6, 17, rgb(238, 38, 48), TexId.EMISSIVE_GLOW, 0.3);
       for (let segX = 132; segX < 272; segX += 10) {
         const cy = getTerrainHeight(segX, 358, "level-outside");
         mb.addBeveledBox(segX + 5, cy + 0.4, 358, 10.5, 1.4, 1.6, 0.4, rgb(26, 30, 38), TexId.SOLID, 0.4);
@@ -10920,14 +11544,14 @@
     }
   }
   function addCeilingChandelier3D(mb, cx, cz, ceilingY = INDOOR_WALL_HEIGHT) {
-    mb.addCylinder(cx, ceilingY - 1, cz, 2.2, 1, 1, 10, rgb(212, 174, 74), TexId.SOLID, 0.35);
-    mb.addCylinder(cx, ceilingY - 4.2, cz, 0.45, 0.45, 3.4, 8, rgb(196, 158, 66), TexId.SOLID, 0.3);
-    mb.addTorus(cx, ceilingY - 4.3, cz, 3.6, 0.45, 12, 6, "y", rgb(224, 182, 74), TexId.SOLID, 0.35);
+    mb.addCylinder(cx, ceilingY - 1, cz, 2.2, 1, 1, 10, rgb(212, 174, 74), TexId.METAL_BRUSHED, 0.35);
+    mb.addCylinder(cx, ceilingY - 4.2, cz, 0.45, 0.45, 3.4, 8, rgb(196, 158, 66), TexId.METAL_BRUSHED, 0.3);
+    mb.addTorus(cx, ceilingY - 4.3, cz, 3.6, 0.45, 12, 6, "y", rgb(224, 182, 74), TexId.METAL_BRUSHED, 0.35);
     for (let i = 0; i < 4; i++) {
       const ang = i * Math.PI / 2;
       const gx = cx + Math.cos(ang) * 3.6;
       const gz = cz + Math.sin(ang) * 3.6;
-      mb.addSphere(gx, ceilingY - 4.9, gz, 1.1, 1.25, 1.1, 6, 8, rgb(255, 240, 168), TexId.SOLID, 0.25);
+      mb.addSphere(gx, ceilingY - 4.9, gz, 1.15, 1.3, 1.15, 6, 8, rgb(255, 232, 150), TexId.EMISSIVE_GLOW, 0.25);
     }
   }
   function addIndoorCeiling3D(mb, map, options) {
@@ -11138,14 +11762,19 @@
       mb.addBox(fx, 2, fz, 2 * ts, 14.2, 2 * ts, rgb(186, 62, 48), TexId.BRICK_RED, 0.7);
       mb.addBeveledBox(fx, 16.2, fz, 2 * ts + 4, 2.2, 2 * ts + 4, 0.5, rgb(108, 68, 38), TexId.WOOD_GRAIN, 0.6);
       mb.addTorus(11 * ts - 0.5, 15.8, fz, 6.5, 1.2, 12, 8, "x", rgb(36, 124, 54), TexId.PINE_FOLIAGE, 0.4);
+      for (let g2 = -2; g2 <= 2; g2++) {
+        mb.addSphere(11 * ts - 1.5, 15.6 - Math.abs(g2) * 0.6, fz + g2 * 2.8, 0.48, 0.48, 0.48, 5, 6, g2 % 2 === 0 ? rgb(255, 86, 76) : rgb(255, 220, 104), TexId.EMISSIVE_GLOW, 0);
+      }
       mb.addCylinder(11 * ts + 1, 18.4, fz - 10, 0.8, 0.8, 3.2, 8, rgb(248, 214, 92), TexId.SOLID, 0.3);
       mb.addCylinder(11 * ts + 1, 18.4, fz + 10, 0.8, 0.8, 3.2, 8, rgb(248, 214, 92), TexId.SOLID, 0.3);
       mb.addBox(fx + 2, 18.4, fz, 2 * ts - 4, 11.8, 2 * ts - 4, rgb(186, 62, 48), TexId.BRICK_RED, 0.65);
-      mb.addBox(11 * ts + 1.2, 20.6, fz, 1.8, 7.2, 14, rgb(212, 174, 72), TexId.SOLID, 0.35);
-      mb.addBox(11 * ts + 0.9, 21.4, fz, 1.6, 5.6, 11.2, rgb(196, 224, 242), TexId.WINDOW_GLOW, 0.25);
+      mb.addBox(11 * ts + 1.2, 20.6, fz, 1.8, 7.2, 14, rgb(212, 174, 72), TexId.METAL_BRUSHED, 0.35);
+      mb.addBox(11 * ts + 0.9, 21.4, fz, 1.6, 5.6, 11.2, rgb(196, 224, 242), TexId.ICE_CRYSTAL, 0.25);
       mb.addBeveledBox(fx + 2, 30.2, fz, 2 * ts - 2, 1.8, 2 * ts - 2, 0.35, rgb(118, 122, 132), TexId.STONE_FLOOR, 0.45);
       mb.addBox(11 * ts - 0.4, 2, fz, 1.6, 10.5, 17, rgb(24, 18, 18), TexId.SOLID, 0);
-      mb.addSphere(11.3 * ts, 2.8, fz, 2.5, 1.4, 6.5, 6, 10, rgb(255, 92, 28), TexId.SOLID, 0.3);
+      mb.addSphere(11.3 * ts, 2.8, fz, 2.5, 1.4, 6.5, 6, 10, rgb(255, 102, 28), TexId.EMISSIVE_GLOW, 0.3);
+      mb.addSphere(11 * ts + 1, 22, fz - 10, 0.5, 0.9, 0.5, 5, 6, rgb(255, 220, 96), TexId.EMISSIVE_GLOW, 0);
+      mb.addSphere(11 * ts + 1, 22, fz + 10, 0.5, 0.9, 0.5, 5, 6, rgb(255, 220, 96), TexId.EMISSIVE_GLOW, 0);
     }
     addTuftedCouch3D(mb, 9.5 * ts, 14.5 * ts, 3 * ts - 2, 15, "south", rgb(172, 154, 134), rgb(64, 128, 178));
     {
@@ -11326,8 +11955,8 @@
       mb.addShadowDisc(tx, 0, tz, 17, 32, 0.34);
       mb.addBeveledBox(tx, 0, tz, 2 * ts - 2, 6.8, 4 * ts - 4, 0.7, rgb(148, 92, 48), TexId.WOOD_GRAIN, 0.75);
       mb.addBeveledBox(tx, 6.7, tz, 12, 0.5, 4 * ts - 8, 0.2, rgb(250, 246, 242), TexId.FABRIC, 0.35);
-      mb.addCylinder(tx, 7.2, tz, 2, 0.7, 4.5, 10, rgb(250, 214, 78), TexId.SOLID, 0.4);
-      mb.addSphere(tx, 12.2, tz, 0.7, 1.3, 0.7, 6, 8, rgb(255, 200, 64), TexId.SOLID, 0.2);
+      mb.addCylinder(tx, 7.2, tz, 2, 0.7, 4.5, 10, rgb(250, 214, 78), TexId.METAL_BRUSHED, 0.4);
+      mb.addSphere(tx, 12.2, tz, 0.75, 1.4, 0.75, 6, 8, rgb(255, 208, 72), TexId.EMISSIVE_GLOW, 0.2);
       for (const rowOff of [-18, 0, 18]) {
         mb.addCylinder(tx - 8, 7.1, tz + rowOff, 3.2, 3.4, 0.5, 12, rgb(250, 252, 255), TexId.SOLID, 0.3);
         mb.addCylinder(tx + 8, 7.1, tz + rowOff, 3.2, 3.4, 0.5, 12, rgb(250, 252, 255), TexId.SOLID, 0.3);
@@ -11371,8 +12000,8 @@
       const tx = 3 * ts;
       const tz = 15.5 * ts;
       mb.addShadowDisc(tx, 0, tz, 16, 16, 0.38);
-      mb.addCylinder(tx, 0.2, tz, 14.2, 13.5, 0.9, 16, rgb(198, 36, 42), TexId.FABRIC, 0.4);
-      mb.addTorus(tx, 0.6, tz, 13.8, 0.6, 16, 8, "y", rgb(250, 212, 72), TexId.SOLID, 0.3);
+      mb.addCylinder(tx, 0.2, tz, 14.2, 13.5, 0.9, 16, rgb(198, 36, 42), TexId.VELVET_FUR, 0.4);
+      mb.addTorus(tx, 0.6, tz, 13.8, 0.6, 16, 8, "y", rgb(250, 212, 72), TexId.METAL_BRUSHED, 0.3);
       mb.addCylinder(tx, 0.9, tz, 3, 2, 8, 12, rgb(96, 58, 32), TexId.WOOD_GRAIN, 0.6);
       mb.addCone(tx, 5, tz, 13.5, 9.2, 16, rgb(24, 104, 46), TexId.PINE_FOLIAGE, 0.75);
       mb.addCone(tx, 10, tz, 11.4, 8.5, 16, rgb(32, 122, 54), TexId.PINE_FOLIAGE, 0.75);
@@ -11380,33 +12009,35 @@
       mb.addCone(tx, 19, tz, 6.6, 7, 16, rgb(48, 154, 72), TexId.PINE_FOLIAGE, 0.75);
       mb.addCone(tx, 22.8, tz, 4.2, 5.8, 16, rgb(58, 168, 82), TexId.PINE_FOLIAGE, 0.75);
       const ornamentPalette = [
-        rgb(242, 42, 48),
-        rgb(255, 216, 64),
-        rgb(56, 156, 250),
-        rgb(240, 88, 218)
+        rgb(255, 76, 72),
+        rgb(255, 224, 84),
+        rgb(78, 178, 255),
+        rgb(248, 108, 226),
+        rgb(92, 248, 148)
       ];
-      for (let i = 0; i < 18; i++) {
-        const ang = i / 18 * Math.PI * 2 * 2;
-        const tNorm = i / 18;
-        const rad = 11.8 * (1 - tNorm * 0.68);
-        const oy = 6.5 + tNorm * 16.5;
+      for (let i = 0; i < 24; i++) {
+        const ang = i / 24 * Math.PI * 2 * 2.5;
+        const tNorm = i / 24;
+        const rad = 12 * (1 - tNorm * 0.7);
+        const oy = 6.2 + tNorm * 17.5;
+        const isLit = i % 2 === 0;
         mb.addSphere(
           tx + Math.cos(ang) * rad,
           oy,
           tz + Math.sin(ang) * rad,
-          1.5,
-          1.5,
-          1.5,
+          isLit ? 1.15 : 1.45,
+          isLit ? 1.15 : 1.45,
+          isLit ? 1.15 : 1.45,
           8,
           10,
           ornamentPalette[i % ornamentPalette.length],
-          TexId.SOLID,
-          0.38
+          isLit ? TexId.EMISSIVE_GLOW : TexId.METAL_BRUSHED,
+          isLit ? 0.1 : 0.38
         );
       }
-      mb.addSphere(tx, 28.8, tz, 2.6, 2.6, 1.4, 8, 12, rgb(255, 236, 82), TexId.SOLID, 0.55);
-      mb.addOrientedBox(tx, 28.8, tz, 5.2, 5.2, 1.4, 0, Math.PI * 0.25, rgb(255, 242, 104), TexId.SOLID, 0.5);
-      mb.addTorus(tx, 28.8, tz, 3.6, 0.4, 14, 6, "z", rgb(255, 245, 140), TexId.SOLID, 0.25);
+      mb.addSphere(tx, 28.8, tz, 2.6, 2.6, 1.4, 8, 12, rgb(255, 236, 98), TexId.EMISSIVE_GLOW, 0.45);
+      mb.addOrientedBox(tx, 28.8, tz, 5.2, 5.2, 1.4, 0, Math.PI * 0.25, rgb(255, 244, 124), TexId.EMISSIVE_GLOW, 0.4);
+      mb.addTorus(tx, 28.8, tz, 3.6, 0.4, 14, 6, "z", rgb(255, 245, 140), TexId.EMISSIVE_GLOW, 0.25);
       for (const [gx, gz, gw, gh, gc] of [
         [tx - 8.5, tz + 8, 6.2, 5.2, rgb(222, 42, 48)],
         [tx + 7.5, tz + 8.2, 5.6, 4.6, rgb(48, 128, 218)],
@@ -11555,7 +12186,7 @@
       yaw,
       pitch,
       goldGuard,
-      TexId.SOLID,
+      TexId.METAL_BRUSHED,
       0.35 * scale
     );
     mb.addOrientedBox(
@@ -11568,7 +12199,7 @@
       yaw,
       pitch,
       steelBlade,
-      TexId.SOLID,
+      TexId.METAL_BRUSHED,
       0.4 * scale
     );
     mb.addOrientedBox(
@@ -11581,7 +12212,7 @@
       yaw,
       pitch - 0.12,
       steelEdge,
-      TexId.SOLID,
+      TexId.METAL_BRUSHED,
       0.3 * scale
     );
   }
@@ -11599,7 +12230,7 @@
       yaw,
       gunPitch,
       gunDark,
-      TexId.SOLID,
+      TexId.METAL_BRUSHED,
       0.45 * scale
     );
     mb.addOrientedBox(
@@ -11612,7 +12243,7 @@
       yaw,
       gunPitch,
       gunSteel,
-      TexId.SOLID,
+      TexId.METAL_BRUSHED,
       0.3 * scale
     );
     mb.addOrientedBox(
@@ -11625,7 +12256,7 @@
       yaw,
       gunPitch,
       gunBarrel,
-      TexId.SOLID,
+      TexId.METAL_BRUSHED,
       0.35 * scale
     );
     mb.addOrientedBox(
@@ -11709,7 +12340,7 @@
       yaw,
       gunPitch,
       brass,
-      TexId.SOLID,
+      TexId.METAL_BRUSHED,
       0.35 * scale
     );
     mb.addOrientedBox(
@@ -11722,7 +12353,7 @@
       yaw,
       gunPitch,
       nozzleDark,
-      TexId.SOLID,
+      TexId.METAL_BRUSHED,
       0.35 * scale
     );
     mb.addSphere(
@@ -11735,7 +12366,7 @@
       6,
       6,
       rgb(255, 168, 48),
-      TexId.SOLID,
+      TexId.EMISSIVE_GLOW,
       0
     );
   }
@@ -11843,7 +12474,7 @@
         flameH,
         8,
         i % 2 === 0 ? rgb(255, 128, 28, 0.92) : rgb(255, 224, 68, 0.92),
-        TexId.SOLID,
+        TexId.EMISSIVE_GLOW,
         0
       );
     }
@@ -11978,10 +12609,11 @@
       }
       mb.addOrientedBox(lx, y0 + 2.8, lz, 2.3, 3.6, 2.3, yaw, sSwing, style.pants, TexId.SOLID, 0.65);
     }
-    mb.addCylinder(cx, y0 + 3.6, cz, 4.45, 3.65, 3.8, 14, style.coat, TexId.FABRIC, 0.75);
-    mb.addCylinder(cx, y0 + 6.8, cz, 3.65, 3.25, 3.8, 14, style.coat, TexId.FABRIC, 0.75);
+    const coatTex = isSanta ? TexId.VELVET_FUR : TexId.FABRIC;
+    mb.addCylinder(cx, y0 + 3.6, cz, 4.45, 3.65, 3.8, 14, style.coat, coatTex, 0.75);
+    mb.addCylinder(cx, y0 + 6.8, cz, 3.65, 3.25, 3.8, 14, style.coat, coatTex, 0.75);
     if (isSanta) {
-      mb.addTorus(cx, y0 + 3.8, cz, 4.15, 0.7, 14, 8, "y", style.trim, TexId.SNOW, 0.5);
+      mb.addTorus(cx, y0 + 3.8, cz, 4.15, 0.7, 14, 8, "y", style.trim, TexId.VELVET_FUR, 0.5);
       mb.addCylinder(cx, y0 + 5.8, cz, 4.05, 3.95, 1.35, 14, rgb(28, 30, 38), TexId.SOLID, 0.45);
       mb.addOrientedBox(
         cx + fx * 3.95,
@@ -11993,10 +12625,10 @@
         yaw,
         0,
         rgb(252, 214, 68),
-        TexId.SOLID,
+        TexId.METAL_BRUSHED,
         0.35
       );
-      mb.addTorus(cx, y0 + 10.2, cz, 3, 0.85, 12, 8, "y", style.trim, TexId.SNOW, 0.5);
+      mb.addTorus(cx, y0 + 10.2, cz, 3, 0.85, 12, 8, "y", style.trim, TexId.VELVET_FUR, 0.5);
     } else {
       mb.addTorus(cx, y0 + 10.2, cz, 2.85, 0.75, 12, 8, "y", style.trim, TexId.FABRIC, 0.45);
     }
@@ -12022,7 +12654,7 @@
       const shoulderX = cx + rx * 3.7 * side;
       const shoulderY = y0 + 9.4;
       const shoulderZ = cz + rz * 3.7 * side;
-      mb.addSphere(shoulderX, shoulderY, shoulderZ, 1.4, 1.4, 1.4, 6, 8, style.coat, TexId.FABRIC, 0.5);
+      mb.addSphere(shoulderX, shoulderY, shoulderZ, 1.4, 1.4, 1.4, 6, 8, style.coat, coatTex, 0.5);
       if (isDroppingUzi && side === 1) {
         const dropProgress = 1 - Math.max(0, Math.min(1, (style.uziDropTimer ?? 0) / UZI_DROP_DURATION_SECONDS));
         const extFactor = dropProgress < 0.4 ? dropProgress / 0.4 : dropProgress < 0.72 ? 1 : Math.max(0, 1 - (dropProgress - 0.72) / 0.28);
@@ -12044,7 +12676,7 @@
           yaw + Math.PI * 0.5,
           dropTheta,
           style.coat,
-          TexId.FABRIC,
+          coatTex,
           0.65
         );
         mb.addSphere(
@@ -12094,7 +12726,7 @@
           yaw,
           reloadTheta,
           style.coat,
-          TexId.FABRIC,
+          coatTex,
           0.65
         );
         const lhx = ax0 + fx * st * 4.4;
@@ -12153,7 +12785,7 @@
           syawK,
           theta,
           style.coat,
-          TexId.FABRIC,
+          coatTex,
           0.65
         );
         const hx = ax0 + dirX * 4.4;
@@ -12176,6 +12808,10 @@
           bladePitch,
           1
         );
+        if (translucentMb && ((style.katanaSwingTimer ?? 0) > 0 || style.wildKatanaSwing)) {
+          const slashCol = style.wildKatanaSwing ? rgb(255, 124, 96, 0.58) : rgb(164, 232, 255, 0.62);
+          translucentMb.addTorus(cx + fx * 4.5, y0 + 9.2, cz + fz * 4.5, 12.2, 0.9, 14, 5, "y", slashCol, TexId.EMISSIVE_GLOW, 0);
+        }
         continue;
       }
       if (style.holdingBazooka && side === 1) {
@@ -12237,7 +12873,7 @@
           yaw,
           theta,
           style.coat,
-          TexId.FABRIC,
+          coatTex,
           0.65
         );
         const hx = ax0 + dirX * 4.4;
@@ -12307,7 +12943,7 @@
           yaw,
           punchTheta,
           style.coat,
-          TexId.FABRIC,
+          coatTex,
           0.65
         );
         mb.addSphere(
@@ -12329,7 +12965,7 @@
       const aDist = -side * legSwingDist * 0.72;
       const ax = cx + rx * armSpread * side + fx * aDist;
       const az = cz + rz * armSpread * side + fz * aDist;
-      mb.addOrientedBox(ax, y0 + 7.5, az, 2, 4.4, 2, yaw, aSwing, style.coat, TexId.FABRIC, 0.65);
+      mb.addOrientedBox(ax, y0 + 7.5, az, 2, 4.4, 2, yaw, aSwing, style.coat, coatTex, 0.65);
       mb.addSphere(ax + fx * Math.sin(aSwing) * 1.4, y0 + 5.1, az + fz * Math.sin(aSwing) * 1.4, 1.15, 1.15, 1.15, 6, 8, mittenColor, TexId.SOLID, 0.5);
     }
     const headY = y0 + 13.3;
@@ -12360,9 +12996,9 @@
     if (style.hat || isSanta) {
       const hatColor = style.isCharred ? rgb(22, 22, 26) : style.hat ?? rgb(220, 36, 42);
       const pomColor = style.isCharred ? rgb(32, 32, 36) : rgb(252, 254, 255);
-      mb.addTorus(cx, headY + 2.25, cz, 3.35, 0.85, 14, 8, "y", style.trim, TexId.SNOW, 0.55);
-      mb.addCylinder(cx - fx * 0.3, headY + 2.6, cz - fz * 0.3, 3.35, 2.3, 3.2, 12, hatColor, TexId.FABRIC, 0.7);
-      mb.addCone(cx - fx * 1.15, headY + 5.4, cz - fz * 1.15, 2.35, 4.2, 12, hatColor, TexId.FABRIC, 0.7);
+      mb.addTorus(cx, headY + 2.25, cz, 3.35, 0.85, 14, 8, "y", style.trim, TexId.VELVET_FUR, 0.55);
+      mb.addCylinder(cx - fx * 0.3, headY + 2.6, cz - fz * 0.3, 3.35, 2.3, 3.2, 12, hatColor, coatTex, 0.7);
+      mb.addCone(cx - fx * 1.15, headY + 5.4, cz - fz * 1.15, 2.35, 4.2, 12, hatColor, coatTex, 0.7);
       mb.addSphere(
         cx - fx * 2.1,
         headY + 9.2 + bob * 0.3,
@@ -12373,7 +13009,7 @@
         8,
         10,
         pomColor,
-        TexId.SNOW,
+        TexId.VELVET_FUR,
         0.6
       );
     } else {
@@ -12626,8 +13262,8 @@
     mb.addSphere(hx, headY, hz, 2.5, 2.3, 2.5, 10, 12, bodyColor, TexId.SOLID, 0.65);
     mb.addCone(hx + rx * 1.45, headY + 1.6, hz + rz * 1.45, 0.9, 2.2, 8, bodyColor, TexId.SOLID, 0.5);
     mb.addCone(hx - rx * 1.45, headY + 1.6, hz - rz * 1.45, 0.9, 2.2, 8, bodyColor, TexId.SOLID, 0.5);
-    mb.addSphere(hx + fx * 2.15 + rx * 0.95, headY + 0.25, hz + fz * 2.15 + rz * 0.95, 0.5, 0.55, 0.45, 6, 6, eyeColor, TexId.SOLID, 0.15);
-    mb.addSphere(hx + fx * 2.15 - rx * 0.95, headY + 0.25, hz + fz * 2.15 - rz * 0.95, 0.5, 0.55, 0.45, 6, 6, eyeColor, TexId.SOLID, 0.15);
+    mb.addSphere(hx + fx * 2.15 + rx * 0.95, headY + 0.25, hz + fz * 2.15 + rz * 0.95, 0.5, 0.55, 0.45, 6, 6, eyeColor, TexId.EMISSIVE_GLOW, 0.15);
+    mb.addSphere(hx + fx * 2.15 - rx * 0.95, headY + 0.25, hz + fz * 2.15 - rz * 0.95, 0.5, 0.55, 0.45, 6, 6, eyeColor, TexId.EMISSIVE_GLOW, 0.15);
     if (isHostile) {
       const twitch = Math.sin(elapsedTime * 16) * 0.45;
       mb.addSphere(cx - fx * 3.2 + rx * twitch, baseY + 6.4, cz - fz * 3.2 + rz * twitch, 1.05, 3.2, 1.05, 8, 10, bodyColor, TexId.SOLID, 0.5);
@@ -12669,9 +13305,9 @@
     mb.addOrientedBox(cx - 3.5, baseY + 2.6, cz + 2.2, 9, 1, 1, 0, 0.12, rgb(216, 224, 236), TexId.SOLID, 0.4);
     mb.addSphere(cx + 2.2, baseY + 6.4, cz, 3.8, 2, 2.2, 8, 12, rgb(32, 36, 46), TexId.SOLID, 0.6);
     mb.addSphere(cx - 3.2, baseY + 5.8, cz, 4.2, 1.4, 2.1, 8, 10, rgb(64, 42, 30), TexId.FABRIC, 0.55);
-    mb.addOrientedBox(cx + 5.2, baseY + 5.8, cz, 1.2, 6.8, 2.8, 0, -0.35, rgb(206, 214, 228), TexId.SOLID, 0.45);
-    mb.addBox(cx + 4.4, baseY + 8.6, cz, 1.2, 1.2, 8.2, rgb(42, 46, 56), TexId.SOLID, 0.45);
-    mb.addSphere(cx + 6.8, baseY + 7.2, cz, 1.4, 1.5, 1.5, 8, 10, rgb(255, 244, 164), TexId.SOLID, 0.35);
+    mb.addOrientedBox(cx + 5.2, baseY + 5.8, cz, 1.2, 6.8, 2.8, 0, -0.35, rgb(206, 214, 228), TexId.METAL_BRUSHED, 0.45);
+    mb.addBox(cx + 4.4, baseY + 8.6, cz, 1.2, 1.2, 8.2, rgb(42, 46, 56), TexId.METAL_BRUSHED, 0.45);
+    mb.addSphere(cx + 6.8, baseY + 7.2, cz, 1.4, 1.5, 1.5, 8, 10, rgb(255, 244, 164), TexId.EMISSIVE_GLOW, 0.35);
   }
   function addConeOfSight3D(translucentMb, cone) {
     if (!cone || cone.sightPolygon.length < 3) return;
@@ -12803,7 +13439,7 @@
           nz,
           t,
           1,
-          pointLights.length < 2
+          pointLights.length < 8
         );
       }
     };
@@ -13016,7 +13652,7 @@
           ang,
           0.6,
           rgb(120, 238, 255, 0.95),
-          TexId.SOLID,
+          TexId.EMISSIVE_GLOW,
           0.3
         );
       }
@@ -13024,58 +13660,188 @@
         x: sparkX,
         y: sparkBaseY + 3,
         z: sparkZ,
-        r: 0.4,
-        g: 0.9,
+        r: 0.25,
+        g: 0.88,
         b: 1,
-        radius: 48,
-        intensity: 0.55 + Math.sin(t * 24) * 0.35
+        radius: 58,
+        intensity: 0.95 + Math.sin(t * 24) * 0.4
       });
       pointLights.push({
         x: 168,
-        y: houseGroundY + 14,
+        y: houseGroundY + 18,
+        z: 170,
+        r: 1,
+        g: 0.72,
+        b: 0.34,
+        radius: 108,
+        intensity: 1.15
+      });
+      pointLights.push({
+        x: 216,
+        y: houseGroundY + 15,
+        z: 166,
+        r: 1,
+        g: 0.68,
+        b: 0.3,
+        radius: 85,
+        intensity: 0.9
+      });
+      pointLights.push({
+        x: 96,
+        y: houseGroundY + 12,
         z: 164,
         r: 1,
-        g: 0.82,
-        b: 0.42,
-        radius: 90,
-        intensity: 0.82
+        g: 0.74,
+        b: 0.36,
+        radius: 78,
+        intensity: 0.75
       });
-      for (let i = 0; i < 32; i++) {
-        const seedX = i * 73 % 140 - 70;
-        const seedZ = i * 47 % 140 - 70;
-        const fall = (t * 14 + i * 9.3) % 42;
-        const fx = px + seedX + Math.sin(t * 1.5 + i) * 4;
-        const fz = pz + seedZ + Math.cos(t * 1.3 + i) * 4;
-        const fy = py + 38 - fall;
-        translucent.addSphere(fx, fy, fz, 0.6, 0.6, 0.6, 6, 6, rgb(252, 254, 255, 0.85), TexId.SOLID, 0);
+      pointLights.push({
+        x: 240,
+        y: houseGroundY + 12,
+        z: 164,
+        r: 1,
+        g: 0.74,
+        b: 0.36,
+        radius: 78,
+        intensity: 0.75
+      });
+      pointLights.push({
+        x: 21 * TILE_SIZE,
+        y: getTerrainHeight(21 * TILE_SIZE, 9 * TILE_SIZE, "level-outside") + 12,
+        z: 9.2 * TILE_SIZE,
+        r: 1,
+        g: 0.7,
+        b: 0.32,
+        radius: 82,
+        intensity: 0.85
+      });
+      pointLights.push({
+        x: 27 * TILE_SIZE,
+        y: getTerrainHeight(27 * TILE_SIZE, 9 * TILE_SIZE, "level-outside") + 12,
+        z: 9.2 * TILE_SIZE,
+        r: 1,
+        g: 0.7,
+        b: 0.32,
+        radius: 82,
+        intensity: 0.85
+      });
+      pointLights.push({
+        x: 18.5 * TILE_SIZE - 26,
+        y: getTerrainHeight(18.5 * TILE_SIZE, 22 * TILE_SIZE, "level-outside") + 6,
+        z: 22 * TILE_SIZE,
+        r: 0.85,
+        g: 0.94,
+        b: 1,
+        radius: 68,
+        intensity: 0.78
+      });
+      for (let i = 0; i < 64; i++) {
+        const seedX = i * 73 % 180 - 90;
+        const seedZ = i * 47 % 180 - 90;
+        const speed = 11 + i % 4 * 2.5;
+        const fall = (t * speed + i * 9.3) % 52;
+        const fx = px + seedX + Math.sin(t * 1.4 + i) * 5.5;
+        const fz = pz + seedZ + Math.cos(t * 1.2 + i) * 5.5;
+        const fy = py + 44 - fall;
+        const r = 0.22 + i % 3 * 0.08;
+        translucent.addSphere(fx, fy, fz, r, r, r, 4, 5, rgb(235, 245, 255, 0.78), TexId.SOLID, 0);
       }
     } else if (levelId === "level-basement") {
       const basement = state.levels["level-basement"];
       for (let i = 0; i < 5; i++) {
         const flicker = Math.sin(t * 14 + i * 1.6) * 1.5;
-        const flameH = 5.2 + flicker;
+        const flameH = 5.4 + flicker;
+        const fzFlame = 11.4 * TILE_SIZE + i * 2.8;
         translucent.addCone(
           11 * TILE_SIZE - 0.8,
           1.8,
-          11.4 * TILE_SIZE + i * 2.8,
-          1.8,
+          fzFlame,
+          1.9,
           flameH,
           10,
-          i % 2 === 0 ? rgb(255, 146, 36, 0.92) : rgb(255, 226, 72, 0.92),
+          rgb(245, 108, 22, 0.85),
           TexId.SOLID,
+          0
+        );
+        translucent.addCone(
+          11 * TILE_SIZE - 0.6,
+          1.8,
+          fzFlame,
+          1.05,
+          flameH * 0.68,
+          8,
+          rgb(255, 212, 74, 0.95),
+          TexId.EMISSIVE_GLOW,
           0
         );
       }
       pointLights.push({
         x: 10.5 * TILE_SIZE,
-        y: 8,
+        y: 9,
         z: 12 * TILE_SIZE,
         r: 1,
-        g: 0.62,
-        b: 0.22,
-        radius: 125,
-        intensity: 1.05 + Math.sin(t * 13) * 0.18
+        g: 0.58,
+        b: 0.2,
+        radius: 145,
+        intensity: 1.45 + Math.sin(t * 13) * 0.2
       });
+      pointLights.push({
+        x: 9.5 * TILE_SIZE,
+        y: 25,
+        z: 9.5 * TILE_SIZE,
+        r: 1,
+        g: 0.76,
+        b: 0.42,
+        radius: 120,
+        intensity: 0.9
+      });
+      pointLights.push({
+        x: 9.5 * TILE_SIZE,
+        y: 25,
+        z: 16.5 * TILE_SIZE,
+        r: 1,
+        g: 0.76,
+        b: 0.42,
+        radius: 120,
+        intensity: 0.9
+      });
+      pointLights.push({
+        x: 16 * TILE_SIZE,
+        y: 25,
+        z: 16 * TILE_SIZE,
+        r: 1,
+        g: 0.76,
+        b: 0.42,
+        radius: 125,
+        intensity: 0.95
+      });
+      pointLights.push({
+        x: 16 * TILE_SIZE,
+        y: 25,
+        z: 8.5 * TILE_SIZE,
+        r: 0.85,
+        g: 0.92,
+        b: 1,
+        radius: 115,
+        intensity: 0.9
+      });
+      pointLights.push({
+        x: 20.5 * TILE_SIZE,
+        y: 25,
+        z: 9.5 * TILE_SIZE,
+        r: 1,
+        g: 0.84,
+        b: 0.55,
+        radius: 100,
+        intensity: 0.85
+      });
+      for (let i = 0; i < 36; i++) {
+        const mx = px + (i * 67 % 140 - 70) + Math.sin(t * 0.8 + i) * 3;
+        const mz = pz + (i * 53 % 140 - 70) + Math.cos(t * 0.7 + i) * 3;
+        const my = 2 + (t * 2.4 + i * 3.1) % 24;
+        translucent.addSphere(mx, my, mz, 0.14, 0.14, 0.14, 4, 4, rgb(255, 228, 152, 0.58), TexId.SOLID, 0);
+      }
       const arjanX = basement.windowNpc.x + basement.windowNpc.width * 0.5;
       const arjanZ = basement.windowNpc.y + basement.windowNpc.height * 0.5;
       addHumanoid3D(
@@ -13236,7 +14002,7 @@
           TexId.SOLID,
           0.2
         );
-        if (isBlinking && ledOn && pointLights.length < 2) {
+        if (isBlinking && ledOn && pointLights.length < 8) {
           pointLights.push({
             x: mineX,
             y: 4,
@@ -13391,7 +14157,7 @@
             lz,
             t + (tile.col + tile.row) * 0.7,
             1.05,
-            woodFireLights < 2 && pointLights.length < 2
+            woodFireLights < 3 && pointLights.length < 8
           );
           woodFireLights++;
         }
@@ -13403,11 +14169,77 @@
         y: 18,
         z: 15.5 * TILE_SIZE,
         r: 1,
-        g: 0.86,
-        b: 0.42,
-        radius: 135,
-        intensity: 1 + Math.sin(t * 4) * 0.1
+        g: 0.82,
+        b: 0.38,
+        radius: 145,
+        intensity: 1.35 + Math.sin(t * 4) * 0.12
       });
+      pointLights.push({
+        x: 5 * TILE_SIZE,
+        y: 25,
+        z: 7.5 * TILE_SIZE,
+        r: 1,
+        g: 0.78,
+        b: 0.44,
+        radius: 125,
+        intensity: 0.95
+      });
+      pointLights.push({
+        x: 11.5 * TILE_SIZE,
+        y: 25,
+        z: 7 * TILE_SIZE,
+        r: 0.95,
+        g: 0.86,
+        b: 0.62,
+        radius: 125,
+        intensity: 0.9
+      });
+      pointLights.push({
+        x: 11.5 * TILE_SIZE,
+        y: 16,
+        z: 4.5 * TILE_SIZE,
+        r: 0.55,
+        g: 0.74,
+        b: 1,
+        radius: 95,
+        intensity: 0.8
+      });
+      pointLights.push({
+        x: 12 * TILE_SIZE,
+        y: 25,
+        z: 18 * TILE_SIZE,
+        r: 1,
+        g: 0.78,
+        b: 0.44,
+        radius: 115,
+        intensity: 0.88
+      });
+      pointLights.push({
+        x: 25 * TILE_SIZE,
+        y: 25,
+        z: 7 * TILE_SIZE,
+        r: 1,
+        g: 0.78,
+        b: 0.46,
+        radius: 115,
+        intensity: 0.88
+      });
+      pointLights.push({
+        x: 22 * TILE_SIZE,
+        y: 25,
+        z: 16.5 * TILE_SIZE,
+        r: 1,
+        g: 0.78,
+        b: 0.46,
+        radius: 115,
+        intensity: 0.88
+      });
+      for (let i = 0; i < 36; i++) {
+        const mx = px + (i * 67 % 140 - 70) + Math.sin(t * 0.8 + i) * 3;
+        const mz = pz + (i * 53 % 140 - 70) + Math.cos(t * 0.7 + i) * 3;
+        const my = 2 + (t * 2.4 + i * 3.1) % 24;
+        translucent.addSphere(mx, my, mz, 0.14, 0.14, 0.14, 4, 4, rgb(255, 228, 152, 0.58), TexId.SOLID, 0);
+      }
       addCat3D(opaque, translucent, upstairs.cat, t);
       if (upstairs.rosannaCutscene?.active) {
         const cs = upstairs.rosannaCutscene;
@@ -14057,7 +14889,7 @@
         10,
         12,
         rgb(255, 138, 32, expAlpha * 0.85),
-        TexId.SOLID,
+        TexId.EMISSIVE_GLOW,
         0
       );
       translucent.addSphere(
@@ -14070,9 +14902,21 @@
         8,
         10,
         rgb(255, 224, 92, expAlpha * 0.9),
-        TexId.SOLID,
+        TexId.EMISSIVE_GLOW,
         0
       );
+      if (pointLights.length < 8) {
+        pointLights.unshift({
+          x: exp.x,
+          y: exp.z + 8,
+          z: exp.y,
+          r: 1,
+          g: 0.56,
+          b: 0.18,
+          radius: 130,
+          intensity: 1.8 * expAlpha
+        });
+      }
     }
     for (const proj of state.projectiles) {
       if (proj.kind === "rocket") {
@@ -14128,19 +14972,19 @@
           6,
           8,
           rgb(255, 144, 36, 0.9),
-          TexId.SOLID,
+          TexId.EMISSIVE_GLOW,
           0
         );
-        if (pointLights.length < 2) {
-          pointLights.push({
+        if (pointLights.length < 8) {
+          pointLights.unshift({
             x: proj.x,
             y: proj.z + 2,
             z: proj.y,
             r: 1,
             g: 0.48,
             b: 0.14,
-            radius: 58,
-            intensity: 0.85
+            radius: 75,
+            intensity: 1.25
           });
         }
       } else if (proj.kind === "fireball") {
@@ -14155,7 +14999,7 @@
           8,
           10,
           rgb(255, 118, 22, 0.88),
-          TexId.SOLID,
+          TexId.EMISSIVE_GLOW,
           0
         );
         opaque.addSphere(
@@ -14168,19 +15012,19 @@
           6,
           8,
           rgb(255, 234, 84),
-          TexId.SOLID,
+          TexId.EMISSIVE_GLOW,
           0
         );
-        if (pointLights.length < 2) {
-          pointLights.push({
+        if (pointLights.length < 8) {
+          pointLights.unshift({
             x: proj.x,
             y: proj.z + 2,
             z: proj.y,
             r: 1,
             g: 0.52,
             b: 0.14,
-            radius: 65,
-            intensity: 0.9
+            radius: 75,
+            intensity: 1.15
           });
         }
       } else {
@@ -14250,6 +15094,87 @@
       height: viewportHeight
     };
   }
+  function isHdHud(ctx) {
+    return ctx.canvas.width > 400 && typeof ctx.beginPath === "function" && typeof ctx.createLinearGradient === "function";
+  }
+  function traceRoundedRect(ctx, x, y, w, h, r) {
+    const rad = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+  }
+  function drawZeldaDiamond(ctx, cx, cy, r, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r);
+    ctx.lineTo(cx + r, cy);
+    ctx.lineTo(cx, cy + r);
+    ctx.lineTo(cx - r, cy);
+    ctx.closePath();
+    ctx.fill();
+  }
+  function drawZeldaGlassPanel(ctx, x, y, w, h, r, ornate = false, highlightBorder = false) {
+    ctx.save();
+    ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+    ctx.shadowBlur = Math.max(8, r * 1.4);
+    ctx.shadowOffsetY = Math.max(2, r * 0.35);
+    const grad = ctx.createLinearGradient(x, y, x, y + h);
+    grad.addColorStop(0, "rgba(11, 18, 38, 0.88)");
+    grad.addColorStop(1, "rgba(6, 10, 22, 0.94)");
+    traceRoundedRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = highlightBorder ? "#ffe28a" : "rgba(230, 195, 115, 0.85)";
+    ctx.lineWidth = highlightBorder ? Math.max(2, r * 0.25) : Math.max(1.5, r * 0.16);
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.stroke();
+    const inset = Math.max(3, r * 0.35);
+    ctx.strokeStyle = "rgba(255, 244, 212, 0.22)";
+    ctx.lineWidth = 1;
+    traceRoundedRect(ctx, x + inset, y + inset, w - inset * 2, h - inset * 2, Math.max(2, r - inset));
+    ctx.stroke();
+    if (ornate) {
+      const dSize = Math.max(3.5, r * 0.4);
+      const pad = inset + 2;
+      drawZeldaDiamond(ctx, x + pad, y + pad, dSize, "#f5de9e");
+      drawZeldaDiamond(ctx, x + w - pad, y + pad, dSize, "#f5de9e");
+      drawZeldaDiamond(ctx, x + pad, y + h - pad, dSize, "#f5de9e");
+      drawZeldaDiamond(ctx, x + w - pad, y + h - pad, dSize, "#f5de9e");
+    }
+    ctx.restore();
+  }
+  function wrapHdTextLines(ctx, text, maxWidth) {
+    const result = [];
+    for (const para of text.split("\n")) {
+      const words = para.trim().split(/\s+/).filter(Boolean);
+      if (words.length === 0) {
+        result.push("");
+        continue;
+      }
+      let current = words[0];
+      for (let i = 1; i < words.length; i++) {
+        const candidate = `${current} ${words[i]}`;
+        if (ctx.measureText(candidate).width <= maxWidth) {
+          current = candidate;
+        } else {
+          result.push(current);
+          current = words[i];
+        }
+      }
+      result.push(current);
+    }
+    return result;
+  }
   function drawSnesFrame(ctx, x, y, w, h) {
     ctx.fillStyle = "rgba(8, 12, 20, 0.65)";
     ctx.fillRect(x + 2, y + 2, w, h);
@@ -14276,6 +15201,44 @@
   }
   function drawInteractionPrompt(ctx, promptText, _zKeySprite) {
     ctx.save();
+    if (isHdHud(ctx)) {
+      const s = ctx.canvas.height / 224;
+      const fontSize = Math.round(8.2 * s);
+      const badgeFont = Math.round(6.6 * s);
+      ctx.font = `600 ${fontSize}px Georgia, "Times New Roman", serif`;
+      const labelW = ctx.measureText(promptText).width;
+      ctx.font = `bold ${badgeFont}px system-ui, -apple-system, sans-serif`;
+      const badgeW2 = ctx.measureText("SPACE").width + 10 * s;
+      const badgeH2 = 12.5 * s;
+      const padX2 = 10 * s;
+      const gap2 = 7 * s;
+      const boxW = padX2 * 2 + badgeW2 + gap2 + labelW;
+      const boxH = 21 * s;
+      const boxX2 = (ctx.canvas.width - boxW) * 0.5;
+      const boxY2 = ctx.canvas.height - boxH - 8 * s;
+      drawZeldaGlassPanel(ctx, boxX2, boxY2, boxW, boxH, 9 * s, false);
+      const bx = boxX2 + padX2;
+      const by = boxY2 + (boxH - badgeH2) * 0.5;
+      traceRoundedRect(ctx, bx, by, badgeW2, badgeH2, 4 * s);
+      ctx.fillStyle = "rgba(230, 195, 115, 0.16)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(245, 222, 158, 0.78)";
+      ctx.lineWidth = Math.max(1, 0.6 * s);
+      ctx.stroke();
+      ctx.font = `bold ${badgeFont}px system-ui, -apple-system, sans-serif`;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fff8e6";
+      ctx.fillText("SPACE", bx + badgeW2 * 0.5, by + badgeH2 * 0.5 + 0.5);
+      ctx.font = `600 ${fontSize}px Georgia, "Times New Roman", serif`;
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+      ctx.fillText(promptText, bx + badgeW2 + gap2 + 1, boxY2 + boxH * 0.5 + 1.5);
+      ctx.fillStyle = "#f6d887";
+      ctx.fillText(promptText, bx + badgeW2 + gap2, boxY2 + boxH * 0.5 + 0.5);
+      ctx.restore();
+      return;
+    }
     const textWidth = measurePixelText(promptText);
     const badgeW = measurePixelText("SPACE") + 8;
     const badgeH = 14;
@@ -14445,8 +15408,80 @@
     ctx.fillStyle = "#181420";
     ctx.fillRect(midX - 1, y - 2, 2, 1);
   }
-  function drawDialogueBox(ctx, text, zKeySprite, showZKey = true, speakerPortrait, portraitsAtlas) {
+  function drawDialogueBox(ctx, text, zKeySprite, showZKey = true, speakerPortrait, portraitsAtlas, elapsedTime = 0) {
     ctx.save();
+    if (isHdHud(ctx)) {
+      const s = ctx.canvas.height / 224;
+      const marginX = 16 * s;
+      const marginB = 9 * s;
+      const boxWidth2 = ctx.canvas.width - marginX * 2;
+      const padX = 14 * s;
+      const padY = 10 * s;
+      const fontSize = Math.round(7.8 * s);
+      const lineHeight2 = 10.6 * s;
+      ctx.font = `500 ${fontSize}px Georgia, "Times New Roman", serif`;
+      const hasPortrait = Boolean(
+        speakerPortrait && portraitsAtlas && (speakerPortrait.toLowerCase() === "cat" || PORTRAIT_ORDER.includes(speakerPortrait.toLowerCase()))
+      );
+      const portraitBox = hasPortrait ? 38 * s : 0;
+      const textOffsetX = hasPortrait ? portraitBox + 11 * s : 0;
+      const lines2 = wrapHdTextLines(ctx, text, boxWidth2 - padX * 2 - textOffsetX - 8 * s);
+      const textHeight2 = Math.max(hasPortrait ? portraitBox : 0, lines2.length * lineHeight2);
+      const boxHeight2 = Math.max(46 * s, textHeight2 + padY * 2 + (showZKey ? 4 * s : 0));
+      const boxX2 = marginX;
+      const boxY2 = ctx.canvas.height - boxHeight2 - marginB;
+      drawZeldaGlassPanel(ctx, boxX2, boxY2, boxWidth2, boxHeight2, 8 * s, true);
+      if (hasPortrait && speakerPortrait && portraitsAtlas) {
+        const px = boxX2 + padX;
+        const py = boxY2 + (boxHeight2 - portraitBox) * 0.5;
+        drawZeldaGlassPanel(ctx, px, py, portraitBox, portraitBox, 4 * s, false, true);
+        const innerPad = 3 * s;
+        const innerSz = portraitBox - innerPad * 2;
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        const norm = speakerPortrait.toLowerCase();
+        if (norm === "cat") {
+          drawCatPixelPortrait(ctx, px + innerPad, py + innerPad, innerSz);
+        } else {
+          const idx = PORTRAIT_ORDER.indexOf(norm);
+          if (idx !== -1) {
+            ctx.drawImage(
+              portraitsAtlas,
+              idx * 40,
+              0,
+              40,
+              40,
+              px + innerPad,
+              py + innerPad,
+              innerSz,
+              innerSz
+            );
+          }
+        }
+        ctx.restore();
+      }
+      ctx.font = `500 ${fontSize}px Georgia, "Times New Roman", serif`;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      const textStartX = boxX2 + padX + textOffsetX;
+      const textStartY = boxY2 + (boxHeight2 - lines2.length * lineHeight2) * 0.5 - 1 * s;
+      lines2.forEach((line, idx) => {
+        const ly = textStartY + idx * lineHeight2;
+        ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+        ctx.fillText(line, textStartX + 1.2, ly + 1.4);
+        ctx.fillStyle = "#f8f2e2";
+        ctx.fillText(line, textStartX, ly);
+      });
+      if (showZKey) {
+        const bob = Math.sin(elapsedTime * 5) * 1.6 * s;
+        const cx = boxX2 + boxWidth2 - 13 * s;
+        const cy = boxY2 + boxHeight2 - 10 * s + bob;
+        drawZeldaDiamond(ctx, cx, cy, 3.8 * s, "#f6d887");
+        drawZeldaDiamond(ctx, cx, cy, 1.8 * s, "#fff9e6");
+      }
+      ctx.restore();
+      return;
+    }
     const margin = 8;
     const boxWidth = ctx.canvas.width - margin * 2;
     const lines = wrapPixelText(text, boxWidth - 24);
@@ -14549,31 +15584,39 @@
       }
     }
     projected.sort((a, b) => b.clipW - a.clipW);
+    const hd = isHdHud(ctx);
+    const hdScale = hd ? canvasH / 224 : 1;
     for (const item of projected) {
       const { sx, sy, scale } = item;
-      const portraitSize = Math.max(10, Math.round(16 * scale));
-      const barInnerW = Math.max(22, Math.round(36 * scale));
-      const barInnerH = Math.max(4, Math.round(6 * scale));
-      const barOuterW = barInnerW + 2;
-      const barOuterH = barInnerH + 2;
-      const gap = Math.max(2, Math.round(3 * scale));
-      const pad = Math.max(2, Math.round(2 * scale));
+      const s = scale * hdScale;
+      const portraitSize = Math.max(10, Math.round(16 * s));
+      const barInnerW = Math.max(22, Math.round(36 * s));
+      const barInnerH = Math.max(4, Math.round(6 * s));
+      const barOuterW = barInnerW + Math.round(2 * hdScale);
+      const barOuterH = barInnerH + Math.round(2 * hdScale);
+      const gap = Math.max(2, Math.round(3 * s));
+      const pad = Math.max(2, Math.round(2 * s));
       const cardW = pad * 2 + portraitSize + gap + barOuterW;
       const cardH = pad * 2 + Math.max(portraitSize, barOuterH);
       const cardX = Math.round(sx - cardW * 0.5);
       const cardY = Math.round(sy - cardH);
       ctx.save();
-      ctx.fillStyle = "rgba(8, 12, 20, 0.78)";
-      ctx.fillRect(cardX + 1, cardY + 1, cardW, cardH);
-      ctx.fillStyle = "#18080e";
-      ctx.fillRect(cardX, cardY, cardW, cardH);
-      ctx.strokeStyle = "#e8f0ff";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(cardX + 0.5, cardY + 0.5, cardW - 1, cardH - 1);
+      if (hd) {
+        drawZeldaGlassPanel(ctx, cardX, cardY, cardW, cardH, 3 * hdScale, false);
+      } else {
+        ctx.fillStyle = "rgba(8, 12, 20, 0.78)";
+        ctx.fillRect(cardX + 1, cardY + 1, cardW, cardH);
+        ctx.fillStyle = "#18080e";
+        ctx.fillRect(cardX, cardY, cardW, cardH);
+        ctx.strokeStyle = "#e8f0ff";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cardX + 0.5, cardY + 0.5, cardW - 1, cardH - 1);
+      }
       const px = cardX + pad;
       const py = cardY + Math.round((cardH - portraitSize) * 0.5);
       const normName = item.name.toLowerCase();
       const pIdx = PORTRAIT_ORDER.indexOf(normName);
+      ctx.imageSmoothingEnabled = false;
       if (normName === "cat") {
         drawCatPixelPortrait(ctx, px, py, portraitSize);
       } else if (pIdx !== -1 && assets.portraitsAtlas) {
@@ -14611,10 +15654,10 @@
       const by = cardY + Math.round((cardH - barOuterH) * 0.5);
       ctx.fillStyle = "#18080e";
       ctx.fillRect(bx, by, barOuterW, barOuterH);
-      ctx.strokeStyle = "#e8f0ff";
+      ctx.strokeStyle = hd ? "#e6c373" : "#e8f0ff";
       ctx.strokeRect(bx + 0.5, by + 0.5, barOuterW - 1, barOuterH - 1);
-      const innerX = bx + 1;
-      const innerY = by + 1;
+      const innerX = bx + Math.round(1 * hdScale);
+      const innerY = by + Math.round(1 * hdScale);
       const npcMaxHp = item.maxHealth || MAX_NPC_HEALTH;
       const healthRatio = Math.max(0, Math.min(1, item.health / npcMaxHp));
       const delayedRatio = Math.max(
@@ -14690,6 +15733,85 @@
     return shouldShowEquipmentHud(state) || state.player.health < state.player.maxHealth || state.player.delayedHealth !== state.player.health;
   }
   function drawHealthBar(ctx, player) {
+    if (isHdHud(ctx)) {
+      const s = ctx.canvas.height / 224;
+      const x2 = 9 * s;
+      const y2 = 9 * s;
+      const heartW = 14 * s;
+      const barW = 82 * s;
+      const barH = 7.5 * s;
+      const panelW = heartW + barW + 14 * s;
+      const panelH = (player.hasBodyArmor ? 26 : 15) * s;
+      ctx.save();
+      drawZeldaGlassPanel(ctx, x2, y2, panelW, panelH, 5 * s, false);
+      const hx = x2 + 9 * s;
+      const hy = y2 + 8 * s;
+      const hr = 3.2 * s;
+      ctx.fillStyle = "#ff3b5c";
+      ctx.beginPath();
+      ctx.moveTo(hx, hy + hr * 1.15);
+      ctx.bezierCurveTo(hx - hr * 1.7, hy - hr * 0.2, hx - hr * 0.9, hy - hr * 1.45, hx, hy - hr * 0.45);
+      ctx.bezierCurveTo(hx + hr * 0.9, hy - hr * 1.45, hx + hr * 1.7, hy - hr * 0.2, hx, hy + hr * 1.15);
+      ctx.fill();
+      const bx2 = x2 + heartW + 5 * s;
+      const by2 = y2 + (player.hasBodyArmor ? 4.8 : 3.8) * s;
+      const baseHealth2 = Math.max(0, Math.min(MAX_PLAYER_HEALTH, player.health));
+      const baseDelayed2 = Math.max(0, Math.min(MAX_PLAYER_HEALTH, player.delayedHealth));
+      traceRoundedRect(ctx, bx2, by2, barW, barH, 3 * s);
+      ctx.fillStyle = "rgba(24, 8, 16, 0.9)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(230, 195, 115, 0.55)";
+      ctx.lineWidth = Math.max(1, 0.5 * s);
+      ctx.stroke();
+      const healthPx2 = baseHealth2 > 0 ? Math.max(2 * s, barW * (baseHealth2 / MAX_PLAYER_HEALTH)) : 0;
+      const delayedPx2 = baseDelayed2 > 0 ? Math.max(2 * s, barW * (baseDelayed2 / MAX_PLAYER_HEALTH)) : 0;
+      if (baseDelayed2 !== baseHealth2) {
+        const startPx = Math.min(healthPx2, delayedPx2);
+        const deltaW = Math.max(2 * s, Math.max(healthPx2, delayedPx2) - startPx);
+        traceRoundedRect(ctx, bx2 + startPx, by2 + 0.5, deltaW, barH - 1, 2.5 * s);
+        ctx.fillStyle = "#8b1024";
+        ctx.fill();
+      }
+      if (healthPx2 > 0) {
+        const g2 = ctx.createLinearGradient(bx2, by2, bx2, by2 + barH);
+        g2.addColorStop(0, "#ff6b84");
+        g2.addColorStop(0.4, "#e62343");
+        g2.addColorStop(1, "#9e102a");
+        traceRoundedRect(ctx, bx2 + 0.5, by2 + 0.5, healthPx2 - 1, barH - 1, 2.5 * s);
+        ctx.fillStyle = g2;
+        ctx.fill();
+      }
+      if (player.hasBodyArmor) {
+        const ay = by2 + barH + 3.5 * s;
+        const armorHealth = Math.max(0, Math.min(MAX_PLAYER_HEALTH, player.health - MAX_PLAYER_HEALTH));
+        const armorDelayed = Math.max(0, Math.min(MAX_PLAYER_HEALTH, player.delayedHealth - MAX_PLAYER_HEALTH));
+        const armorPx = armorHealth > 0 ? Math.max(2 * s, barW * (armorHealth / MAX_PLAYER_HEALTH)) : 0;
+        const armorDelayedPx = armorDelayed > 0 ? Math.max(2 * s, barW * (armorDelayed / MAX_PLAYER_HEALTH)) : 0;
+        drawZeldaDiamond(ctx, hx, ay + barH * 0.5, 3.2 * s, "#60a5fa");
+        traceRoundedRect(ctx, bx2, ay, barW, barH, 3 * s);
+        ctx.fillStyle = "rgba(10, 16, 36, 0.9)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(147, 197, 253, 0.55)";
+        ctx.stroke();
+        if (armorDelayed !== armorHealth) {
+          const startPx = Math.min(armorPx, armorDelayedPx);
+          const deltaW = Math.max(2 * s, Math.max(armorPx, armorDelayedPx) - startPx);
+          traceRoundedRect(ctx, bx2 + startPx, ay + 0.5, deltaW, barH - 1, 2.5 * s);
+          ctx.fillStyle = "#0f1d45";
+          ctx.fill();
+        }
+        if (armorPx > 0) {
+          traceRoundedRect(ctx, bx2 + 0.5, ay + 0.5, armorPx - 1, barH - 1, 2.5 * s);
+          ctx.fillStyle = "#1e3a8a";
+          ctx.fill();
+          traceRoundedRect(ctx, bx2 + 0.5, ay + 0.5, armorPx - 1, barH * 0.42, 2.5 * s);
+          ctx.fillStyle = "#60a5fa";
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+      return;
+    }
     const x = 8;
     const y = 8;
     const innerW = 88;
@@ -14829,56 +15951,45 @@
     ctx.restore();
   }
   function drawEquippedItemHud(ctx, player, elapsedTime = 0) {
-    const boxW = 50;
-    const boxH = 34;
-    const boxX = ctx.canvas.width - boxW - 8;
-    const boxY = 8;
+    const hd = isHdHud(ctx);
+    const s = hd ? ctx.canvas.height / 224 : 1;
+    const boxW = Math.round(50 * s);
+    const boxH = Math.round(34 * s);
+    const boxX = ctx.canvas.width - boxW - Math.round(8 * s);
+    const boxY = Math.round(8 * s);
     ctx.save();
-    drawSnesFrame(ctx, boxX, boxY, boxW, boxH);
+    if (hd) {
+      drawZeldaGlassPanel(ctx, boxX, boxY, boxW, boxH, 5 * s, false, true);
+    } else {
+      drawSnesFrame(ctx, boxX, boxY, boxW, boxH);
+    }
     const iconCenterX = boxX + Math.floor(boxW / 2);
-    const iconCenterY = boxY + 13;
-    if (player.equippedItem === "uzi") {
-      drawUziIcon(ctx, iconCenterX, iconCenterY, 1);
-      const label = "UZI";
-      const tw = measurePixelText(label);
-      drawPixelText(
-        ctx,
-        label,
-        boxX + Math.round((boxW - tw) / 2),
-        boxY + 23,
-        "#ffd166",
-        "#0c101a"
-      );
-      const ammoText = String(player.uziAmmo);
-      const ammoW = Math.max(22, measurePixelText(ammoText) + 10);
-      const ammoH = 18;
-      const ammoX = boxX - ammoW - 4;
-      const ammoY = boxY + Math.round((boxH - ammoH) / 2);
-      drawSnesFrame(ctx, ammoX, ammoY, ammoW, ammoH);
-      const aw = measurePixelText(ammoText);
-      drawPixelText(
-        ctx,
-        ammoText,
-        ammoX + Math.round((ammoW - aw) / 2),
-        ammoY + 5,
-        player.uziAmmo <= 5 ? "#f87171" : "#ffd166",
-        "#0c101a"
-      );
-    } else if (player.equippedItem === "flamethrower") {
-      drawFlamethrowerIcon(ctx, iconCenterX, iconCenterY, 1);
-      const label = "FLAME";
-      const tw = measurePixelText(label);
-      drawPixelText(
-        ctx,
-        label,
-        boxX + Math.round((boxW - tw) / 2),
-        boxY + 23,
-        "#fb923c",
-        "#0c101a"
-      );
-      if (Number.isFinite(player.flamethrowerAmmo)) {
-        const flameAmmo = Math.max(0, player.flamethrowerAmmo);
-        const ammoText = String(flameAmmo);
+    const iconCenterY = boxY + Math.round(13 * s);
+    const drawHdLabel = (label, x, y, color) => {
+      ctx.font = `bold ${Math.round(5.4 * s)}px Georgia, "Times New Roman", serif`;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
+      ctx.fillText(label, x + 1, y + 1);
+      ctx.fillStyle = color;
+      ctx.fillText(label, x, y);
+    };
+    const drawAmmoBadge = (ammoText, color) => {
+      if (hd) {
+        ctx.font = `bold ${Math.round(7.4 * s)}px Georgia, "Times New Roman", serif`;
+        const tw = ctx.measureText(ammoText).width;
+        const ammoW = Math.max(20 * s, tw + 11 * s);
+        const ammoH = 17 * s;
+        const ammoX = boxX - ammoW - 5 * s;
+        const ammoY = boxY + (boxH - ammoH) * 0.5;
+        drawZeldaGlassPanel(ctx, ammoX, ammoY, ammoW, ammoH, 4 * s, false);
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+        ctx.fillText(ammoText, ammoX + ammoW * 0.5 + 1, ammoY + ammoH * 0.5 + 1.5);
+        ctx.fillStyle = color;
+        ctx.fillText(ammoText, ammoX + ammoW * 0.5, ammoY + ammoH * 0.5 + 0.5);
+      } else {
         const ammoW = Math.max(22, measurePixelText(ammoText) + 10);
         const ammoH = 18;
         const ammoX = boxX - ammoW - 4;
@@ -14890,57 +16001,69 @@
           ammoText,
           ammoX + Math.round((ammoW - aw) / 2),
           ammoY + 5,
-          flameAmmo <= 3 ? "#f87171" : "#fb923c",
+          color,
           "#0c101a"
         );
       }
+    };
+    if (player.equippedItem === "uzi") {
+      drawUziIcon(ctx, iconCenterX, iconCenterY, s);
+      const label = "UZI";
+      if (hd) {
+        drawHdLabel(label, boxX + boxW * 0.5, boxY + 22.5 * s, "#f6d887");
+      } else {
+        const tw = measurePixelText(label);
+        drawPixelText(ctx, label, boxX + Math.round((boxW - tw) / 2), boxY + 23, "#ffd166", "#0c101a");
+      }
+      drawAmmoBadge(String(player.uziAmmo), player.uziAmmo <= 5 ? "#f87171" : "#ffd166");
+    } else if (player.equippedItem === "flamethrower") {
+      drawFlamethrowerIcon(ctx, iconCenterX, iconCenterY, s);
+      const label = "FLAME";
+      if (hd) {
+        drawHdLabel(label, boxX + boxW * 0.5, boxY + 22.5 * s, "#fb923c");
+      } else {
+        const tw = measurePixelText(label);
+        drawPixelText(ctx, label, boxX + Math.round((boxW - tw) / 2), boxY + 23, "#fb923c", "#0c101a");
+      }
+      if (Number.isFinite(player.flamethrowerAmmo)) {
+        const flameAmmo = Math.max(0, player.flamethrowerAmmo);
+        drawAmmoBadge(String(flameAmmo), flameAmmo <= 3 ? "#f87171" : "#fb923c");
+      }
     } else if (player.equippedItem === "katana") {
-      drawKatanaIcon(ctx, iconCenterX, iconCenterY, 1);
+      drawKatanaIcon(ctx, iconCenterX, iconCenterY, s);
       const label = "KATANA";
-      const tw = measurePixelText(label);
-      drawPixelText(
-        ctx,
-        label,
-        boxX + Math.round((boxW - tw) / 2),
-        boxY + 23,
-        "#e2e8f0",
-        "#0c101a"
-      );
+      if (hd) {
+        drawHdLabel(label, boxX + boxW * 0.5, boxY + 22.5 * s, "#e2e8f0");
+      } else {
+        const tw = measurePixelText(label);
+        drawPixelText(ctx, label, boxX + Math.round((boxW - tw) / 2), boxY + 23, "#e2e8f0", "#0c101a");
+      }
     } else if (player.equippedItem === "bazooka") {
-      drawBazookaIcon(ctx, iconCenterX, iconCenterY, 1);
+      drawBazookaIcon(ctx, iconCenterX, iconCenterY, s);
       const label = "BAZOOKA";
-      const tw = measurePixelText(label);
-      drawPixelText(
-        ctx,
-        label,
-        boxX + Math.round((boxW - tw) / 2),
-        boxY + 23,
-        "#84cc16",
-        "#0c101a"
-      );
+      if (hd) {
+        drawHdLabel(label, boxX + boxW * 0.5, boxY + 22.5 * s, "#a3e635");
+      } else {
+        const tw = measurePixelText(label);
+        drawPixelText(ctx, label, boxX + Math.round((boxW - tw) / 2), boxY + 23, "#84cc16", "#0c101a");
+      }
     } else if (player.equippedItem === "unarmed") {
-      drawUnarmedArmsIcon(ctx, iconCenterX, iconCenterY + 1, player.punchTimer > 0, 1);
+      drawUnarmedArmsIcon(ctx, iconCenterX, iconCenterY + Math.round(1 * s), player.punchTimer > 0, s);
       const label = "UNARMED";
-      const tw = measurePixelText(label);
-      drawPixelText(
-        ctx,
-        label,
-        boxX + Math.round((boxW - tw) / 2),
-        boxY + 23,
-        "#ffd166",
-        "#0c101a"
-      );
+      if (hd) {
+        drawHdLabel(label, boxX + boxW * 0.5, boxY + 22.5 * s, "#f6d887");
+      } else {
+        const tw = measurePixelText(label);
+        drawPixelText(ctx, label, boxX + Math.round((boxW - tw) / 2), boxY + 23, "#ffd166", "#0c101a");
+      }
     } else {
       const label = "EMPTY";
-      const tw = measurePixelText(label);
-      drawPixelText(
-        ctx,
-        label,
-        boxX + Math.round((boxW - tw) / 2),
-        boxY + 23,
-        "#e8f0ff",
-        "#0c101a"
-      );
+      if (hd) {
+        drawHdLabel(label, boxX + boxW * 0.5, boxY + 22.5 * s, "#e8f0ff");
+      } else {
+        const tw = measurePixelText(label);
+        drawPixelText(ctx, label, boxX + Math.round((boxW - tw) / 2), boxY + 23, "#e8f0ff", "#0c101a");
+      }
     }
     const slots = [
       { key: "1", id: "empty" },
@@ -14958,53 +16081,79 @@
     if (player.unlockedBazooka) {
       slots.push({ key: "6", id: "bazooka" });
     }
-    const slotSize = 20;
-    const gap = 3;
+    const slotSize = Math.round(20 * s);
+    const gap = Math.round(3 * s);
     const slotsTotalW = slotSize * slots.length + gap * (slots.length - 1);
     const slotsStartX = boxX + boxW - slotsTotalW;
-    const slotsY = boxY + boxH + 4;
+    const slotsY = boxY + boxH + Math.round(4 * s);
     slots.forEach((slot, idx) => {
       const sx = slotsStartX + idx * (slotSize + gap);
-      drawSnesFrame(ctx, sx, slotsY, slotSize, slotSize);
-      if (player.equippedItem === slot.id) {
-        ctx.strokeStyle = "#ffd166";
-        ctx.lineWidth = 1;
-        ctx.strokeRect(sx + 1.5, slotsY + 1.5, slotSize - 3, slotSize - 3);
+      const active = player.equippedItem === slot.id;
+      if (hd) {
+        drawZeldaGlassPanel(ctx, sx, slotsY, slotSize, slotSize, 3.5 * s, false, active);
+      } else {
+        drawSnesFrame(ctx, sx, slotsY, slotSize, slotSize);
+        if (active) {
+          ctx.strokeStyle = "#ffd166";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(sx + 1.5, slotsY + 1.5, slotSize - 3, slotSize - 3);
+        }
       }
       const icx = sx + Math.floor(slotSize / 2);
-      const icy = slotsY + 11;
+      const icy = slotsY + Math.round(11 * s);
       if (slot.id === "unarmed") {
-        drawUnarmedArmsIcon(ctx, icx, icy, false, 0.7);
+        drawUnarmedArmsIcon(ctx, icx, icy, false, 0.7 * s);
       } else if (slot.id === "uzi") {
-        drawUziIcon(ctx, icx, icy, 0.7);
+        drawUziIcon(ctx, icx, icy, 0.7 * s);
       } else if (slot.id === "flamethrower") {
-        drawFlamethrowerIcon(ctx, icx, icy, 0.65);
+        drawFlamethrowerIcon(ctx, icx, icy, 0.65 * s);
       } else if (slot.id === "katana") {
-        drawKatanaIcon(ctx, icx, icy, 0.65);
+        drawKatanaIcon(ctx, icx, icy, 0.65 * s);
       } else if (slot.id === "bazooka") {
-        drawBazookaIcon(ctx, icx, icy, 0.65);
+        drawBazookaIcon(ctx, icx, icy, 0.65 * s);
       }
-      drawPixelText(ctx, slot.key, sx + 3, slotsY + 2, "#ffd166", "#0c101a");
+      if (hd) {
+        ctx.font = `bold ${Math.round(5.4 * s)}px system-ui, -apple-system, sans-serif`;
+        ctx.textBaseline = "top";
+        ctx.textAlign = "left";
+        ctx.fillStyle = active ? "#ffe58f" : "#e6c373";
+        ctx.fillText(slot.key, sx + 3 * s, slotsY + 2 * s);
+      } else {
+        drawPixelText(ctx, slot.key, sx + 3, slotsY + 2, "#ffd166", "#0c101a");
+      }
     });
     const isUziReloading = player.equippedItem === "uzi" && player.uziReloadTimer > 0;
     const isFlamethrowerEmpty = player.equippedItem === "flamethrower" && Number.isFinite(player.flamethrowerAmmo) && player.flamethrowerAmmo <= 0;
     if ((isUziReloading || isFlamethrowerEmpty) && Math.floor(elapsedTime * 6) % 2 === 0) {
       const statusText = isUziReloading ? "RELOADING" : "NO AMMO";
-      const statusColor = isUziReloading ? "#ffd166" : "#f87171";
-      const tw = measurePixelText(statusText);
-      const pillW = tw + 10;
-      const pillH = 14;
-      const pillX = boxX + boxW - pillW;
-      const pillY = slotsY + slotSize + 4;
-      drawSnesFrame(ctx, pillX, pillY, pillW, pillH);
-      drawPixelText(
-        ctx,
-        statusText,
-        pillX + 5,
-        pillY + 4,
-        statusColor,
-        "#0c101a"
-      );
+      const statusColor = isUziReloading ? "#f6d887" : "#f87171";
+      if (hd) {
+        ctx.font = `bold ${Math.round(5.6 * s)}px Georgia, "Times New Roman", serif`;
+        const pillW = ctx.measureText(statusText).width + 12 * s;
+        const pillH = 14 * s;
+        const pillX = boxX + boxW - pillW;
+        const pillY = slotsY + slotSize + 4 * s;
+        drawZeldaGlassPanel(ctx, pillX, pillY, pillW, pillH, 4 * s, false);
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "center";
+        ctx.fillStyle = statusColor;
+        ctx.fillText(statusText, pillX + pillW * 0.5, pillY + pillH * 0.5 + 0.5);
+      } else {
+        const tw = measurePixelText(statusText);
+        const pillW = tw + 10;
+        const pillH = 14;
+        const pillX = boxX + boxW - pillW;
+        const pillY = slotsY + slotSize + 4;
+        drawSnesFrame(ctx, pillX, pillY, pillW, pillH);
+        drawPixelText(
+          ctx,
+          statusText,
+          pillX + 5,
+          pillY + 4,
+          statusColor,
+          "#0c101a"
+        );
+      }
     }
     ctx.restore();
   }
@@ -15053,6 +16202,52 @@
   }
   function drawAchievementBanner(ctx, text, zKeySprite, showHint) {
     ctx.save();
+    if (isHdHud(ctx)) {
+      const s = ctx.canvas.height / 224;
+      ctx.fillStyle = "rgba(4, 7, 16, 0.58)";
+      ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      const prefix2 = "ACHIEVEMENT UNLOCKED:";
+      const hasPrefix2 = text.startsWith(prefix2);
+      const titleText2 = hasPrefix2 ? "ACHIEVEMENT UNLOCKED" : "ACHIEVEMENT";
+      const bodyText2 = hasPrefix2 ? text.slice(prefix2.length).trim() : text;
+      const boxW2 = ctx.canvas.width - 36 * s;
+      ctx.font = `500 ${Math.round(8 * s)}px Georgia, "Times New Roman", serif`;
+      const bodyLines2 = wrapHdTextLines(ctx, bodyText2, boxW2 - 32 * s);
+      const lineH2 = 11 * s;
+      const boxH2 = 44 * s + bodyLines2.length * lineH2 + (showHint ? 16 * s : 8 * s);
+      const boxX2 = (ctx.canvas.width - boxW2) * 0.5;
+      const boxY2 = (ctx.canvas.height - boxH2) * 0.5;
+      drawZeldaGlassPanel(ctx, boxX2, boxY2, boxW2, boxH2, 9 * s, true, true);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.font = `bold ${Math.round(10.5 * s)}px Georgia, "Times New Roman", serif`;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.8)";
+      ctx.fillText(titleText2, ctx.canvas.width * 0.5 + 1.5, boxY2 + 12 * s + 1.5);
+      ctx.fillStyle = "#f8df94";
+      ctx.fillText(titleText2, ctx.canvas.width * 0.5, boxY2 + 12 * s);
+      ctx.strokeStyle = "rgba(230, 195, 115, 0.55)";
+      ctx.lineWidth = Math.max(1, 0.6 * s);
+      ctx.beginPath();
+      ctx.moveTo(boxX2 + 26 * s, boxY2 + 26.5 * s);
+      ctx.lineTo(boxX2 + boxW2 - 26 * s, boxY2 + 26.5 * s);
+      ctx.stroke();
+      ctx.font = `500 ${Math.round(8 * s)}px Georgia, "Times New Roman", serif`;
+      bodyLines2.forEach((line, idx) => {
+        const ly = boxY2 + 33 * s + idx * lineH2;
+        ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+        ctx.fillText(line, ctx.canvas.width * 0.5 + 1, ly + 1.2);
+        ctx.fillStyle = "#f8f2e2";
+        ctx.fillText(line, ctx.canvas.width * 0.5, ly);
+      });
+      if (showHint) {
+        ctx.textAlign = "right";
+        ctx.font = `bold ${Math.round(6.2 * s)}px system-ui, -apple-system, sans-serif`;
+        ctx.fillStyle = "#d8c28a";
+        ctx.fillText("SPACE \u25C6", boxX2 + boxW2 - 14 * s, boxY2 + boxH2 - 14 * s);
+      }
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = "rgba(8, 10, 18, 0.55)";
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     const prefix = "ACHIEVEMENT UNLOCKED:";
@@ -15109,6 +16304,36 @@
   }
   function drawGameOverScreen(ctx, promptLine) {
     ctx.save();
+    if (isHdHud(ctx)) {
+      const s = ctx.canvas.height / 224;
+      const radGrad = ctx.createRadialGradient(
+        ctx.canvas.width * 0.5,
+        ctx.canvas.height * 0.45,
+        20 * s,
+        ctx.canvas.width * 0.5,
+        ctx.canvas.height * 0.5,
+        ctx.canvas.width * 0.65
+      );
+      radGrad.addColorStop(0, "rgba(34, 6, 12, 0.86)");
+      radGrad.addColorStop(1, "rgba(8, 2, 6, 0.96)");
+      ctx.fillStyle = radGrad;
+      ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `bold ${Math.round(24 * s)}px Georgia, "Times New Roman", serif`;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.85)";
+      ctx.fillText("GAME OVER", ctx.canvas.width * 0.5 + 2, 74 * s + 2);
+      ctx.fillStyle = "#ef233c";
+      ctx.fillText("GAME OVER", ctx.canvas.width * 0.5, 74 * s);
+      ctx.font = `600 ${Math.round(13 * s)}px Georgia, "Times New Roman", serif`;
+      ctx.fillStyle = "#f8f2e2";
+      ctx.fillText(promptLine, ctx.canvas.width * 0.5, 126 * s);
+      ctx.font = `bold ${Math.round(8.2 * s)}px Georgia, "Times New Roman", serif`;
+      ctx.fillStyle = "#f6d887";
+      ctx.fillText("Press SPACE or tap to restart", ctx.canvas.width * 0.5, 162 * s);
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = "rgba(20, 4, 8, 0.9)";
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     const title = "GAME OVER";
@@ -15170,7 +16395,8 @@
         assets.zKeySprite,
         !state.joystickActive,
         activeDialogue.speakerPortrait,
-        assets.portraitsAtlas
+        assets.portraitsAtlas,
+        state.elapsedTime
       );
     }
   }
@@ -16394,24 +17620,496 @@
 
   // src/rendering/webglRenderer.ts
   var VERTEX_STRIDE_BYTES = FLOATS_PER_VERTEX * 4;
-  var VERTEX_SHADER_CEL = `
+  var SHADOW_MAP_SIZE = 2048;
+  var GL3_VS_SHADOW = `#version 300 es
 precision highp float;
+layout(location = 0) in vec3 a_position;
+layout(location = 1) in vec3 a_normal;
+uniform mat4 u_lightViewProj;
+out vec3 v_worldPos;
+out vec3 v_normal;
+void main() {
+  vec4 clip = u_lightViewProj * vec4(a_position, 1.0);
+  gl_Position = vec4(clip.xy, clip.z * 2.0 - clip.w, clip.w);
+  v_worldPos = a_position;
+  v_normal = a_normal;
+}
+`;
+  var GL3_FS_SHADOW = `#version 300 es
+precision highp float;
+in vec3 v_worldPos;
+in vec3 v_normal;
+uniform float u_isIndoor;
+out vec4 fragColor;
+void main() {
+  if (u_isIndoor > 0.5 && v_worldPos.y > 30.2 && v_normal.y < -0.5) {
+    discard;
+  }
+  fragColor = vec4(1.0);
+}
+`;
+  var GL3_VS_SKY = `#version 300 es
+precision highp float;
+out vec2 v_ndc;
+void main() {
+  vec2 p[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+  vec2 xy = p[gl_VertexID];
+  gl_Position = vec4(xy, 0.9999, 1.0);
+  v_ndc = xy;
+}
+`;
+  var GL3_FS_SKY = `#version 300 es
+precision highp float;
+in vec2 v_ndc;
+uniform mat4 u_invViewProj;
+uniform vec4 u_cameraPosAndTime;
+uniform vec4 u_sunDirAndAmbient;
+uniform vec4 u_fogEndAndFlags;
+out vec4 fragColor;
 
+float hashSky(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+
+float noiseSky(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hashSky(i), hashSky(i + vec2(1.0, 0.0)), u.x),
+    mix(hashSky(i + vec2(0.0, 1.0)), hashSky(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+void main() {
+  float fadeBlack = u_fogEndAndFlags.w;
+  if (fadeBlack >= 0.999) {
+    fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
+  if (u_fogEndAndFlags.z > 0.5) {
+    fragColor = vec4(0.015, 0.012, 0.024, 1.0);
+    return;
+  }
+
+  vec4 wNear = u_invViewProj * vec4(v_ndc, 0.0, 1.0);
+  vec4 wFar = u_invViewProj * vec4(v_ndc, 1.0, 1.0);
+  vec3 rayNear = wNear.xyz / max(0.0001, wNear.w);
+  vec3 rayFar = wFar.xyz / max(0.0001, wFar.w);
+  vec3 dir = normalize(rayFar - rayNear);
+  float t = u_cameraPosAndTime.w;
+
+  float h = clamp(dir.y, -0.15, 1.0);
+  vec3 sky = mix(vec3(0.095, 0.145, 0.30), vec3(0.025, 0.062, 0.185), smoothstep(-0.02, 0.24, h));
+  sky = mix(sky, vec3(0.007, 0.018, 0.065), smoothstep(0.20, 0.72, h));
+  sky += vec3(0.06, 0.10, 0.22) * exp(-abs(dir.y - 0.02) * 14.0);
+
+  vec3 moonDir = normalize(vec3(-0.30, 0.23, -0.925));
+  float moonDot = dot(dir, moonDir);
+  float moonDisc = smoothstep(0.9946, 0.9956, moonDot);
+  float moonHaloInner = pow(max(0.0, moonDot), 42.0) * 0.44;
+  float moonHaloOuter = pow(max(0.0, moonDot), 7.0) * 0.14;
+
+  vec3 moonRight = normalize(cross(vec3(0.0, 1.0, 0.0), moonDir));
+  vec3 moonOrthoUp = cross(moonDir, moonRight);
+  vec2 moonUV = vec2(dot(dir - moonDir, moonRight), dot(dir - moonDir, moonOrthoUp)) * 16.0;
+  float maria = noiseSky(moonUV * 1.9 + vec2(3.1, 1.7));
+  float crater = noiseSky(moonUV * 4.2 + vec2(7.3, 2.4));
+  vec3 moonSurface = mix(vec3(0.74, 0.82, 0.98), vec3(1.16, 1.13, 1.04), maria * 0.65 + crater * 0.35);
+  sky += moonDisc * moonSurface * 2.55;
+  sky += vec3(0.42, 0.62, 0.96) * moonHaloInner + vec3(0.16, 0.28, 0.56) * moonHaloOuter;
+
+  float starVisible = smoothstep(0.04, 0.32, dir.y) * (1.0 - moonDisc);
+  vec2 starCell = floor(dir.xz / max(0.15, dir.y + 0.32) * 165.0);
+  float starHash = hashSky(starCell);
+  if (starHash > 0.985) {
+    float twinkle = 0.55 + 0.45 * sin(t * (2.2 + starHash * 4.0) + starHash * 62.0);
+    vec3 starTint = mix(vec3(0.75, 0.88, 1.0), vec3(1.0, 0.92, 0.78), fract(starHash * 37.0));
+    sky += starTint * (starVisible * twinkle * 1.35);
+  }
+
+  float auroraBand = smoothstep(0.03, 0.20, dir.y) * (1.0 - smoothstep(0.28, 0.60, dir.y));
+  float northFacing = smoothstep(-0.25, 0.55, -dir.z);
+  vec2 curUv = vec2(dir.x * 3.8 + t * 0.04, dir.z * 2.4 - t * 0.025);
+  float ribbon1 = sin(curUv.x * 3.5 + noiseSky(curUv * 2.2) * 4.2 + t * 0.35);
+  float ribbon2 = sin(curUv.x * 5.2 - noiseSky(curUv * 3.1 + 4.0) * 3.8 - t * 0.24);
+  float curtain = pow(max(0.0, 0.5 + 0.5 * ribbon1), 3.0) * 0.75 + pow(max(0.0, 0.5 + 0.5 * ribbon2), 4.0) * 0.55;
+  vec3 auroraCol = mix(vec3(0.10, 0.92, 0.56), vec3(0.46, 0.26, 0.96), smoothstep(0.14, 0.42, dir.y));
+  sky += auroraCol * (curtain * auroraBand * northFacing * 0.58);
+
+  if (dir.y > 0.02) {
+    vec2 cloudUv = dir.xz / (dir.y + 0.18) * 1.25 + vec2(t * 0.008, -t * 0.004);
+    float c1 = noiseSky(cloudUv * 2.2);
+    float c2 = noiseSky(cloudUv * 4.7 + 5.2);
+    float cloudMask = smoothstep(0.56, 0.85, c1 * 0.65 + c2 * 0.35) * smoothstep(0.02, 0.18, dir.y);
+    vec3 cloudCol = mix(vec3(0.09, 0.14, 0.26), vec3(0.45, 0.55, 0.76), pow(max(0.0, moonDot), 4.0) * 0.7 + 0.15);
+    sky = mix(sky, cloudCol, cloudMask * 0.38);
+  }
+
+  fragColor = vec4(sky * (1.0 - fadeBlack), 1.0);
+}
+`;
+  var GL3_VS_MAIN = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 a_position;
+layout(location = 1) in vec3 a_normal;
+layout(location = 2) in vec2 a_uv;
+layout(location = 3) in vec4 a_color;
+layout(location = 4) in float a_texId;
+layout(location = 5) in float a_outlineScale;
+
+uniform mat4 u_viewProj;
+out vec3 v_worldPos;
+out vec3 v_normal;
+out vec2 v_uv;
+out vec4 v_color;
+out float v_texId;
+out float v_outlineHint;
+
+void main() {
+  vec4 clipPos = u_viewProj * vec4(a_position, 1.0);
+  gl_Position = vec4(clipPos.xy, clipPos.z * 2.0 - clipPos.w, clipPos.w);
+  v_worldPos = a_position;
+  v_normal = a_normal;
+  v_uv = a_uv;
+  v_color = a_color;
+  v_texId = a_texId;
+  v_outlineHint = a_outlineScale;
+}
+`;
+  var GL3_FS_PBR = `#version 300 es
+precision highp float;
+precision highp sampler2DArray;
+precision highp sampler2DShadow;
+const float PI = 3.14159265;
+
+in vec3 v_worldPos;
+in vec3 v_normal;
+in vec2 v_uv;
+in vec4 v_color;
+in float v_texId;
+in float v_outlineHint;
+
+uniform sampler2DArray u_albedoArray;
+uniform sampler2DArray u_normalArray;
+uniform sampler2DArray u_materialArray;
+uniform sampler2DShadow u_shadowMap;
+
+uniform mat4 u_lightViewProj;
+uniform vec4 u_cameraPosAndTime;
+uniform vec4 u_sunDirAndAmbient;
+uniform vec4 u_fogColorAndStart;
+uniform vec4 u_fogEndAndFlags;
+uniform vec4 u_sunColorAndIntensity;
+uniform vec4 u_pointLightPosRad[8];
+uniform vec4 u_pointLightColorInt[8];
+
+out vec4 fragColor;
+
+vec3 perturbNormal(vec3 N, vec3 worldPos, vec2 uv, vec3 mapN) {
+  vec3 dp1 = dFdx(worldPos);
+  vec3 dp2 = dFdy(worldPos);
+  vec2 duv1 = dFdx(uv);
+  vec2 duv2 = dFdy(uv);
+  vec3 dp2perp = cross(dp2, N);
+  vec3 dp1perp = cross(N, dp1);
+  vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+  vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+  float det = max(dot(T, T), dot(B, B));
+  if (det < 1e-8) return N;
+  float invmax = inversesqrt(det);
+  return normalize(mat3(T * invmax, B * invmax, N) * mapN);
+}
+
+float distributionGGX(float NdotH, float roughness) {
+  float a = roughness * roughness;
+  float a2 = a * a;
+  float denom = (NdotH * NdotH) * (a2 - 1.0) + 1.0;
+  return a2 / max(0.0001, PI * denom * denom);
+}
+
+float geometrySmith(float NdotV, float NdotL, float roughness) {
+  float r = roughness + 1.0;
+  float k = (r * r) * 0.125;
+  float gv = NdotV / max(0.0001, NdotV * (1.0 - k) + k);
+  float gl = NdotL / max(0.0001, NdotL * (1.0 - k) + k);
+  return gv * gl;
+}
+
+vec3 fresnelSchlick(float cosTheta, vec3 F0) {
+  return F0 + (vec3(1.0) - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+}
+
+vec3 evalPBRLight(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float roughness, float metallic, vec3 F0, float wrapSoft) {
+  vec3 H = normalize(V + L);
+  float NdotV = max(dot(N, V), 0.001);
+  float rawNdotL = dot(N, L);
+  float NdotL = max(rawNdotL, 0.0);
+  float wrappedNdotL = clamp((rawNdotL + wrapSoft) / (1.0 + wrapSoft), 0.0, 1.0);
+  float NDF = distributionGGX(max(dot(N, H), 0.0), roughness);
+  float G = geometrySmith(NdotV, max(NdotL, 0.01), roughness);
+  vec3 F = fresnelSchlick(max(dot(H, V), 0.0), F0);
+  vec3 kD = (vec3(1.0) - F) * (1.0 - metallic);
+  vec3 diffuse = (kD * albedo / PI) * wrappedNdotL;
+  vec3 spec = (NDF * G * F) / max(0.001, 4.0 * NdotV * max(NdotL, 0.05)) * smoothstep(-0.08, 0.25, rawNdotL);
+  return (diffuse + spec) * radiance;
+}
+
+float computeShadowPCF(vec3 worldPos, vec3 geomN) {
+  vec3 biasedPos = worldPos + geomN * 0.55;
+  vec4 lightClip = u_lightViewProj * vec4(biasedPos, 1.0);
+  vec3 proj = lightClip.xyz / max(0.0001, lightClip.w);
+  vec2 uv = vec2(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5);
+  float inRange = step(0.002, uv.x) * step(uv.x, 0.998) * step(0.002, uv.y) * step(uv.y, 0.998) * step(0.0, proj.z) * step(proj.z, 0.999);
+  vec2 clampedUv = clamp(uv, vec2(0.002), vec2(0.998));
+  float compareDepth = clamp(proj.z - 0.0012, 0.0, 0.9999);
+
+  float texel = 1.35 / ${SHADOW_MAP_SIZE}.0;
+  float angle = fract(sin(dot(floor(worldPos.xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453) * 6.28318;
+  float ca = cos(angle);
+  float sa = sin(angle);
+  mat2 rot = mat2(ca, -sa, sa, ca);
+
+  vec2 offsets[9] = vec2[9](
+    vec2(0.0, 0.0), vec2(0.95, 0.15), vec2(-0.92, -0.22),
+    vec2(0.24, 0.94), vec2(-0.18, -0.96), vec2(0.68, -0.64),
+    vec2(-0.64, 0.68), vec2(0.42, 0.45), vec2(-0.46, -0.40)
+  );
+
+  float sum = 0.0;
+  for (int i = 0; i < 9; i++) {
+    vec2 suv = clamp(clampedUv + (rot * offsets[i]) * texel, vec2(0.001), vec2(0.999));
+    sum += texture(u_shadowMap, vec3(suv, compareDepth));
+  }
+  float edgeDist = max(abs(uv.x - 0.5), abs(uv.y - 0.5)) * 2.0;
+  float fade = 1.0 - smoothstep(0.82, 1.0, edgeDist);
+  return mix(1.0, sum / 9.0, inRange * fade);
+}
+
+void main() {
+  float layer = clamp(floor(v_texId + 0.5), 0.0, ${TILE_COUNT - 1}.0);
+  vec4 albedoSample = texture(u_albedoArray, vec3(v_uv, layer));
+  vec4 normalSample = texture(u_normalArray, vec3(v_uv, layer));
+  vec4 rmaeSample = texture(u_materialArray, vec3(v_uv, layer));
+
+  vec3 geomN = normalize(v_normal);
+  float shadowVis = computeShadowPCF(v_worldPos, geomN);
+
+  float fadeBlack = u_fogEndAndFlags.w;
+  if (fadeBlack >= 0.999) {
+    fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
+
+  vec3 linearBase = pow(max(v_color.rgb, vec3(0.0)), vec3(2.2)) * pow(max(albedoSample.rgb, vec3(0.0)), vec3(2.2));
+  float roughness = clamp(rmaeSample.r, 0.06, 0.98);
+  float metallic = clamp(rmaeSample.g, 0.0, 0.98);
+  float microAO = clamp(rmaeSample.b, 0.25, 1.0);
+  float emissiveMask = rmaeSample.a;
+
+  vec3 mapN = normalSample.xyz * 2.0 - 1.0;
+  float strength = (layer < 0.5) ? 0.45 : 0.75;
+  vec3 scaledMapN = normalize(vec3(mapN.xy * strength, max(0.2, mapN.z)));
+  vec3 N = perturbNormal(geomN, v_worldPos, v_uv, scaledMapN);
+
+  vec3 V = normalize(u_cameraPosAndTime.xyz - v_worldPos);
+  float NdotV = max(dot(N, V), 0.001);
+  vec3 F0 = mix(vec3(0.04), linearBase, metallic);
+
+  bool isIndoor = u_fogEndAndFlags.z > 0.5;
+  float wrapSoft = (abs(layer - 1.0) < 0.2 || abs(layer - 12.0) < 0.2 || abs(layer - 23.0) < 0.2) ? 0.42 : 0.22;
+
+  vec3 sunDir = normalize(u_sunDirAndAmbient.xyz);
+  vec3 sunRad = u_sunColorAndIntensity.rgb * u_sunColorAndIntensity.w;
+  vec3 directSun = evalPBRLight(N, V, sunDir, sunRad, linearBase, roughness, metallic, F0, wrapSoft) * shadowVis;
+
+  vec3 pointAccum = vec3(0.0);
+  int pCount = int(u_fogEndAndFlags.y);
+  for (int i = 0; i < 8; i++) {
+    if (i >= pCount) break;
+    vec4 pPosRad = u_pointLightPosRad[i];
+    vec4 pColInt = u_pointLightColorInt[i];
+    vec3 toL = pPosRad.xyz - v_worldPos;
+    float dist = length(toL);
+    float rad = max(0.01, pPosRad.w);
+    if (dist < rad && pColInt.w > 0.001) {
+      vec3 L = toL / max(0.001, dist);
+      float normD = dist / rad;
+      float atten = pow(max(0.0, 1.0 - normD * normD), 1.8) / (1.0 + normD * normD * 1.4);
+      vec3 plRad = pColInt.rgb * (pColInt.w * atten * 2.6);
+      pointAccum += evalPBRLight(N, V, L, plRad, linearBase, roughness, metallic, F0, 0.22);
+    }
+  }
+
+  float hemiT = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+  vec3 skyFill = isIndoor ? vec3(0.24, 0.21, 0.28) : vec3(0.18, 0.30, 0.58);
+  vec3 groundFill = isIndoor ? vec3(0.16, 0.10, 0.07) : vec3(0.10, 0.14, 0.24);
+  vec3 ambientIrrad = mix(groundFill, skyFill, hemiT) * (0.85 + u_sunDirAndAmbient.w * 2.2);
+  vec3 kS_ibl = fresnelSchlick(NdotV, F0);
+  vec3 kD_ibl = (vec3(1.0) - kS_ibl) * (1.0 - metallic);
+  vec3 diffuseIBL = kD_ibl * linearBase * ambientIrrad * microAO;
+
+  vec3 R = reflect(-V, N);
+  float reflH = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
+  vec3 envTop = isIndoor ? vec3(0.45, 0.34, 0.22) : vec3(0.22, 0.42, 0.72);
+  vec3 envBot = isIndoor ? vec3(0.12, 0.08, 0.05) : vec3(0.08, 0.12, 0.20);
+  vec3 envSpec = mix(envBot, envTop, reflH) * kS_ibl * (1.0 - roughness * 0.88) * microAO * 0.85;
+
+  vec3 sparkle = vec3(0.0);
+  if (abs(layer - 1.0) < 0.2) {
+    vec2 cell = floor(v_worldPos.xz * 2.6 + v_worldPos.y * 1.4);
+    float h1 = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+    if (h1 > 0.962) {
+      vec3 randDir = normalize(vec3(fract(h1 * 17.3) - 0.5, 0.65 + fract(h1 * 31.7) * 0.35, fract(h1 * 53.1) - 0.5));
+      float glint = pow(max(0.0, dot(reflect(-V, randDir), sunDir)), 44.0);
+      sparkle = vec3(0.85, 0.95, 1.25) * glint * (0.65 + 1.8 * shadowVis);
+    }
+  }
+
+  float rimPower = pow(clamp(1.0 - NdotV, 0.0, 1.0), 3.4);
+  vec3 rimTint = isIndoor ? vec3(0.72, 0.54, 0.34) : vec3(0.32, 0.52, 0.88);
+  float rimBoost = (v_outlineHint > 0.01) ? 0.30 : 0.14;
+  vec3 rimLight = rimTint * (rimPower * rimBoost * (0.35 + 0.65 * shadowVis));
+
+  float emissiveBoost = (abs(layer - 20.0) < 0.2) ? 3.8 : 2.6;
+  vec3 emissiveCol = linearBase * (emissiveMask * emissiveBoost);
+
+  vec3 color = directSun + pointAccum + diffuseIBL + envSpec + sparkle + rimLight + emissiveCol;
+
+  float camDist = length(v_worldPos - u_cameraPosAndTime.xyz);
+  float fogT = clamp((camDist - u_fogColorAndStart.w) / max(1.0, u_fogEndAndFlags.x - u_fogColorAndStart.w), 0.0, 0.78);
+  float mie = pow(max(0.0, dot(-V, normalize(vec3(-0.30, 0.23, -0.925)))), 7.0) * (isIndoor ? 0.02 : 0.14);
+  vec3 fogCol = u_fogColorAndStart.rgb + vec3(0.18, 0.30, 0.56) * mie;
+  color = mix(color, fogCol, fogT * fogT * (3.0 - 2.0 * fogT));
+  color *= (1.0 - fadeBlack);
+
+  fragColor = vec4(max(color, vec3(0.0)), v_color.a);
+}
+`;
+  var GL3_FS_TRANSLUCENT = `#version 300 es
+precision highp float;
+precision highp sampler2DArray;
+in vec2 v_uv;
+in vec4 v_color;
+in float v_texId;
+uniform sampler2DArray u_albedoArray;
+uniform sampler2DArray u_materialArray;
+uniform vec4 u_fogEndAndFlags;
+out vec4 fragColor;
+void main() {
+  float fadeBlack = u_fogEndAndFlags.w;
+  if (fadeBlack >= 0.999) {
+    fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
+  float layer = clamp(floor(v_texId + 0.5), 0.0, ${TILE_COUNT - 1}.0);
+  vec4 texSample = texture(u_albedoArray, vec3(v_uv, layer));
+  vec4 rmaeSample = texture(u_materialArray, vec3(v_uv, layer));
+  vec3 linearCol = pow(max(v_color.rgb, vec3(0.0)), vec3(2.2)) * pow(max(texSample.rgb, vec3(0.0)), vec3(2.2));
+  float lum = dot(linearCol, vec3(0.299, 0.587, 0.114));
+  bool isHotFx = rmaeSample.a > 0.25 || (v_color.r > 0.85 && v_color.a > 0.55) || (v_color.b > 0.9 && v_color.g > 0.8);
+  float hdrBoost = (isHotFx && lum > 0.25) ? 2.35 : 1.0;
+  fragColor = vec4(linearCol * hdrBoost * (1.0 - fadeBlack), v_color.a * texSample.a);
+}
+`;
+  var GL3_VS_FULLSCREEN = `#version 300 es
+precision highp float;
+out vec2 v_uv;
+void main() {
+  vec2 p[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+  vec2 xy = p[gl_VertexID];
+  gl_Position = vec4(xy, 0.0, 1.0);
+  v_uv = xy * 0.5 + 0.5;
+}
+`;
+  var GL3_FS_BLOOM_BLUR = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_srcTex;
+uniform vec4 u_blurParams; // xy = dir * texelSize, z = prefilter(1/0), w = threshold
+out vec4 fragColor;
+void main() {
+  if (u_blurParams.z > 0.5) {
+    vec3 c = texture(u_srcTex, v_uv).rgb;
+    float br = max(c.r, max(c.g, c.b));
+    float thr = u_blurParams.w;
+    float knee = 0.5;
+    float soft = clamp(br - thr + knee, 0.0, 2.0 * knee);
+    float sc = (soft * soft) / max(0.0001, 4.0 * knee);
+    float contrib = max(sc, br - thr) / max(0.0001, br);
+    fragColor = vec4(c * max(0.0, contrib), 1.0);
+    return;
+  }
+  vec2 d = u_blurParams.xy;
+  vec3 sum = texture(u_srcTex, v_uv).rgb * 0.227027;
+  sum += (texture(u_srcTex, v_uv + d * 1.3846).rgb + texture(u_srcTex, v_uv - d * 1.3846).rgb) * 0.316216;
+  sum += (texture(u_srcTex, v_uv + d * 3.2307).rgb + texture(u_srcTex, v_uv - d * 3.2307).rgb) * 0.070270;
+  fragColor = vec4(sum, 1.0);
+}
+`;
+  var GL3_FS_COMPOSITE = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_hdrTex;
+uniform sampler2D u_bloomTex;
+uniform vec4 u_fogEndAndFlags;
+uniform vec4 u_postParams;
+out vec4 fragColor;
+
+vec3 acesFilmic(vec3 x) {
+  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3(0.0), vec3(1.0));
+}
+
+void main() {
+  float fadeBlack = u_fogEndAndFlags.w;
+  if (fadeBlack >= 0.999) {
+    fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
+  vec3 hdr = texture(u_hdrTex, v_uv).rgb;
+  vec3 bloom = texture(u_bloomTex, v_uv).rgb;
+  bool isIndoor = u_fogEndAndFlags.z > 0.5;
+  vec3 col = hdr + bloom * u_postParams.x;
+
+  vec2 moonUV = u_postParams.zw;
+  float moonVisible = (!isIndoor && moonUV.x >= -0.4 && moonUV.x <= 1.4 && moonUV.y >= -0.4 && moonUV.y <= 1.4) ? 1.0 : 0.0;
+  vec3 rayAccum = vec3(0.0);
+  vec2 rayStep = (v_uv - moonUV) * 0.055;
+  vec2 ruv = v_uv;
+  float weight = 1.0;
+  for (int i = 0; i < 10; i++) {
+    ruv -= rayStep;
+    vec3 s = texture(u_bloomTex, clamp(ruv, vec2(0.002), vec2(0.998))).rgb;
+    rayAccum += s * weight;
+    weight *= 0.84;
+  }
+  float rayFade = clamp(1.0 - length(v_uv - moonUV) * 0.9, 0.0, 1.0);
+  col += rayAccum * (0.045 * moonVisible * rayFade);
+
+  col = acesFilmic(col * u_postParams.y);
+  float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  col *= mix(vec3(0.95, 0.98, 1.06), vec3(1.04, 1.01, 0.97), smoothstep(0.15, 0.75, lum));
+  float vig = 1.0 - smoothstep(0.42, 0.85, length(v_uv - vec2(0.5))) * 0.24;
+  col *= vig * (1.0 - fadeBlack);
+
+  fragColor = vec4(pow(max(col, vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
+}
+`;
+  var LEGACY_VERTEX_SHADER_CEL = `
+precision highp float;
 attribute vec3 a_position;
 attribute vec3 a_normal;
 attribute vec2 a_uv;
 attribute vec4 a_color;
 attribute float a_texId;
 attribute float a_outlineScale;
-
 uniform mat4 u_viewProj;
-
 varying vec3 v_worldPos;
 varying vec3 v_normal;
 varying vec2 v_uv;
 varying vec4 v_color;
 varying float v_texId;
-
 void main() {
   vec4 clipPos = u_viewProj * vec4(a_position, 1.0);
   gl_Position = vec4(clipPos.xy, clipPos.z * 2.0 - clipPos.w, clipPos.w);
@@ -16422,19 +18120,13 @@ void main() {
   v_texId = a_texId;
 }
 `;
-  var FRAGMENT_SHADER_CEL = `
-#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
+  var LEGACY_FRAGMENT_SHADER_CEL = `
 precision mediump float;
-#endif
-
 varying vec3 v_worldPos;
 varying vec3 v_normal;
 varying vec2 v_uv;
 varying vec4 v_color;
 varying float v_texId;
-
 uniform sampler2D u_atlas;
 uniform vec4 u_cameraPosAndTime;
 uniform vec4 u_sunDirAndAmbient;
@@ -16444,153 +18136,58 @@ uniform vec4 u_light0PosRad;
 uniform vec4 u_light0ColorInt;
 uniform vec4 u_light1PosRad;
 uniform vec4 u_light1ColorInt;
-
 vec4 sampleAtlas(float texIdFloat, vec2 rawUv) {
-  float tid = clamp(floor(texIdFloat + 0.5), 0.0, 19.0);
+  float tid = clamp(floor(texIdFloat + 0.5), 0.0, ${TILE_COUNT - 1}.0);
   float col = mod(tid, ${ATLAS_COLS}.0);
   float row = floor(tid / ${ATLAS_COLS}.0);
   vec2 wrappedUv = clamp(fract(rawUv * 0.9999), vec2(0.03), vec2(0.97));
-  vec2 atlasUv = vec2(
-    (col + wrappedUv.x) / ${ATLAS_COLS}.0,
-    (row + wrappedUv.y) / ${ATLAS_ROWS}.0
-  );
+  vec2 atlasUv = vec2((col + wrappedUv.x) / ${ATLAS_COLS}.0, (row + wrappedUv.y) / ${ATLAS_ROWS}.0);
   return texture2D(u_atlas, atlasUv);
 }
-
-vec3 computePointLightToon(
-  vec3 worldPos,
-  vec3 N,
-  vec4 lightPosRad,
-  vec4 lightColorInt
-) {
-  float radius = lightPosRad.w;
-  float intensity = lightColorInt.w;
-  if (radius <= 0.01 || intensity <= 0.001) {
-    return vec3(0.0);
-  }
-  vec3 toLight = lightPosRad.xyz - worldPos;
-  float dist = length(toLight);
-  if (dist >= radius) {
-    return vec3(0.0);
-  }
-  vec3 L = toLight / max(0.001, dist);
-  float ndl = max(0.28, dot(N, L));
-  float normDist = 1.0 - (dist / radius);
-  float outerRing = smoothstep(0.20, 0.28, normDist) * 0.48;
-  float innerRing = smoothstep(0.58, 0.66, normDist) * 0.56;
-  float ring = outerRing + innerRing;
-  return lightColorInt.rgb * (ring * intensity * ndl);
-}
-
 void main() {
   float fadeBlack = u_fogEndAndFlags.w;
-  if (fadeBlack >= 0.999) {
-    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
-    return;
-  }
-
-  vec4 texSample = sampleAtlas(v_texId, v_uv);
-  vec3 baseAlbedo = v_color.rgb * texSample.rgb;
-
+  if (fadeBlack >= 0.999) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  vec3 baseAlbedo = v_color.rgb * sampleAtlas(v_texId, v_uv).rgb;
   vec3 N = normalize(v_normal);
-  vec3 sunDir = normalize(u_sunDirAndAmbient.xyz);
-  float ambientBoost = u_sunDirAndAmbient.w;
-  float ndl = dot(N, sunDir);
-
-  float hemiFactor = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
-  vec3 shadowTone = mix(vec3(0.50, 0.55, 0.68), vec3(0.62, 0.68, 0.80), hemiFactor);
-  vec3 midTone = vec3(0.84, 0.87, 0.94);
-  vec3 litTone = vec3(1.10, 1.07, 1.01);
-
-  float band1 = smoothstep(-0.16, -0.09, ndl);
-  float band2 = smoothstep(0.32, 0.39, ndl);
-  vec3 toonBand = mix(shadowTone, midTone, band1);
-  toonBand = mix(toonBand, litTone, band2) + vec3(ambientBoost);
-
-  vec3 pl0 = computePointLightToon(v_worldPos, N, u_light0PosRad, u_light0ColorInt);
-  vec3 pl1 = computePointLightToon(v_worldPos, N, u_light1PosRad, u_light1ColorInt);
-
-  vec3 V = normalize(u_cameraPosAndTime.xyz - v_worldPos);
-  vec3 H = normalize(sunDir + V);
-  float ndh = max(0.0, dot(N, H));
-  float spec = smoothstep(0.89, 0.93, ndh) * step(0.15, ndl) * 0.16;
-
-  float rimDot = 1.0 - max(0.0, dot(N, V));
-  float rim = smoothstep(0.68, 0.78, rimDot) * smoothstep(-0.20, 0.15, ndl) * 0.18;
-
-  vec3 litColor = baseAlbedo * (toonBand + pl0 + pl1) + vec3(spec + rim);
-
-  float camDist = length(v_worldPos - u_cameraPosAndTime.xyz);
-  float fogStart = u_fogColorAndStart.w;
-  float fogEnd = u_fogEndAndFlags.x;
-  float fogFactor = clamp((camDist - fogStart) / max(1.0, fogEnd - fogStart), 0.0, 0.78);
-  litColor = mix(litColor, u_fogColorAndStart.rgb, fogFactor);
-  litColor = litColor * (1.0 - fadeBlack);
-
-  gl_FragColor = vec4(clamp(litColor, vec3(0.0), vec3(1.0)), v_color.a);
+  float ndl = max(0.15, dot(N, normalize(u_sunDirAndAmbient.xyz)) * 0.5 + 0.5);
+  vec3 litColor = baseAlbedo * (ndl + u_sunDirAndAmbient.w);
+  gl_FragColor = vec4(clamp(litColor * (1.0 - fadeBlack), 0.0, 1.0), v_color.a);
 }
 `;
-  var FRAGMENT_SHADER_TRANSLUCENT = `
-#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
+  var LEGACY_FRAGMENT_SHADER_TRANSLUCENT = `
 precision mediump float;
-#endif
-
-varying vec3 v_worldPos;
-varying vec3 v_normal;
 varying vec2 v_uv;
 varying vec4 v_color;
 varying float v_texId;
-
 uniform sampler2D u_atlas;
 uniform vec4 u_fogEndAndFlags;
-
 vec4 sampleAtlas(float texIdFloat, vec2 rawUv) {
-  float tid = clamp(floor(texIdFloat + 0.5), 0.0, 19.0);
+  float tid = clamp(floor(texIdFloat + 0.5), 0.0, ${TILE_COUNT - 1}.0);
   float col = mod(tid, ${ATLAS_COLS}.0);
   float row = floor(tid / ${ATLAS_COLS}.0);
   vec2 wrappedUv = clamp(fract(rawUv * 0.9999), vec2(0.03), vec2(0.97));
-  vec2 atlasUv = vec2(
-    (col + wrappedUv.x) / ${ATLAS_COLS}.0,
-    (row + wrappedUv.y) / ${ATLAS_ROWS}.0
-  );
+  vec2 atlasUv = vec2((col + wrappedUv.x) / ${ATLAS_COLS}.0, (row + wrappedUv.y) / ${ATLAS_ROWS}.0);
   return texture2D(u_atlas, atlasUv);
 }
-
 void main() {
   float fadeBlack = u_fogEndAndFlags.w;
-  if (fadeBlack >= 0.999) {
-    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
-    return;
-  }
-  vec4 texSample = sampleAtlas(v_texId, v_uv);
-  vec3 color = v_color.rgb * texSample.rgb * (1.0 - fadeBlack);
+  if (fadeBlack >= 0.999) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  vec3 color = v_color.rgb * sampleAtlas(v_texId, v_uv).rgb * (1.0 - fadeBlack);
   gl_FragColor = vec4(color, v_color.a);
 }
 `;
-  var VERTEX_SHADER_OUTLINE = `
+  var LEGACY_VERTEX_SHADER_OUTLINE = `
 precision highp float;
-
 attribute vec3 a_position;
 attribute vec3 a_normal;
 attribute vec4 a_color;
 attribute float a_outlineScale;
-
 uniform mat4 u_viewProj;
-
 varying vec3 v_worldPos;
 varying vec4 v_color;
-
 void main() {
-  if (a_outlineScale <= 0.001) {
-    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
-    v_worldPos = a_position;
-    v_color = vec4(0.0);
-    return;
-  }
-  float nLen = max(0.0001, length(a_normal));
-  vec3 norm = a_normal / nLen;
+  if (a_outlineScale <= 0.001) { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); v_worldPos = a_position; v_color = vec4(0.0); return; }
+  vec3 norm = a_normal / max(0.0001, length(a_normal));
   vec3 extrudedPos = a_position + norm * a_outlineScale;
   vec4 clip = u_viewProj * vec4(extrudedPos, 1.0);
   clip.z = min(clip.w * 0.9999, clip.z + 0.0020 * clip.w);
@@ -16599,33 +18196,17 @@ void main() {
   v_color = a_color;
 }
 `;
-  var FRAGMENT_SHADER_OUTLINE = `
-#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
+  var LEGACY_FRAGMENT_SHADER_OUTLINE = `
 precision mediump float;
-#endif
-
 varying vec3 v_worldPos;
 varying vec4 v_color;
-
 uniform vec4 u_cameraPosAndTime;
 uniform vec4 u_fogColorAndStart;
 uniform vec4 u_fogEndAndFlags;
-
 void main() {
   float fadeBlack = u_fogEndAndFlags.w;
-  if (fadeBlack >= 0.999) {
-    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
-    return;
-  }
-  vec3 ink = mix(vec3(0.05, 0.06, 0.11), v_color.rgb * 0.22, 0.35);
-  float camDist = length(v_worldPos - u_cameraPosAndTime.xyz);
-  float fogStart = u_fogColorAndStart.w;
-  float fogEnd = u_fogEndAndFlags.x;
-  float fogFactor = clamp((camDist - fogStart) / max(1.0, fogEnd - fogStart), 0.0, 0.78);
-  vec3 finalInk = mix(ink, u_fogColorAndStart.rgb, fogFactor) * (1.0 - fadeBlack);
-  gl_FragColor = vec4(finalInk, 1.0);
+  if (fadeBlack >= 0.999) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  gl_FragColor = vec4(vec3(0.05, 0.06, 0.11) * (1.0 - fadeBlack), 1.0);
 }
 `;
   function compileShader(gl, type, source) {
@@ -16634,6 +18215,8 @@ void main() {
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
     if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const info = gl.getShaderInfoLog?.(shader);
+      if (info) debugLog(`GLSL compile error: ${info}`);
       gl.deleteShader(shader);
       return null;
     }
@@ -16651,19 +18234,19 @@ void main() {
     gl.deleteShader(vs);
     gl.deleteShader(fs);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      const info = gl.getProgramInfoLog?.(program);
+      if (info) debugLog(`GLSL link error: ${info}`);
       gl.deleteProgram(program);
       return null;
     }
     return program;
   }
   var WebGL3DRenderer = class _WebGL3DRenderer {
-    constructor(gl, canvas, celInfo, translucentInfo, outlineInfo, atlasTexture, dynamicOpaqueBuffer, dynamicTranslucentBuffer) {
+    constructor(gl, canvas, nextGen, legacy, dynamicOpaqueBuffer, dynamicTranslucentBuffer) {
       __publicField(this, "gl");
       __publicField(this, "canvas");
-      __publicField(this, "celInfo");
-      __publicField(this, "translucentInfo");
-      __publicField(this, "outlineInfo");
-      __publicField(this, "atlasTexture");
+      __publicField(this, "nextGen");
+      __publicField(this, "legacy");
       __publicField(this, "staticLevelBuffers", /* @__PURE__ */ new Map());
       __publicField(this, "dynamicOpaqueBuffer");
       __publicField(this, "dynamicOpaqueCapacity", 0);
@@ -16671,10 +18254,8 @@ void main() {
       __publicField(this, "dynamicTranslucentCapacity", 0);
       this.gl = gl;
       this.canvas = canvas;
-      this.celInfo = celInfo;
-      this.translucentInfo = translucentInfo;
-      this.outlineInfo = outlineInfo;
-      this.atlasTexture = atlasTexture;
+      this.nextGen = nextGen;
+      this.legacy = legacy;
       this.dynamicOpaqueBuffer = dynamicOpaqueBuffer;
       this.dynamicTranslucentBuffer = dynamicTranslucentBuffer;
     }
@@ -16690,23 +18271,223 @@ void main() {
           powerPreference: "high-performance"
         };
         const gl = canvas.getContext("webgl2", contextAttrs) || canvas.getContext("webgl", contextAttrs) || canvas.getContext("experimental-webgl", contextAttrs);
-        if (!gl) {
-          return null;
+        if (!gl) return null;
+        const dynamicOpaqueBuffer = gl.createBuffer();
+        const dynamicTranslucentBuffer = gl.createBuffer();
+        if (!dynamicOpaqueBuffer || !dynamicTranslucentBuffer) return null;
+        const dynamicOpaqueCapacity = 3 * 1024 * 1024;
+        gl.bindBuffer(gl.ARRAY_BUFFER, dynamicOpaqueBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, dynamicOpaqueCapacity, gl.DYNAMIC_DRAW);
+        const dynamicTranslucentCapacity = 768 * 1024;
+        gl.bindBuffer(gl.ARRAY_BUFFER, dynamicTranslucentBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, dynamicTranslucentCapacity, gl.DYNAMIC_DRAW);
+        const gl2 = gl;
+        const isFullWebGL2 = typeof gl2.createFramebuffer === "function" && typeof gl2.texImage3D === "function" && typeof gl2.createVertexArray === "function" && typeof gl2.TEXTURE_2D_ARRAY === "number";
+        if (isFullWebGL2) {
+          const ng = _WebGL3DRenderer.initNextGenGL2(gl2);
+          if (ng) {
+            const renderer2 = new _WebGL3DRenderer(
+              gl2,
+              canvas,
+              ng,
+              null,
+              dynamicOpaqueBuffer,
+              dynamicTranslucentBuffer
+            );
+            renderer2.dynamicOpaqueCapacity = dynamicOpaqueCapacity;
+            renderer2.dynamicTranslucentCapacity = dynamicTranslucentCapacity;
+            debugLog("WebGL2 Next-Gen Switch 2 PBR + HDR Bloom + Shadow Map renderer initialized");
+            return renderer2;
+          }
         }
-        const celProgram = createProgram(gl, VERTEX_SHADER_CEL, FRAGMENT_SHADER_CEL);
-        const translucentProgram = createProgram(gl, VERTEX_SHADER_CEL, FRAGMENT_SHADER_TRANSLUCENT);
-        const outlineProgram = createProgram(gl, VERTEX_SHADER_OUTLINE, FRAGMENT_SHADER_OUTLINE);
-        if (!celProgram || !translucentProgram || !outlineProgram) {
-          return null;
+        const leg = _WebGL3DRenderer.initLegacy(gl);
+        if (!leg) return null;
+        const renderer = new _WebGL3DRenderer(
+          gl,
+          canvas,
+          null,
+          leg,
+          dynamicOpaqueBuffer,
+          dynamicTranslucentBuffer
+        );
+        renderer.dynamicOpaqueCapacity = dynamicOpaqueCapacity;
+        renderer.dynamicTranslucentCapacity = dynamicTranslucentCapacity;
+        debugLog("WebGL legacy compatibility renderer initialized");
+        return renderer;
+      } catch (err) {
+        debugLog(`WebGL init failed: ${String(err)}`);
+        return null;
+      }
+    }
+    static initNextGenGL2(gl) {
+      const shadowProg = createProgram(gl, GL3_VS_SHADOW, GL3_FS_SHADOW);
+      const skyProg = createProgram(gl, GL3_VS_SKY, GL3_FS_SKY);
+      const pbrProg = createProgram(gl, GL3_VS_MAIN, GL3_FS_PBR);
+      const transProg = createProgram(gl, GL3_VS_MAIN, GL3_FS_TRANSLUCENT);
+      const bloomProg = createProgram(gl, GL3_VS_FULLSCREEN, GL3_FS_BLOOM_BLUR);
+      const compProg = createProgram(gl, GL3_VS_FULLSCREEN, GL3_FS_COMPOSITE);
+      if (!shadowProg || !skyProg || !pbrProg || !transProg || !bloomProg || !compProg) {
+        return null;
+      }
+      const atlas = getProceduralTextureAtlas();
+      const uploadArray = (buf, renormalize) => {
+        const tex = gl.createTexture();
+        if (!tex) return null;
+        const mips = extractAtlasLayerMipChain(buf, TILE_COUNT, renormalize);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+        for (let level = 0; level < mips.length; level++) {
+          const res = TILE_RES >> level;
+          gl.texImage3D(
+            gl.TEXTURE_2D_ARRAY,
+            level,
+            gl.RGBA8,
+            res,
+            res,
+            TILE_COUNT,
+            0,
+            gl.RGBA,
+            gl.UNSIGNED_BYTE,
+            mips[level]
+          );
         }
-        const celInfo = {
-          program: celProgram,
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        return tex;
+      };
+      const albedoArrayTex = uploadArray(atlas.data, false);
+      const normalArrayTex = uploadArray(atlas.normalData, true);
+      const materialArrayTex = uploadArray(atlas.materialData, false);
+      const shadowDepthTex = gl.createTexture();
+      const shadowFbo = gl.createFramebuffer();
+      const emptyVao = gl.createVertexArray();
+      if (!albedoArrayTex || !normalArrayTex || !materialArrayTex || !shadowDepthTex || !shadowFbo || !emptyVao) {
+        return null;
+      }
+      gl.bindTexture(gl.TEXTURE_2D, shadowDepthTex);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.DEPTH_COMPONENT24,
+        SHADOW_MAP_SIZE,
+        SHADOW_MAP_SIZE,
+        0,
+        gl.DEPTH_COMPONENT,
+        gl.UNSIGNED_INT,
+        null
+      );
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowDepthTex, 0);
+      gl.drawBuffers([gl.NONE]);
+      gl.readBuffer(gl.NONE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      const floatExt = gl.getExtension("EXT_color_buffer_float");
+      const hdrInternalFormat = floatExt ? gl.RGBA16F : gl.RGBA8;
+      const hdrType = floatExt ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
+      const pbrUniforms = {
+        u_viewProj: gl.getUniformLocation(pbrProg, "u_viewProj"),
+        u_lightViewProj: gl.getUniformLocation(pbrProg, "u_lightViewProj"),
+        u_albedoArray: gl.getUniformLocation(pbrProg, "u_albedoArray"),
+        u_normalArray: gl.getUniformLocation(pbrProg, "u_normalArray"),
+        u_materialArray: gl.getUniformLocation(pbrProg, "u_materialArray"),
+        u_shadowMap: gl.getUniformLocation(pbrProg, "u_shadowMap"),
+        u_cameraPosAndTime: gl.getUniformLocation(pbrProg, "u_cameraPosAndTime"),
+        u_sunDirAndAmbient: gl.getUniformLocation(pbrProg, "u_sunDirAndAmbient"),
+        u_fogColorAndStart: gl.getUniformLocation(pbrProg, "u_fogColorAndStart"),
+        u_fogEndAndFlags: gl.getUniformLocation(pbrProg, "u_fogEndAndFlags"),
+        u_sunColorAndIntensity: gl.getUniformLocation(pbrProg, "u_sunColorAndIntensity")
+      };
+      for (let i = 0; i < 8; i++) {
+        pbrUniforms[`plPos${i}`] = gl.getUniformLocation(pbrProg, `u_pointLightPosRad[${i}]`);
+        pbrUniforms[`plCol${i}`] = gl.getUniformLocation(pbrProg, `u_pointLightColorInt[${i}]`);
+      }
+      return {
+        shadowProg,
+        skyProg,
+        pbrProg,
+        transProg,
+        bloomProg,
+        compProg,
+        albedoArrayTex,
+        normalArrayTex,
+        materialArrayTex,
+        shadowFbo,
+        shadowDepthTex,
+        hdrFbo: null,
+        hdrColorTex: null,
+        hdrDepthRbo: null,
+        bloomFbos: null,
+        bloomTexs: null,
+        fboW: 0,
+        fboH: 0,
+        hdrInternalFormat,
+        hdrType,
+        emptyVao,
+        pbrUniforms,
+        shadowUniforms: {
+          u_lightViewProj: gl.getUniformLocation(shadowProg, "u_lightViewProj"),
+          u_isIndoor: gl.getUniformLocation(shadowProg, "u_isIndoor")
+        },
+        skyUniforms: {
+          u_invViewProj: gl.getUniformLocation(skyProg, "u_invViewProj"),
+          u_cameraPosAndTime: gl.getUniformLocation(skyProg, "u_cameraPosAndTime"),
+          u_sunDirAndAmbient: gl.getUniformLocation(skyProg, "u_sunDirAndAmbient"),
+          u_fogEndAndFlags: gl.getUniformLocation(skyProg, "u_fogEndAndFlags")
+        },
+        transUniforms: {
+          u_viewProj: gl.getUniformLocation(transProg, "u_viewProj"),
+          u_albedoArray: gl.getUniformLocation(transProg, "u_albedoArray"),
+          u_materialArray: gl.getUniformLocation(transProg, "u_materialArray"),
+          u_fogEndAndFlags: gl.getUniformLocation(transProg, "u_fogEndAndFlags")
+        },
+        bloomUniforms: {
+          u_srcTex: gl.getUniformLocation(bloomProg, "u_srcTex"),
+          u_blurParams: gl.getUniformLocation(bloomProg, "u_blurParams")
+        },
+        compUniforms: {
+          u_hdrTex: gl.getUniformLocation(compProg, "u_hdrTex"),
+          u_bloomTex: gl.getUniformLocation(compProg, "u_bloomTex"),
+          u_fogEndAndFlags: gl.getUniformLocation(compProg, "u_fogEndAndFlags"),
+          u_postParams: gl.getUniformLocation(compProg, "u_postParams")
+        }
+      };
+    }
+    static initLegacy(gl) {
+      const celProgram = createProgram(gl, LEGACY_VERTEX_SHADER_CEL, LEGACY_FRAGMENT_SHADER_CEL);
+      const translucentProgram = createProgram(gl, LEGACY_VERTEX_SHADER_CEL, LEGACY_FRAGMENT_SHADER_TRANSLUCENT);
+      const outlineProgram = createProgram(gl, LEGACY_VERTEX_SHADER_OUTLINE, LEGACY_FRAGMENT_SHADER_OUTLINE);
+      if (!celProgram || !translucentProgram || !outlineProgram) return null;
+      const atlas = getProceduralTextureAtlas();
+      const atlasTexture = gl.createTexture();
+      if (!atlasTexture) return null;
+      gl.bindTexture(gl.TEXTURE_2D, atlasTexture);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, atlas.width, atlas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, atlas.data);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      return {
+        celProgram,
+        translucentProgram,
+        outlineProgram,
+        atlasTexture,
+        celLocs: {
           a_position: gl.getAttribLocation(celProgram, "a_position"),
           a_normal: gl.getAttribLocation(celProgram, "a_normal"),
           a_uv: gl.getAttribLocation(celProgram, "a_uv"),
           a_color: gl.getAttribLocation(celProgram, "a_color"),
           a_texId: gl.getAttribLocation(celProgram, "a_texId"),
-          a_outlineScale: gl.getAttribLocation(celProgram, "a_outlineScale"),
+          a_outlineScale: gl.getAttribLocation(celProgram, "a_outlineScale")
+        },
+        celUniforms: {
           u_viewProj: gl.getUniformLocation(celProgram, "u_viewProj"),
           u_atlas: gl.getUniformLocation(celProgram, "u_atlas"),
           u_cameraPosAndTime: gl.getUniformLocation(celProgram, "u_cameraPosAndTime"),
@@ -16717,78 +18498,89 @@ void main() {
           u_light0ColorInt: gl.getUniformLocation(celProgram, "u_light0ColorInt"),
           u_light1PosRad: gl.getUniformLocation(celProgram, "u_light1PosRad"),
           u_light1ColorInt: gl.getUniformLocation(celProgram, "u_light1ColorInt")
-        };
-        const translucentInfo = {
-          program: translucentProgram,
+        },
+        transLocs: {
           a_position: gl.getAttribLocation(translucentProgram, "a_position"),
           a_normal: gl.getAttribLocation(translucentProgram, "a_normal"),
           a_uv: gl.getAttribLocation(translucentProgram, "a_uv"),
           a_color: gl.getAttribLocation(translucentProgram, "a_color"),
           a_texId: gl.getAttribLocation(translucentProgram, "a_texId"),
-          a_outlineScale: gl.getAttribLocation(translucentProgram, "a_outlineScale"),
+          a_outlineScale: gl.getAttribLocation(translucentProgram, "a_outlineScale")
+        },
+        transUniforms: {
           u_viewProj: gl.getUniformLocation(translucentProgram, "u_viewProj"),
           u_atlas: gl.getUniformLocation(translucentProgram, "u_atlas"),
           u_fogEndAndFlags: gl.getUniformLocation(translucentProgram, "u_fogEndAndFlags")
-        };
-        const outlineInfo = {
-          program: outlineProgram,
+        },
+        outLocs: {
           a_position: gl.getAttribLocation(outlineProgram, "a_position"),
           a_normal: gl.getAttribLocation(outlineProgram, "a_normal"),
           a_color: gl.getAttribLocation(outlineProgram, "a_color"),
-          a_outlineScale: gl.getAttribLocation(outlineProgram, "a_outlineScale"),
+          a_outlineScale: gl.getAttribLocation(outlineProgram, "a_outlineScale")
+        },
+        outUniforms: {
           u_viewProj: gl.getUniformLocation(outlineProgram, "u_viewProj"),
           u_cameraPosAndTime: gl.getUniformLocation(outlineProgram, "u_cameraPosAndTime"),
           u_fogColorAndStart: gl.getUniformLocation(outlineProgram, "u_fogColorAndStart"),
           u_fogEndAndFlags: gl.getUniformLocation(outlineProgram, "u_fogEndAndFlags")
-        };
-        const atlas = getProceduralTextureAtlas();
-        const atlasTexture = gl.createTexture();
-        const dynamicOpaqueBuffer = gl.createBuffer();
-        const dynamicTranslucentBuffer = gl.createBuffer();
-        if (!atlasTexture || !dynamicOpaqueBuffer || !dynamicTranslucentBuffer) {
-          return null;
         }
-        gl.bindTexture(gl.TEXTURE_2D, atlasTexture);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-        gl.texImage2D(
-          gl.TEXTURE_2D,
-          0,
-          gl.RGBA,
-          atlas.width,
-          atlas.height,
-          0,
-          gl.RGBA,
-          gl.UNSIGNED_BYTE,
-          atlas.data
-        );
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      };
+    }
+    ensureNextGenGL2FBOs(ng, w, h) {
+      if (ng.hdrFbo && ng.fboW === w && ng.fboH === h) return;
+      const gl = this.gl;
+      if (ng.hdrFbo) gl.deleteFramebuffer(ng.hdrFbo);
+      if (ng.hdrColorTex) gl.deleteTexture(ng.hdrColorTex);
+      if (ng.hdrDepthRbo) gl.deleteRenderbuffer(ng.hdrDepthRbo);
+      if (ng.bloomFbos) {
+        gl.deleteFramebuffer(ng.bloomFbos[0]);
+        gl.deleteFramebuffer(ng.bloomFbos[1]);
+      }
+      if (ng.bloomTexs) {
+        gl.deleteTexture(ng.bloomTexs[0]);
+        gl.deleteTexture(ng.bloomTexs[1]);
+      }
+      const hdrColorTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, hdrColorTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, ng.hdrInternalFormat, w, h, 0, gl.RGBA, ng.hdrType, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const hdrDepthRbo = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, hdrDepthRbo);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      const hdrFbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, hdrFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, hdrColorTex, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, hdrDepthRbo);
+      const bw = Math.max(4, w >> 2);
+      const bh = Math.max(4, h >> 2);
+      const bTex0 = gl.createTexture();
+      const bTex1 = gl.createTexture();
+      const bFbo0 = gl.createFramebuffer();
+      const bFbo1 = gl.createFramebuffer();
+      for (const [tex, fbo] of [
+        [bTex0, bFbo0],
+        [bTex1, bFbo1]
+      ]) {
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, ng.hdrInternalFormat, bw, bh, 0, gl.RGBA, ng.hdrType, null);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        const dynamicOpaqueCapacity = 2 * 1024 * 1024;
-        gl.bindBuffer(gl.ARRAY_BUFFER, dynamicOpaqueBuffer);
-        gl.bufferData(gl.ARRAY_BUFFER, dynamicOpaqueCapacity, gl.DYNAMIC_DRAW);
-        const dynamicTranslucentCapacity = 512 * 1024;
-        gl.bindBuffer(gl.ARRAY_BUFFER, dynamicTranslucentBuffer);
-        gl.bufferData(gl.ARRAY_BUFFER, dynamicTranslucentCapacity, gl.DYNAMIC_DRAW);
-        const renderer = new _WebGL3DRenderer(
-          gl,
-          canvas,
-          celInfo,
-          translucentInfo,
-          outlineInfo,
-          atlasTexture,
-          dynamicOpaqueBuffer,
-          dynamicTranslucentBuffer
-        );
-        renderer.dynamicOpaqueCapacity = dynamicOpaqueCapacity;
-        renderer.dynamicTranslucentCapacity = dynamicTranslucentCapacity;
-        debugLog("WebGL 3D Wind Waker HD renderer initialized");
-        return renderer;
-      } catch (err) {
-        debugLog(`WebGL init failed: ${String(err)}`);
-        return null;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
       }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      ng.hdrFbo = hdrFbo;
+      ng.hdrColorTex = hdrColorTex;
+      ng.hdrDepthRbo = hdrDepthRbo;
+      ng.bloomFbos = [bFbo0, bFbo1];
+      ng.bloomTexs = [bTex0, bTex1];
+      ng.fboW = w;
+      ng.fboH = h;
     }
     getOrCreateStaticLevelBuffers(state) {
       const existing = this.staticLevelBuffers.get(state.currentLevelId);
@@ -16797,13 +18589,15 @@ void main() {
       }
       const gl = this.gl;
       const mesh = getStaticLevelMesh(state.currentLevelId, state.map, state);
-      const outlineMesh = extractOutlineMesh(mesh);
+      const outlineMesh = this.legacy ? extractOutlineMesh(mesh) : { vertices: new Float32Array(0), vertexCount: 0 };
       const opaqueBuffer = existing?.opaqueBuffer ?? gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, opaqueBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
       const outlineBuffer = existing?.outlineBuffer ?? gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, outlineBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, outlineMesh.vertices, gl.STATIC_DRAW);
+      if (this.legacy) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, outlineBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, outlineMesh.vertices, gl.STATIC_DRAW);
+      }
       const entry = {
         opaqueBuffer,
         opaqueVertexCount: mesh.vertexCount,
@@ -16828,68 +18622,242 @@ void main() {
           gl.bufferSubData(gl.ARRAY_BUFFER, 0, mesh.vertices);
         }
         return { buffer: this.dynamicOpaqueBuffer, vertexCount: mesh.vertexCount };
-      } else {
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.dynamicTranslucentBuffer);
-        if (byteLength > this.dynamicTranslucentCapacity) {
-          this.dynamicTranslucentCapacity = Math.max(byteLength * 2, 32768);
-          gl.bufferData(gl.ARRAY_BUFFER, this.dynamicTranslucentCapacity, gl.DYNAMIC_DRAW);
-        }
-        if (byteLength > 0) {
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, mesh.vertices);
-        }
-        return { buffer: this.dynamicTranslucentBuffer, vertexCount: mesh.vertexCount };
       }
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.dynamicTranslucentBuffer);
+      if (byteLength > this.dynamicTranslucentCapacity) {
+        this.dynamicTranslucentCapacity = Math.max(byteLength * 2, 32768);
+        gl.bufferData(gl.ARRAY_BUFFER, this.dynamicTranslucentCapacity, gl.DYNAMIC_DRAW);
+      }
+      if (byteLength > 0) {
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, mesh.vertices);
+      }
+      return { buffer: this.dynamicTranslucentBuffer, vertexCount: mesh.vertexCount };
     }
-    bindCelAttributes(buffer, info) {
+    bindStandardAttributes(buffer, locs) {
       const gl = this.gl;
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      if (info.a_position >= 0) {
-        gl.enableVertexAttribArray(info.a_position);
-        gl.vertexAttribPointer(info.a_position, 3, gl.FLOAT, false, VERTEX_STRIDE_BYTES, 0);
+      const p = locs?.a_position ?? 0;
+      const n = locs?.a_normal ?? 1;
+      const u = locs?.a_uv ?? 2;
+      const c = locs?.a_color ?? 3;
+      const t = locs?.a_texId ?? 4;
+      const o = locs?.a_outlineScale ?? 5;
+      if (p >= 0) {
+        gl.enableVertexAttribArray(p);
+        gl.vertexAttribPointer(p, 3, gl.FLOAT, false, VERTEX_STRIDE_BYTES, 0);
       }
-      if (info.a_normal >= 0) {
-        gl.enableVertexAttribArray(info.a_normal);
-        gl.vertexAttribPointer(info.a_normal, 3, gl.FLOAT, false, VERTEX_STRIDE_BYTES, 12);
+      if (n >= 0) {
+        gl.enableVertexAttribArray(n);
+        gl.vertexAttribPointer(n, 3, gl.FLOAT, false, VERTEX_STRIDE_BYTES, 12);
       }
-      if (info.a_uv >= 0) {
-        gl.enableVertexAttribArray(info.a_uv);
-        gl.vertexAttribPointer(info.a_uv, 2, gl.FLOAT, false, VERTEX_STRIDE_BYTES, 24);
+      if (u >= 0) {
+        gl.enableVertexAttribArray(u);
+        gl.vertexAttribPointer(u, 2, gl.FLOAT, false, VERTEX_STRIDE_BYTES, 24);
       }
-      if (info.a_color >= 0) {
-        gl.enableVertexAttribArray(info.a_color);
-        gl.vertexAttribPointer(info.a_color, 4, gl.FLOAT, false, VERTEX_STRIDE_BYTES, 32);
+      if (c >= 0) {
+        gl.enableVertexAttribArray(c);
+        gl.vertexAttribPointer(c, 4, gl.FLOAT, false, VERTEX_STRIDE_BYTES, 32);
       }
-      if (info.a_texId >= 0) {
-        gl.enableVertexAttribArray(info.a_texId);
-        gl.vertexAttribPointer(info.a_texId, 1, gl.FLOAT, false, VERTEX_STRIDE_BYTES, 48);
+      if (t >= 0) {
+        gl.enableVertexAttribArray(t);
+        gl.vertexAttribPointer(t, 1, gl.FLOAT, false, VERTEX_STRIDE_BYTES, 48);
       }
-      if (info.a_outlineScale >= 0) {
-        gl.enableVertexAttribArray(info.a_outlineScale);
-        gl.vertexAttribPointer(info.a_outlineScale, 1, gl.FLOAT, false, VERTEX_STRIDE_BYTES, 52);
-      }
-    }
-    bindOutlineAttributes(buffer) {
-      const gl = this.gl;
-      const info = this.outlineInfo;
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      if (info.a_position >= 0) {
-        gl.enableVertexAttribArray(info.a_position);
-        gl.vertexAttribPointer(info.a_position, 3, gl.FLOAT, false, VERTEX_STRIDE_BYTES, 0);
-      }
-      if (info.a_normal >= 0) {
-        gl.enableVertexAttribArray(info.a_normal);
-        gl.vertexAttribPointer(info.a_normal, 3, gl.FLOAT, false, VERTEX_STRIDE_BYTES, 12);
-      }
-      if (info.a_color >= 0) {
-        gl.enableVertexAttribArray(info.a_color);
-        gl.vertexAttribPointer(info.a_color, 4, gl.FLOAT, false, VERTEX_STRIDE_BYTES, 32);
-      }
-      if (info.a_outlineScale >= 0) {
-        gl.enableVertexAttribArray(info.a_outlineScale);
-        gl.vertexAttribPointer(info.a_outlineScale, 1, gl.FLOAT, false, VERTEX_STRIDE_BYTES, 52);
+      if (o >= 0) {
+        gl.enableVertexAttribArray(o);
+        gl.vertexAttribPointer(o, 1, gl.FLOAT, false, VERTEX_STRIDE_BYTES, 52);
       }
     }
     render(state, camera) {
+      if (this.nextGen) {
+        return this.renderNextGenGL2(this.nextGen, state, camera);
+      }
+      return this.renderLegacy(this.legacy, state, camera);
+    }
+    renderNextGenGL2(ng, state, camera) {
+      const gl = this.gl;
+      const w = Math.max(16, this.canvas.width);
+      const h = Math.max(16, this.canvas.height);
+      this.ensureNextGenGL2FBOs(ng, w, h);
+      const aspect = w / h;
+      const proj = mat4Perspective(camera.fovY, aspect, camera.near, camera.far);
+      const view = mat4LookAt(camera.eye, camera.target, camera.up);
+      const viewProj = mat4Multiply(proj, view);
+      const invViewProj = mat4Invert(viewProj);
+      const isOutside = state.currentLevelId === "level-outside";
+      const sunDir = isOutside ? { x: -0.34, y: 0.44, z: -0.83 } : { x: 0.32, y: 0.88, z: 0.35 };
+      const sLen = Math.hypot(sunDir.x, sunDir.y, sunDir.z);
+      sunDir.x /= sLen;
+      sunDir.y /= sLen;
+      sunDir.z /= sLen;
+      const shadowHalf = isOutside ? 175 : 130;
+      const sc = {
+        x: Math.round(camera.target.x / 2) * 2,
+        y: Math.round(camera.target.y / 2) * 2,
+        z: Math.round(camera.target.z / 2) * 2
+      };
+      const lightView = mat4LookAt(
+        { x: sc.x + sunDir.x * 260, y: sc.y + sunDir.y * 260, z: sc.z + sunDir.z * 260 },
+        sc,
+        { x: 0, y: 1, z: 0 }
+      );
+      const lightProj = mat4Ortho(-shadowHalf, shadowHalf, -shadowHalf, shadowHalf, 20, 580);
+      const lightViewProj = mat4Multiply(lightProj, lightView);
+      const staticBuffers = this.getOrCreateStaticLevelBuffers(state);
+      const dynamicScene = buildDynamicSceneMeshes(state, camera.distance);
+      const dynOpaque = this.uploadDynamicBuffer(dynamicScene.opaque, "opaque");
+      const dynTrans = this.uploadDynamicBuffer(dynamicScene.translucent, "translucent");
+      const fadeBlack = state.worldFadedToBlack ? 1 : 0;
+      const lightCount = Math.min(8, dynamicScene.pointLights.length);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, ng.shadowFbo);
+      gl.viewport(0, 0, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+      gl.clearDepth(1);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.BLEND);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(ng.shadowProg);
+      gl.uniformMatrix4fv(ng.shadowUniforms.u_lightViewProj, false, lightViewProj);
+      gl.uniform1f(ng.shadowUniforms.u_isIndoor, isOutside ? 0 : 1);
+      if (staticBuffers.opaqueVertexCount > 0) {
+        this.bindStandardAttributes(staticBuffers.opaqueBuffer);
+        gl.drawArrays(gl.TRIANGLES, 0, staticBuffers.opaqueVertexCount);
+      }
+      if (dynOpaque.vertexCount > 0) {
+        this.bindStandardAttributes(dynOpaque.buffer);
+        gl.drawArrays(gl.TRIANGLES, 0, dynOpaque.vertexCount);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, ng.hdrFbo);
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(0.01, 0.015, 0.03, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.depthMask(false);
+      gl.useProgram(ng.skyProg);
+      gl.uniformMatrix4fv(ng.skyUniforms.u_invViewProj, false, invViewProj);
+      gl.uniform4f(ng.skyUniforms.u_cameraPosAndTime, camera.eye.x, camera.eye.y, camera.eye.z, state.elapsedTime);
+      gl.uniform4f(ng.skyUniforms.u_sunDirAndAmbient, sunDir.x, sunDir.y, sunDir.z, isOutside ? 0.14 : 0.22);
+      gl.uniform4f(ng.skyUniforms.u_fogEndAndFlags, isOutside ? 490 : 390, lightCount, isOutside ? 0 : 1, fadeBlack);
+      gl.bindVertexArray(ng.emptyVao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null);
+      gl.depthMask(true);
+      gl.useProgram(ng.pbrProg);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, ng.albedoArrayTex);
+      gl.uniform1i(ng.pbrUniforms.u_albedoArray, 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, ng.normalArrayTex);
+      gl.uniform1i(ng.pbrUniforms.u_normalArray, 1);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, ng.materialArrayTex);
+      gl.uniform1i(ng.pbrUniforms.u_materialArray, 2);
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, ng.shadowDepthTex);
+      gl.uniform1i(ng.pbrUniforms.u_shadowMap, 3);
+      gl.uniformMatrix4fv(ng.pbrUniforms.u_viewProj, false, viewProj);
+      gl.uniformMatrix4fv(ng.pbrUniforms.u_lightViewProj, false, lightViewProj);
+      gl.uniform4f(ng.pbrUniforms.u_cameraPosAndTime, camera.eye.x, camera.eye.y, camera.eye.z, state.elapsedTime);
+      gl.uniform4f(ng.pbrUniforms.u_sunDirAndAmbient, sunDir.x, sunDir.y, sunDir.z, isOutside ? 0.14 : 0.22);
+      gl.uniform4f(
+        ng.pbrUniforms.u_fogColorAndStart,
+        isOutside ? 0.028 : 0.022,
+        isOutside ? 0.052 : 0.018,
+        isOutside ? 0.128 : 0.032,
+        isOutside ? 190 : 185
+      );
+      gl.uniform4f(ng.pbrUniforms.u_fogEndAndFlags, isOutside ? 620 : 410, lightCount, isOutside ? 0 : 1, fadeBlack);
+      gl.uniform4f(
+        ng.pbrUniforms.u_sunColorAndIntensity,
+        isOutside ? 0.62 : 0.88,
+        isOutside ? 0.76 : 0.72,
+        isOutside ? 1.04 : 0.52,
+        isOutside ? 1.85 : 1.5
+      );
+      for (let i = 0; i < 8; i++) {
+        const l = dynamicScene.pointLights[i];
+        if (l) {
+          gl.uniform4f(ng.pbrUniforms[`plPos${i}`], l.x, l.y, l.z, l.radius);
+          gl.uniform4f(ng.pbrUniforms[`plCol${i}`], l.r, l.g, l.b, l.intensity);
+        } else {
+          gl.uniform4f(ng.pbrUniforms[`plPos${i}`], 0, 0, 0, 0);
+          gl.uniform4f(ng.pbrUniforms[`plCol${i}`], 0, 0, 0, 0);
+        }
+      }
+      if (staticBuffers.opaqueVertexCount > 0) {
+        this.bindStandardAttributes(staticBuffers.opaqueBuffer);
+        gl.drawArrays(gl.TRIANGLES, 0, staticBuffers.opaqueVertexCount);
+      }
+      if (dynOpaque.vertexCount > 0) {
+        this.bindStandardAttributes(dynOpaque.buffer);
+        gl.drawArrays(gl.TRIANGLES, 0, dynOpaque.vertexCount);
+      }
+      if (dynTrans.vertexCount > 0) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        gl.useProgram(ng.transProg);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, ng.albedoArrayTex);
+        gl.uniform1i(ng.transUniforms.u_albedoArray, 0);
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, ng.materialArrayTex);
+        gl.uniform1i(ng.transUniforms.u_materialArray, 2);
+        gl.uniformMatrix4fv(ng.transUniforms.u_viewProj, false, viewProj);
+        gl.uniform4f(ng.transUniforms.u_fogEndAndFlags, isOutside ? 490 : 390, lightCount, isOutside ? 0 : 1, fadeBlack);
+        this.bindStandardAttributes(dynTrans.buffer);
+        gl.drawArrays(gl.TRIANGLES, 0, dynTrans.vertexCount);
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+      }
+      const bw = Math.max(4, w >> 2);
+      const bh = Math.max(4, h >> 2);
+      gl.disable(gl.DEPTH_TEST);
+      gl.useProgram(ng.bloomProg);
+      gl.bindVertexArray(ng.emptyVao);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, ng.bloomFbos[0]);
+      gl.viewport(0, 0, bw, bh);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, ng.hdrColorTex);
+      gl.uniform1i(ng.bloomUniforms.u_srcTex, 0);
+      gl.uniform4f(ng.bloomUniforms.u_blurParams, 0, 0, 1, 1.08);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, ng.bloomFbos[1]);
+      gl.bindTexture(gl.TEXTURE_2D, ng.bloomTexs[0]);
+      gl.uniform4f(ng.bloomUniforms.u_blurParams, 1.8 / bw, 0, 0, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, ng.bloomFbos[0]);
+      gl.bindTexture(gl.TEXTURE_2D, ng.bloomTexs[1]);
+      gl.uniform4f(ng.bloomUniforms.u_blurParams, 0, 1.8 / bh, 0, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const moonScreen = projectWorldToScreen(
+        {
+          x: camera.eye.x - 0.3 * 500,
+          y: camera.eye.y + 0.23 * 500,
+          z: camera.eye.z - 0.925 * 500
+        },
+        viewProj,
+        1,
+        1
+      );
+      const moonUvX = moonScreen.w > 0 ? moonScreen.x : -10;
+      const moonUvY = moonScreen.w > 0 ? 1 - moonScreen.y : -10;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, w, h);
+      gl.useProgram(ng.compProg);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, ng.hdrColorTex);
+      gl.uniform1i(ng.compUniforms.u_hdrTex, 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, ng.bloomTexs[0]);
+      gl.uniform1i(ng.compUniforms.u_bloomTex, 1);
+      gl.uniform4f(ng.compUniforms.u_fogEndAndFlags, isOutside ? 620 : 410, lightCount, isOutside ? 0 : 1, fadeBlack);
+      gl.uniform4f(ng.compUniforms.u_postParams, isOutside ? 0.24 : 0.28, isOutside ? 1.1 : 1.18, moonUvX, moonUvY);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null);
+      return viewProj;
+    }
+    renderLegacy(leg, state, camera) {
       const gl = this.gl;
       const w = Math.max(1, this.canvas.width);
       const h = Math.max(1, this.canvas.height);
@@ -16911,11 +18879,7 @@ void main() {
       const fadeBlack = state.worldFadedToBlack ? 1 : 0;
       const l0 = dynamicScene.pointLights[0];
       const l1 = dynamicScene.pointLights[1];
-      if (state.worldFadedToBlack) {
-        gl.clearColor(0, 0, 0, 1);
-      } else {
-        gl.clearColor(clearR, clearG, clearB, 1);
-      }
+      gl.clearColor(state.worldFadedToBlack ? 0 : clearR, state.worldFadedToBlack ? 0 : clearG, state.worldFadedToBlack ? 0 : clearB, 1);
       gl.clearDepth(1);
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
@@ -16923,81 +18887,41 @@ void main() {
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.disable(gl.BLEND);
       gl.disable(gl.CULL_FACE);
-      gl.useProgram(this.celInfo.program);
+      gl.useProgram(leg.celProgram);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.atlasTexture);
-      gl.uniform1i(this.celInfo.u_atlas, 0);
-      gl.uniformMatrix4fv(this.celInfo.u_viewProj, false, viewProj);
-      gl.uniform4f(
-        this.celInfo.u_cameraPosAndTime,
-        camera.eye.x,
-        camera.eye.y,
-        camera.eye.z,
-        state.elapsedTime
-      );
-      gl.uniform4f(
-        this.celInfo.u_sunDirAndAmbient,
-        0.42,
-        0.78,
-        0.46,
-        isOutside ? 0.04 : 0.12
-      );
-      gl.uniform4f(this.celInfo.u_fogColorAndStart, clearR, clearG, clearB, fogStart);
-      gl.uniform4f(
-        this.celInfo.u_fogEndAndFlags,
-        fogEnd,
-        dynamicScene.pointLights.length,
-        isOutside ? 0 : 1,
-        fadeBlack
-      );
-      if (l0) {
-        gl.uniform4f(this.celInfo.u_light0PosRad, l0.x, l0.y, l0.z, l0.radius);
-        gl.uniform4f(this.celInfo.u_light0ColorInt, l0.r, l0.g, l0.b, l0.intensity);
-      } else {
-        gl.uniform4f(this.celInfo.u_light0PosRad, 0, 0, 0, 0);
-        gl.uniform4f(this.celInfo.u_light0ColorInt, 0, 0, 0, 0);
-      }
-      if (l1) {
-        gl.uniform4f(this.celInfo.u_light1PosRad, l1.x, l1.y, l1.z, l1.radius);
-        gl.uniform4f(this.celInfo.u_light1ColorInt, l1.r, l1.g, l1.b, l1.intensity);
-      } else {
-        gl.uniform4f(this.celInfo.u_light1PosRad, 0, 0, 0, 0);
-        gl.uniform4f(this.celInfo.u_light1ColorInt, 0, 0, 0, 0);
-      }
+      gl.bindTexture(gl.TEXTURE_2D, leg.atlasTexture);
+      gl.uniform1i(leg.celUniforms.u_atlas, 0);
+      gl.uniformMatrix4fv(leg.celUniforms.u_viewProj, false, viewProj);
+      gl.uniform4f(leg.celUniforms.u_cameraPosAndTime, camera.eye.x, camera.eye.y, camera.eye.z, state.elapsedTime);
+      gl.uniform4f(leg.celUniforms.u_sunDirAndAmbient, 0.42, 0.78, 0.46, isOutside ? 0.04 : 0.12);
+      gl.uniform4f(leg.celUniforms.u_fogColorAndStart, clearR, clearG, clearB, fogStart);
+      gl.uniform4f(leg.celUniforms.u_fogEndAndFlags, fogEnd, dynamicScene.pointLights.length, isOutside ? 0 : 1, fadeBlack);
+      gl.uniform4f(leg.celUniforms.u_light0PosRad, l0?.x ?? 0, l0?.y ?? 0, l0?.z ?? 0, l0?.radius ?? 0);
+      gl.uniform4f(leg.celUniforms.u_light0ColorInt, l0?.r ?? 0, l0?.g ?? 0, l0?.b ?? 0, l0?.intensity ?? 0);
+      gl.uniform4f(leg.celUniforms.u_light1PosRad, l1?.x ?? 0, l1?.y ?? 0, l1?.z ?? 0, l1?.radius ?? 0);
+      gl.uniform4f(leg.celUniforms.u_light1ColorInt, l1?.r ?? 0, l1?.g ?? 0, l1?.b ?? 0, l1?.intensity ?? 0);
       if (staticBuffers.opaqueVertexCount > 0) {
-        this.bindCelAttributes(staticBuffers.opaqueBuffer, this.celInfo);
+        this.bindStandardAttributes(staticBuffers.opaqueBuffer, leg.celLocs);
         gl.drawArrays(gl.TRIANGLES, 0, staticBuffers.opaqueVertexCount);
       }
       if (dynOpaque.vertexCount > 0) {
-        this.bindCelAttributes(dynOpaque.buffer, this.celInfo);
+        this.bindStandardAttributes(dynOpaque.buffer, leg.celLocs);
         gl.drawArrays(gl.TRIANGLES, 0, dynOpaque.vertexCount);
       }
       gl.enable(gl.CULL_FACE);
       gl.frontFace(gl.CCW);
       gl.cullFace(gl.FRONT);
-      gl.useProgram(this.outlineInfo.program);
-      gl.uniformMatrix4fv(this.outlineInfo.u_viewProj, false, viewProj);
-      gl.uniform4f(
-        this.outlineInfo.u_cameraPosAndTime,
-        camera.eye.x,
-        camera.eye.y,
-        camera.eye.z,
-        state.elapsedTime
-      );
-      gl.uniform4f(this.outlineInfo.u_fogColorAndStart, clearR, clearG, clearB, fogStart);
-      gl.uniform4f(
-        this.outlineInfo.u_fogEndAndFlags,
-        fogEnd,
-        dynamicScene.pointLights.length,
-        isOutside ? 0 : 1,
-        fadeBlack
-      );
+      gl.useProgram(leg.outlineProgram);
+      gl.uniformMatrix4fv(leg.outUniforms.u_viewProj, false, viewProj);
+      gl.uniform4f(leg.outUniforms.u_cameraPosAndTime, camera.eye.x, camera.eye.y, camera.eye.z, state.elapsedTime);
+      gl.uniform4f(leg.outUniforms.u_fogColorAndStart, clearR, clearG, clearB, fogStart);
+      gl.uniform4f(leg.outUniforms.u_fogEndAndFlags, fogEnd, dynamicScene.pointLights.length, isOutside ? 0 : 1, fadeBlack);
       if (staticBuffers.outlineVertexCount > 0) {
-        this.bindOutlineAttributes(staticBuffers.outlineBuffer);
+        this.bindStandardAttributes(staticBuffers.outlineBuffer, leg.outLocs);
         gl.drawArrays(gl.TRIANGLES, 0, staticBuffers.outlineVertexCount);
       }
       if (dynOpaque.vertexCount > 0) {
-        this.bindOutlineAttributes(dynOpaque.buffer);
+        this.bindStandardAttributes(dynOpaque.buffer, leg.outLocs);
         gl.drawArrays(gl.TRIANGLES, 0, dynOpaque.vertexCount);
       }
       gl.disable(gl.CULL_FACE);
@@ -17005,19 +18929,13 @@ void main() {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
-        gl.useProgram(this.translucentInfo.program);
+        gl.useProgram(leg.translucentProgram);
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, this.atlasTexture);
-        gl.uniform1i(this.translucentInfo.u_atlas, 0);
-        gl.uniformMatrix4fv(this.translucentInfo.u_viewProj, false, viewProj);
-        gl.uniform4f(
-          this.translucentInfo.u_fogEndAndFlags,
-          fogEnd,
-          dynamicScene.pointLights.length,
-          isOutside ? 0 : 1,
-          fadeBlack
-        );
-        this.bindCelAttributes(dynTrans.buffer, this.translucentInfo);
+        gl.bindTexture(gl.TEXTURE_2D, leg.atlasTexture);
+        gl.uniform1i(leg.transUniforms.u_atlas, 0);
+        gl.uniformMatrix4fv(leg.transUniforms.u_viewProj, false, viewProj);
+        gl.uniform4f(leg.transUniforms.u_fogEndAndFlags, fogEnd, dynamicScene.pointLights.length, isOutside ? 0 : 1, fadeBlack);
+        this.bindStandardAttributes(dynTrans.buffer, leg.transLocs);
         gl.drawArrays(gl.TRIANGLES, 0, dynTrans.vertexCount);
         gl.depthMask(true);
         gl.disable(gl.BLEND);
@@ -17028,26 +18946,35 @@ void main() {
 
   // src/rendering/webgpuRenderer.ts
   var VERTEX_STRIDE_BYTES2 = FLOATS_PER_VERTEX * 4;
-  var UNIFORM_BUFFER_SIZE = 256;
+  var UNIFORM_BUFFER_SIZE = 576;
   var MSAA_SAMPLE_COUNT = 4;
+  var SHADOW_MAP_SIZE2 = 2048;
   var WGSL_SHADER_SOURCE = (
     /* wgsl */
     `
+const PI: f32 = 3.14159265;
+
 struct SceneUniforms {
   viewProj: mat4x4<f32>,
+  invViewProj: mat4x4<f32>,
+  lightViewProj: mat4x4<f32>,
   cameraPosAndTime: vec4<f32>,
   sunDirAndAmbient: vec4<f32>,
   fogColorAndStart: vec4<f32>,
   fogEndAndFlags: vec4<f32>,
-  light0PosRad: vec4<f32>,
-  light0ColorInt: vec4<f32>,
-  light1PosRad: vec4<f32>,
-  light1ColorInt: vec4<f32>,
+  sunColorAndIntensity: vec4<f32>,
+  postParams: vec4<f32>,
+  pointLightPosRad: array<vec4<f32>, 8>,
+  pointLightColorInt: array<vec4<f32>, 8>,
 };
 
 @group(0) @binding(0) var<uniform> scene: SceneUniforms;
-@group(0) @binding(1) var atlasSampler: sampler;
-@group(0) @binding(2) var atlasTex: texture_2d<f32>;
+@group(0) @binding(1) var pbrSampler: sampler;
+@group(0) @binding(2) var albedoArray: texture_2d_array<f32>;
+@group(0) @binding(3) var normalArray: texture_2d_array<f32>;
+@group(0) @binding(4) var materialArray: texture_2d_array<f32>;
+@group(0) @binding(5) var shadowSampler: sampler_comparison;
+@group(0) @binding(6) var shadowMap: texture_depth_2d;
 
 struct VertexInput {
   @location(0) pos: vec3<f32>,
@@ -17064,7 +18991,159 @@ struct VertexOutput {
   @location(2) uv: vec2<f32>,
   @location(3) color: vec4<f32>,
   @location(4) texId: f32,
+  @location(5) outlineHint: f32,
 };
+
+struct ShadowVertexOutput {
+  @builtin(position) clipPos: vec4<f32>,
+  @location(0) worldPos: vec3<f32>,
+  @location(1) worldNormal: vec3<f32>,
+};
+
+// ----------------------------------------------------------------------------
+// Pass 1: Directional Shadow Map
+// ----------------------------------------------------------------------------
+
+@vertex
+fn vs_shadow(in: VertexInput) -> ShadowVertexOutput {
+  var out: ShadowVertexOutput;
+  out.clipPos = scene.lightViewProj * vec4<f32>(in.pos, 1.0);
+  out.worldPos = in.pos;
+  out.worldNormal = in.normal;
+  return out;
+}
+
+@fragment
+fn fs_shadow(in: ShadowVertexOutput) {
+  // Indoors: skip ceiling slabs so overhead key light casts interior shadows onto floors
+  if (scene.fogEndAndFlags.z > 0.5 && in.worldPos.y > 30.2 && in.worldNormal.y < -0.5) {
+    discard;
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Pass 2: Atmospheric Twilight Sky Dome + Giant Winter Moon + Aurora Borealis
+// ----------------------------------------------------------------------------
+
+struct SkyOut {
+  @builtin(position) pos: vec4<f32>,
+  @location(0) ndc: vec2<f32>,
+};
+
+@vertex
+fn vs_sky(@builtin(vertex_index) vid: u32) -> SkyOut {
+  var p = array<vec2<f32>, 3>(
+    vec2<f32>(-1.0, -1.0),
+    vec2<f32>(3.0, -1.0),
+    vec2<f32>(-1.0, 3.0)
+  );
+  var out: SkyOut;
+  let xy = p[vid];
+  out.pos = vec4<f32>(xy, 0.9999, 1.0);
+  out.ndc = xy;
+  return out;
+}
+
+fn hashSky(p: vec2<f32>) -> f32 {
+  let h = dot(p, vec2<f32>(127.1, 311.7));
+  return fract(sin(h) * 43758.5453123);
+}
+
+fn noiseSky(p: vec2<f32>) -> f32 {
+  let i = floor(p);
+  let f = fract(p);
+  let u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hashSky(i + vec2<f32>(0.0, 0.0)), hashSky(i + vec2<f32>(1.0, 0.0)), u.x),
+    mix(hashSky(i + vec2<f32>(0.0, 1.0)), hashSky(i + vec2<f32>(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+@fragment
+fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
+  if (scene.fogEndAndFlags.w >= 0.999) {
+    return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+  }
+  if (scene.fogEndAndFlags.z > 0.5) {
+    return vec4<f32>(0.015, 0.012, 0.024, 1.0);
+  }
+
+  let worldNear = scene.invViewProj * vec4<f32>(in.ndc, 0.0, 1.0);
+  let worldFar = scene.invViewProj * vec4<f32>(in.ndc, 1.0, 1.0);
+  let rayNear = worldNear.xyz / max(0.0001, worldNear.w);
+  let rayFar = worldFar.xyz / max(0.0001, worldFar.w);
+  let dir = normalize(rayFar - rayNear);
+  let t = scene.cameraPosAndTime.w;
+
+  // Nintendo Switch 2 Hyrule-winter twilight gradient
+  let h = clamp(dir.y, -0.15, 1.0);
+  let horizonCol = vec3<f32>(0.095, 0.145, 0.30);
+  let midSkyCol = vec3<f32>(0.025, 0.062, 0.185);
+  let zenithCol = vec3<f32>(0.007, 0.018, 0.065);
+  var sky = mix(horizonCol, midSkyCol, smoothstep(-0.02, 0.24, h));
+  sky = mix(sky, zenithCol, smoothstep(0.20, 0.72, h));
+
+  // Subtle icy twilight horizon band
+  let horizonGlow = exp(-abs(dir.y - 0.02) * 14.0);
+  sky += vec3<f32>(0.06, 0.10, 0.22) * horizonGlow;
+
+  // Giant Winter Moon framed right above the Villa & mountain peaks
+  let moonDir = normalize(vec3<f32>(-0.30, 0.23, -0.925));
+  let moonDot = dot(dir, moonDir);
+  let moonDisc = smoothstep(0.9946, 0.9956, moonDot);
+  let moonHaloInner = pow(max(0.0, moonDot), 42.0) * 0.44;
+  let moonHaloOuter = pow(max(0.0, moonDot), 7.0) * 0.14;
+
+  // Subtle lunar maria surface pattern on the moon disc
+  let moonUp = normalize(vec3<f32>(0.0, 1.0, 0.0));
+  let moonRight = normalize(cross(moonUp, moonDir));
+  let moonOrthoUp = cross(moonDir, moonRight);
+  let moonUV = vec2<f32>(dot(dir - moonDir, moonRight), dot(dir - moonDir, moonOrthoUp)) * 16.0;
+  let maria = noiseSky(moonUV * 1.9 + vec2<f32>(3.1, 1.7));
+  let crater = noiseSky(moonUV * 4.2 + vec2<f32>(7.3, 2.4));
+  let moonSurface = mix(vec3<f32>(0.74, 0.82, 0.98), vec3<f32>(1.16, 1.13, 1.04), maria * 0.65 + crater * 0.35);
+  sky += moonDisc * moonSurface * 2.55;
+  sky += vec3<f32>(0.42, 0.62, 0.96) * moonHaloInner + vec3<f32>(0.16, 0.28, 0.56) * moonHaloOuter;
+
+  // Twinkling Starfield (high sky, outside moon disc)
+  let starVisible = smoothstep(0.04, 0.32, dir.y) * (1.0 - moonDisc);
+  let starCell = floor(dir.xz / max(0.15, dir.y + 0.32) * 165.0);
+  let starHash = hashSky(starCell);
+  if (starHash > 0.985) {
+    let twinkle = 0.55 + 0.45 * sin(t * (2.2 + starHash * 4.0) + starHash * 62.0);
+    let starTint = mix(vec3<f32>(0.75, 0.88, 1.0), vec3<f32>(1.0, 0.92, 0.78), fract(starHash * 37.0));
+    sky += starTint * (starVisible * twinkle * 1.35);
+  }
+
+  // Aurora Borealis Curtains shimmering across the northern winter sky
+  let auroraBand = smoothstep(0.03, 0.20, dir.y) * (1.0 - smoothstep(0.28, 0.60, dir.y));
+  let northFacing = smoothstep(-0.25, 0.55, -dir.z);
+  let curUv = vec2<f32>(dir.x * 3.8 + t * 0.04, dir.z * 2.4 - t * 0.025);
+  let ribbon1 = sin(curUv.x * 3.5 + noiseSky(curUv * 2.2) * 4.2 + t * 0.35);
+  let ribbon2 = sin(curUv.x * 5.2 - noiseSky(curUv * 3.1 + 4.0) * 3.8 - t * 0.24);
+  let curtain = pow(max(0.0, 0.5 + 0.5 * ribbon1), 3.0) * 0.75 + pow(max(0.0, 0.5 + 0.5 * ribbon2), 4.0) * 0.55;
+  let auroraGreen = vec3<f32>(0.10, 0.92, 0.56);
+  let auroraViolet = vec3<f32>(0.46, 0.26, 0.96);
+  let auroraCol = mix(auroraGreen, auroraViolet, smoothstep(0.14, 0.42, dir.y));
+  sky += auroraCol * (curtain * auroraBand * northFacing * 0.58);
+
+  // Wispy Moonlit Cirrus Clouds
+  if (dir.y > 0.02) {
+    let cloudUv = dir.xz / (dir.y + 0.18) * 1.25 + vec2<f32>(t * 0.008, -t * 0.004);
+    let c1 = noiseSky(cloudUv * 2.2);
+    let c2 = noiseSky(cloudUv * 4.7 + 5.2);
+    let cloudMask = smoothstep(0.56, 0.85, c1 * 0.65 + c2 * 0.35) * smoothstep(0.02, 0.18, dir.y);
+    let cloudCol = mix(vec3<f32>(0.09, 0.14, 0.26), vec3<f32>(0.45, 0.55, 0.76), pow(max(0.0, moonDot), 4.0) * 0.7 + 0.15);
+    sky = mix(sky, cloudCol, cloudMask * 0.38);
+  }
+
+  return vec4<f32>(sky * (1.0 - scene.fogEndAndFlags.w), 1.0);
+}
+
+// ----------------------------------------------------------------------------
+// Pass 3: Stylized Next-Gen PBR Opaque Geometry
+// ----------------------------------------------------------------------------
 
 @vertex
 fn vs_main(in: VertexInput) -> VertexOutput {
@@ -17075,173 +19154,427 @@ fn vs_main(in: VertexInput) -> VertexOutput {
   out.uv = in.uv;
   out.color = in.color;
   out.texId = in.texAndOutline.x;
+  out.outlineHint = in.texAndOutline.y;
   return out;
 }
 
-@vertex
-fn vs_outline(in: VertexInput) -> VertexOutput {
-  var out: VertexOutput;
-  let outlineScale = in.texAndOutline.y;
-  if (outlineScale <= 0.001) {
-    out.clipPos = vec4<f32>(0.0, 0.0, 0.0, 1.0);
-    out.worldPos = in.pos;
-    out.worldNormal = in.normal;
-    out.uv = in.uv;
-    out.color = vec4<f32>(0.0);
-    out.texId = 0.0;
-    return out;
+fn srgbToLinear(c: vec3<f32>) -> vec3<f32> {
+  return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));
+}
+
+fn perturbNormal(N: vec3<f32>, worldPos: vec3<f32>, uv: vec2<f32>, mapN: vec3<f32>) -> vec3<f32> {
+  let dp1 = dpdx(worldPos);
+  let dp2 = dpdy(worldPos);
+  let duv1 = dpdx(uv);
+  let duv2 = dpdy(uv);
+  let dp2perp = cross(dp2, N);
+  let dp1perp = cross(N, dp1);
+  let T = dp2perp * duv1.x + dp1perp * duv2.x;
+  let B = dp2perp * duv1.y + dp1perp * duv2.y;
+  let det = max(dot(T, T), dot(B, B));
+  if (det < 1e-8) {
+    return N;
   }
-
-  let nLen = max(0.0001, length(in.normal));
-  let norm = in.normal / nLen;
-  let extrudedPos = in.pos + norm * outlineScale;
-  var clip = scene.viewProj * vec4<f32>(extrudedPos, 1.0);
-  // Push outline slightly back in depth so interior faces are occluded by the opaque pass
-  // while outer silhouette edges remain crisp and unbroken.
-  clip.z = min(clip.w * 0.9999, clip.z + 0.0020 * clip.w);
-
-  out.clipPos = clip;
-  out.worldPos = extrudedPos;
-  out.worldNormal = norm;
-  out.uv = in.uv;
-  out.color = in.color;
-  out.texId = in.texAndOutline.x;
-  return out;
+  let invmax = inverseSqrt(det);
+  let TBN = mat3x3<f32>(T * invmax, B * invmax, N);
+  return normalize(TBN * mapN);
 }
 
-fn sampleAtlas(texIdFloat: f32, rawUv: vec2<f32>) -> vec4<f32> {
-  let tid = i32(round(texIdFloat));
-  let col = f32(tid % ${ATLAS_COLS});
-  let row = f32(tid / ${ATLAS_COLS});
-  let wrappedUv = clamp(fract(rawUv * 0.9999), vec2<f32>(0.03), vec2<f32>(0.97));
-  let atlasUv = vec2<f32>(
-    (col + wrappedUv.x) / f32(${ATLAS_COLS}.0),
-    (row + wrappedUv.y) / f32(${ATLAS_ROWS}.0)
-  );
-  return textureSampleLevel(atlasTex, atlasSampler, atlasUv, 0.0);
+fn distributionGGX(NdotH: f32, roughness: f32) -> f32 {
+  let a = roughness * roughness;
+  let a2 = a * a;
+  let denom = (NdotH * NdotH) * (a2 - 1.0) + 1.0;
+  return a2 / max(0.0001, PI * denom * denom);
 }
 
-fn computePointLightToon(
-  worldPos: vec3<f32>,
+fn geometrySchlickGGX(NdotV: f32, roughness: f32) -> f32 {
+  let r = roughness + 1.0;
+  let k = (r * r) * 0.125;
+  return NdotV / max(0.0001, NdotV * (1.0 - k) + k);
+}
+
+fn geometrySmith(NdotV: f32, NdotL: f32, roughness: f32) -> f32 {
+  return geometrySchlickGGX(NdotV, roughness) * geometrySchlickGGX(NdotL, roughness);
+}
+
+fn fresnelSchlick(cosTheta: f32, F0: vec3<f32>) -> vec3<f32> {
+  return F0 + (vec3<f32>(1.0) - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+}
+
+fn evalPBRLight(
   N: vec3<f32>,
-  lightPosRad: vec4<f32>,
-  lightColorInt: vec4<f32>
+  V: vec3<f32>,
+  L: vec3<f32>,
+  radiance: vec3<f32>,
+  albedo: vec3<f32>,
+  roughness: f32,
+  metallic: f32,
+  F0: vec3<f32>,
+  wrapSoftness: f32
 ) -> vec3<f32> {
-  let radius = lightPosRad.w;
-  let intensity = lightColorInt.w;
-  if (radius <= 0.01 || intensity <= 0.001) {
-    return vec3<f32>(0.0);
+  let H = normalize(V + L);
+  let NdotV = max(dot(N, V), 0.001);
+  let rawNdotL = dot(N, L);
+  let NdotL = max(rawNdotL, 0.0);
+  // Stylized Nintendo SSS wrap for snow, foliage, skin, and velvet
+  let wrappedNdotL = clamp((rawNdotL + wrapSoftness) / (1.0 + wrapSoftness), 0.0, 1.0);
+
+  let NDF = distributionGGX(max(dot(N, H), 0.0), roughness);
+  let G = geometrySmith(NdotV, max(NdotL, 0.01), roughness);
+  let F = fresnelSchlick(max(dot(H, V), 0.0), F0);
+
+  let kD = (vec3<f32>(1.0) - F) * (1.0 - metallic);
+  let diffuse = (kD * albedo / PI) * wrappedNdotL;
+  let specular = (NDF * G * F) / max(0.001, 4.0 * NdotV * max(NdotL, 0.05)) * smoothstep(-0.08, 0.25, rawNdotL);
+
+  return (diffuse + specular) * radiance;
+}
+
+fn computeShadowPCF(worldPos: vec3<f32>, geomN: vec3<f32>) -> f32 {
+  let biasedPos = worldPos + geomN * 0.55;
+  let lightClip = scene.lightViewProj * vec4<f32>(biasedPos, 1.0);
+  let proj = lightClip.xyz / max(0.0001, lightClip.w);
+  let uv = vec2<f32>(proj.x * 0.5 + 0.5, 0.5 - proj.y * 0.5);
+  let inRange = step(0.002, uv.x) * step(uv.x, 0.998) * step(0.002, uv.y) * step(uv.y, 0.998) * step(0.0, proj.z) * step(proj.z, 0.999);
+  let clampedUv = clamp(uv, vec2<f32>(0.002), vec2<f32>(0.998));
+  let compareDepth = clamp(proj.z - 0.0012, 0.0, 0.9999);
+
+  let texel = 1.35 / f32(${SHADOW_MAP_SIZE2}.0);
+  let angle = fract(sin(dot(floor(worldPos.xz * 2.0), vec2<f32>(12.9898, 78.233))) * 43758.5453) * 6.28318;
+  let ca = cos(angle);
+  let sa = sin(angle);
+  let rot = mat2x2<f32>(ca, -sa, sa, ca);
+
+  let offsets = array<vec2<f32>, 9>(
+    vec2<f32>(0.0, 0.0),
+    vec2<f32>(0.95, 0.15),
+    vec2<f32>(-0.92, -0.22),
+    vec2<f32>(0.24, 0.94),
+    vec2<f32>(-0.18, -0.96),
+    vec2<f32>(0.68, -0.64),
+    vec2<f32>(-0.64, 0.68),
+    vec2<f32>(0.42, 0.45),
+    vec2<f32>(-0.46, -0.40)
+  );
+
+  var shadowSum = 0.0;
+  for (var i: i32 = 0; i < 9; i++) {
+    let suv = clamp(clampedUv + (rot * offsets[i]) * texel, vec2<f32>(0.001), vec2<f32>(0.999));
+    shadowSum += textureSampleCompare(shadowMap, shadowSampler, suv, compareDepth);
   }
-  let toLight = lightPosRad.xyz - worldPos;
-  let dist = length(toLight);
-  if (dist >= radius) {
-    return vec3<f32>(0.0);
-  }
-  let L = toLight / max(0.001, dist);
-  let ndl = max(0.28, dot(N, L));
-  let normDist = 1.0 - (dist / radius);
-  // Smooth-edged Wind Waker HD lantern/hearth toon rings
-  let outerRing = smoothstep(0.20, 0.28, normDist) * 0.48;
-  let innerRing = smoothstep(0.58, 0.66, normDist) * 0.56;
-  let ring = outerRing + innerRing;
-  return lightColorInt.rgb * (ring * intensity * ndl);
+  let pcf = shadowSum / 9.0;
+  // Smoothly fade shadow edges near frustum boundary
+  let edgeDist = max(abs(uv.x - 0.5), abs(uv.y - 0.5)) * 2.0;
+  let fade = 1.0 - smoothstep(0.82, 1.0, edgeDist);
+  return mix(1.0, pcf, inRange * fade);
 }
 
 @fragment
-fn fs_cel(in: VertexOutput) -> @location(0) vec4<f32> {
+fn fs_pbr(in: VertexOutput) -> @location(0) vec4<f32> {
+  let layer = clamp(i32(round(in.texId)), 0, ${TILE_COUNT - 1});
+  // Unconditional texture & shadow sampling to preserve uniform control flow in WGSL
+  let albedoSample = textureSample(albedoArray, pbrSampler, in.uv, layer);
+  let normalSample = textureSample(normalArray, pbrSampler, in.uv, layer);
+  let rmaeSample = textureSample(materialArray, pbrSampler, in.uv, layer);
+
+  let geomN = normalize(in.worldNormal);
+  let shadowVis = computeShadowPCF(in.worldPos, geomN);
+
   let fadeBlack = scene.fogEndAndFlags.w;
   if (fadeBlack >= 0.999) {
     return vec4<f32>(0.0, 0.0, 0.0, 1.0);
   }
 
-  let texSample = sampleAtlas(in.texId, in.uv);
-  let baseAlbedo = in.color.rgb * texSample.rgb;
+  let linearBase = srgbToLinear(in.color.rgb) * srgbToLinear(albedoSample.rgb);
+  let roughness = clamp(rmaeSample.r, 0.06, 0.98);
+  let metallic = clamp(rmaeSample.g, 0.0, 0.98);
+  let microAO = clamp(rmaeSample.b, 0.25, 1.0);
+  let emissiveMask = rmaeSample.a;
 
-  let N = normalize(in.worldNormal);
-  let sunDir = normalize(scene.sunDirAndAmbient.xyz);
-  let ambientBoost = scene.sunDirAndAmbient.w;
-  let ndl = dot(N, sunDir);
+  // Perturb normal via tangent-space normal map
+  let mapN = normalSample.xyz * 2.0 - 1.0;
+  let strength = select(0.75, 0.45, layer == 0);
+  let scaledMapN = normalize(vec3<f32>(mapN.xy * strength, max(0.2, mapN.z)));
+  let N = perturbNormal(geomN, in.worldPos, in.uv, scaledMapN);
 
-  // Hemispheric sky-to-ground bounce fill (Wind Waker HD soft ambient)
-  let hemiFactor = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
-  let shadowTone = mix(vec3<f32>(0.50, 0.55, 0.68), vec3<f32>(0.62, 0.68, 0.80), hemiFactor);
-  let midTone = vec3<f32>(0.84, 0.87, 0.94);
-  let litTone = vec3<f32>(1.10, 1.07, 1.01);
-
-  // Anti-aliased 3-band Wind Waker HD cel shading
-  let band1 = smoothstep(-0.16, -0.09, ndl);
-  let band2 = smoothstep(0.32, 0.39, ndl);
-  var toonBand = mix(shadowTone, midTone, band1);
-  toonBand = mix(toonBand, litTone, band2);
-  toonBand = toonBand + vec3<f32>(ambientBoost);
-
-  // Stepped point lights (fireplace hearth, Christmas tree star, EV sparks, windows)
-  let pl0 = computePointLightToon(in.worldPos, N, scene.light0PosRad, scene.light0ColorInt);
-  let pl1 = computePointLightToon(in.worldPos, N, scene.light1PosRad, scene.light1ColorInt);
-
-  // View vector for Wind Waker HD specular & Fresnel rim highlights
   let V = normalize(scene.cameraPosAndTime.xyz - in.worldPos);
-  let H = normalize(sunDir + V);
-  let ndh = max(0.0, dot(N, H));
-  let spec = smoothstep(0.89, 0.93, ndh) * step(0.15, ndl) * 0.16;
+  let NdotV = max(dot(N, V), 0.001);
+  let F0 = mix(vec3<f32>(0.04), linearBase, metallic);
 
-  let rimDot = 1.0 - max(0.0, dot(N, V));
-  let rim = smoothstep(0.68, 0.78, rimDot) * smoothstep(-0.20, 0.15, ndl) * 0.18;
+  let isIndoor = scene.fogEndAndFlags.z > 0.5;
+  let wrapSoftness = select(0.22, 0.42, layer == 1 || layer == 12 || layer == 23);
 
-  var litColor = baseAlbedo * (toonBand + pl0 + pl1) + vec3<f32>(spec + rim);
+  // 1. Directional Sun / Moonlight + Real-Time Soft Shadow
+  let sunDir = normalize(scene.sunDirAndAmbient.xyz);
+  let sunRadiance = scene.sunColorAndIntensity.rgb * scene.sunColorAndIntensity.w;
+  let directSun = evalPBRLight(N, V, sunDir, sunRadiance, linearBase, roughness, metallic, F0, wrapSoftness) * shadowVis;
 
-  // Atmospheric distance fog
-  let camDist = length(in.worldPos - scene.cameraPosAndTime.xyz);
-  let fogStart = scene.fogColorAndStart.w;
-  let fogEnd = scene.fogEndAndFlags.x;
-  let fogFactor = clamp((camDist - fogStart) / max(1.0, fogEnd - fogStart), 0.0, 0.78);
-  litColor = mix(litColor, scene.fogColorAndStart.rgb, fogFactor);
-  litColor = litColor * (1.0 - fadeBlack);
-
-  return vec4<f32>(clamp(litColor, vec3<f32>(0.0), vec3<f32>(1.0)), in.color.a);
-}
-
-@fragment
-fn fs_outline(in: VertexOutput) -> @location(0) vec4<f32> {
-  let fadeBlack = scene.fogEndAndFlags.w;
-  if (fadeBlack >= 0.999) {
-    return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+  // 2. Dynamic PBR Point Lights (up to 8 simultaneous lights)
+  var pointAccum = vec3<f32>(0.0);
+  let pCount = i32(scene.fogEndAndFlags.y);
+  for (var i: i32 = 0; i < 8; i++) {
+    if (i >= pCount) {
+      break;
+    }
+    let pPosRad = scene.pointLightPosRad[i];
+    let pColInt = scene.pointLightColorInt[i];
+    let toL = pPosRad.xyz - in.worldPos;
+    let dist = length(toL);
+    let rad = max(0.01, pPosRad.w);
+    if (dist < rad && pColInt.w > 0.001) {
+      let L = toL / max(0.001, dist);
+      let normD = dist / rad;
+      let atten = pow(max(0.0, 1.0 - normD * normD), 1.8) / (1.0 + normD * normD * 1.4);
+      let plRad = pColInt.rgb * (pColInt.w * atten * 2.6);
+      pointAccum += evalPBRLight(N, V, L, plRad, linearBase, roughness, metallic, F0, 0.22);
+    }
   }
-  // Deep Wind Waker cartoon ink contour tinted slightly by object color
-  let ink = mix(vec3<f32>(0.05, 0.06, 0.11), in.color.rgb * 0.22, 0.35);
+
+  // 3. Stylised Hemisphere Sky/Bounce IBL + Specular Environment Reflection
+  let hemiT = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+  let skyFill = select(vec3<f32>(0.18, 0.30, 0.58), vec3<f32>(0.24, 0.21, 0.28), isIndoor);
+  let groundFill = select(vec3<f32>(0.10, 0.14, 0.24), vec3<f32>(0.16, 0.10, 0.07), isIndoor);
+  let ambientIrrad = mix(groundFill, skyFill, hemiT) * (0.85 + scene.sunDirAndAmbient.w * 2.2);
+  let kS_ibl = fresnelSchlick(NdotV, F0);
+  let kD_ibl = (vec3<f32>(1.0) - kS_ibl) * (1.0 - metallic);
+  let diffuseIBL = kD_ibl * linearBase * ambientIrrad * microAO;
+
+  let R = reflect(-V, N);
+  let reflH = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
+  let envTop = select(vec3<f32>(0.22, 0.42, 0.72), vec3<f32>(0.45, 0.34, 0.22), isIndoor);
+  let envBot = select(vec3<f32>(0.08, 0.12, 0.20), vec3<f32>(0.12, 0.08, 0.05), isIndoor);
+  let envSpec = mix(envBot, envTop, reflH) * kS_ibl * (1.0 - roughness * 0.88) * microAO * 0.85;
+
+  // 4. Snow Crystal Micro-Sparkle (Ocarina / Switch 2 winter snow glitter)
+  var sparkle = vec3<f32>(0.0);
+  if (layer == 1) {
+    let cell = floor(in.worldPos.xz * 2.6 + in.worldPos.y * 1.4);
+    let h1 = fract(sin(dot(cell, vec2<f32>(12.9898, 78.233))) * 43758.5453);
+    if (h1 > 0.962) {
+      let randDir = normalize(vec3<f32>(
+        fract(h1 * 17.3) - 0.5,
+        0.65 + fract(h1 * 31.7) * 0.35,
+        fract(h1 * 53.1) - 0.5
+      ));
+      let glint = pow(max(0.0, dot(reflect(-V, randDir), sunDir)), 44.0);
+      sparkle = vec3<f32>(0.85, 0.95, 1.25) * glint * (0.65 + 1.8 * shadowVis);
+    }
+  }
+
+  // 5. Soft Zelda Rim Light (replaces harsh cartoon ink outlines with Switch 2 edge sheen)
+  let rimPower = pow(clamp(1.0 - NdotV, 0.0, 1.0), 3.4);
+  let rimTint = select(vec3<f32>(0.32, 0.52, 0.88), vec3<f32>(0.72, 0.54, 0.34), isIndoor);
+  let rimBoost = select(0.14, 0.30, in.outlineHint > 0.01);
+  let rimLight = rimTint * (rimPower * rimBoost * (0.35 + 0.65 * shadowVis));
+
+  // 6. HDR Emissive Glow (feeds directly into Bloom pyramid)
+  let emissiveBoost = select(2.6, 3.8, layer == 20);
+  let emissiveCol = linearBase * (emissiveMask * emissiveBoost);
+
+  var color = directSun + pointAccum + diffuseIBL + envSpec + sparkle + rimLight + emissiveCol;
+
+  // 7. Atmospheric Distance + Subtle Mie Forward-Scatter Fog
   let camDist = length(in.worldPos - scene.cameraPosAndTime.xyz);
   let fogStart = scene.fogColorAndStart.w;
   let fogEnd = scene.fogEndAndFlags.x;
-  let fogFactor = clamp((camDist - fogStart) / max(1.0, fogEnd - fogStart), 0.0, 0.78);
-  let finalInk = mix(ink, scene.fogColorAndStart.rgb, fogFactor) * (1.0 - fadeBlack);
-  return vec4<f32>(finalInk, 1.0);
+  let fogT = clamp((camDist - fogStart) / max(1.0, fogEnd - fogStart), 0.0, 0.78);
+  let moonDirFog = normalize(vec3<f32>(-0.30, 0.23, -0.925));
+  let mie = pow(max(0.0, dot(-V, moonDirFog)), 7.0) * select(0.14, 0.02, isIndoor);
+  let fogCol = scene.fogColorAndStart.rgb + vec3<f32>(0.18, 0.30, 0.56) * mie;
+  color = mix(color, fogCol, fogT * fogT * (3.0 - 2.0 * fogT));
+  color *= (1.0 - fadeBlack);
+
+  return vec4<f32>(max(color, vec3<f32>(0.0)), in.color.a);
 }
+
+// ----------------------------------------------------------------------------
+// Pass 4: HDR Translucent FX
+// ----------------------------------------------------------------------------
 
 @fragment
 fn fs_translucent(in: VertexOutput) -> @location(0) vec4<f32> {
+  let layer = clamp(i32(round(in.texId)), 0, ${TILE_COUNT - 1});
+  let texSample = textureSample(albedoArray, pbrSampler, in.uv, layer);
+  let rmaeSample = textureSample(materialArray, pbrSampler, in.uv, layer);
+
   let fadeBlack = scene.fogEndAndFlags.w;
   if (fadeBlack >= 0.999) {
     return vec4<f32>(0.0, 0.0, 0.0, 1.0);
   }
-  let texSample = sampleAtlas(in.texId, in.uv);
-  let color = in.color.rgb * texSample.rgb * (1.0 - fadeBlack);
-  return vec4<f32>(color, in.color.a);
+
+  let linearCol = srgbToLinear(in.color.rgb) * srgbToLinear(texSample.rgb);
+  let lum = dot(linearCol, vec3<f32>(0.299, 0.587, 0.114));
+  // Make fire, sparks, sword arcs, and glowing emitters radiate into HDR bloom
+  let isHotFx = rmaeSample.a > 0.25 || (in.color.r > 0.85 && in.color.a > 0.55) || (in.color.b > 0.9 && in.color.g > 0.8);
+  let hdrBoost = select(1.0, 2.35, isHotFx && lum > 0.25);
+
+  return vec4<f32>(linearCol * hdrBoost * (1.0 - fadeBlack), in.color.a * texSample.a);
+}
+
+// ----------------------------------------------------------------------------
+// Pass 5 & 6: Multi-Mip HDR Bloom + Volumetric Moonbeams + ACES Composite
+// ----------------------------------------------------------------------------
+
+struct FullscreenOut {
+  @builtin(position) pos: vec4<f32>,
+  @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs_fullscreen(@builtin(vertex_index) vid: u32) -> FullscreenOut {
+  var p = array<vec2<f32>, 3>(
+    vec2<f32>(-1.0, -1.0),
+    vec2<f32>(3.0, -1.0),
+    vec2<f32>(-1.0, 3.0)
+  );
+  var out: FullscreenOut;
+  let xy = p[vid];
+  out.pos = vec4<f32>(xy, 0.0, 1.0);
+  out.uv = vec2<f32>(xy.x * 0.5 + 0.5, 0.5 - xy.y * 0.5);
+  return out;
+}
+
+@group(0) @binding(0) var postSampler: sampler;
+@group(0) @binding(1) var postSrcTex: texture_2d<f32>;
+@group(0) @binding(2) var<uniform> bloomParams: vec4<f32>; // xy = texelSize, z = threshold/weight, w = knee
+
+@fragment
+fn fs_bloom_prefilter(in: FullscreenOut) -> @location(0) vec4<f32> {
+  let texel = bloomParams.xy;
+  let threshold = bloomParams.z;
+  let knee = bloomParams.w;
+
+  let c0 = textureSample(postSrcTex, postSampler, in.uv + vec2<f32>(-texel.x, -texel.y)).rgb;
+  let c1 = textureSample(postSrcTex, postSampler, in.uv + vec2<f32>( texel.x, -texel.y)).rgb;
+  let c2 = textureSample(postSrcTex, postSampler, in.uv + vec2<f32>(-texel.x,  texel.y)).rgb;
+  let c3 = textureSample(postSrcTex, postSampler, in.uv + vec2<f32>( texel.x,  texel.y)).rgb;
+  let c = (c0 + c1 + c2 + c3) * 0.25;
+
+  let br = max(c.r, max(c.g, c.b));
+  let soft = clamp(br - threshold + knee, 0.0, 2.0 * knee);
+  let softContrib = (soft * soft) / max(0.0001, 4.0 * knee);
+  let contrib = max(softContrib, br - threshold) / max(0.0001, br);
+  return vec4<f32>(c * max(0.0, contrib), 1.0);
+}
+
+@fragment
+fn fs_bloom_downsample(in: FullscreenOut) -> @location(0) vec4<f32> {
+  let t = bloomParams.xy;
+  let c = textureSample(postSrcTex, postSampler, in.uv).rgb * 4.0;
+  let a = textureSample(postSrcTex, postSampler, in.uv + vec2<f32>(-t.x, -t.y)).rgb;
+  let b = textureSample(postSrcTex, postSampler, in.uv + vec2<f32>( t.x, -t.y)).rgb;
+  let d = textureSample(postSrcTex, postSampler, in.uv + vec2<f32>(-t.x,  t.y)).rgb;
+  let e = textureSample(postSrcTex, postSampler, in.uv + vec2<f32>( t.x,  t.y)).rgb;
+  return vec4<f32>((c + a + b + d + e) * 0.125, 1.0);
+}
+
+@fragment
+fn fs_bloom_upsample(in: FullscreenOut) -> @location(0) vec4<f32> {
+  let t = bloomParams.xy * 1.35;
+  let s1 = textureSample(postSrcTex, postSampler, in.uv + vec2<f32>(-t.x, 0.0)).rgb * 2.0;
+  let s2 = textureSample(postSrcTex, postSampler, in.uv + vec2<f32>( t.x, 0.0)).rgb * 2.0;
+  let s3 = textureSample(postSrcTex, postSampler, in.uv + vec2<f32>(0.0, -t.y)).rgb * 2.0;
+  let s4 = textureSample(postSrcTex, postSampler, in.uv + vec2<f32>(0.0,  t.y)).rgb * 2.0;
+  let s5 = textureSample(postSrcTex, postSampler, in.uv + vec2<f32>(-t.x, -t.y)).rgb;
+  let s6 = textureSample(postSrcTex, postSampler, in.uv + vec2<f32>( t.x, -t.y)).rgb;
+  let s7 = textureSample(postSrcTex, postSampler, in.uv + vec2<f32>(-t.x,  t.y)).rgb;
+  let s8 = textureSample(postSrcTex, postSampler, in.uv + vec2<f32>( t.x,  t.y)).rgb;
+  return vec4<f32>((s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8) * (bloomParams.z / 12.0), 1.0);
+}
+
+@group(0) @binding(1) var compSampler: sampler;
+@group(0) @binding(2) var compHdrTex: texture_2d<f32>;
+@group(0) @binding(3) var compBloomTex: texture_2d<f32>;
+
+fn acesFilmic(x: vec3<f32>) -> vec3<f32> {
+  let a = 2.51;
+  let b = 0.03;
+  let c = 2.43;
+  let d = 0.59;
+  let e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
+@fragment
+fn fs_composite(in: FullscreenOut) -> @location(0) vec4<f32> {
+  let hdr = textureSample(compHdrTex, compSampler, in.uv).rgb;
+  let bloom = textureSample(compBloomTex, compSampler, in.uv).rgb;
+
+  let fadeBlack = scene.fogEndAndFlags.w;
+  if (fadeBlack >= 0.999) {
+    return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+  }
+
+  let isIndoor = scene.fogEndAndFlags.z > 0.5;
+  var col = hdr + bloom * scene.postParams.x;
+
+  // Screen-Space Volumetric Moonbeams (outdoors when moon is roughly forward)
+  let moonUV = scene.postParams.zw;
+  let moonVisible = select(0.0, 1.0, !isIndoor && moonUV.x >= -0.4 && moonUV.x <= 1.4 && moonUV.y >= -0.4 && moonUV.y <= 1.4);
+  var rayAccum = vec3<f32>(0.0);
+  let rayStep = (in.uv - moonUV) * 0.055;
+  var ruv = in.uv;
+  var weight = 1.0;
+  for (var i: i32 = 0; i < 10; i++) {
+    ruv -= rayStep;
+    let clampedRuv = clamp(ruv, vec2<f32>(0.002), vec2<f32>(0.998));
+    let s = textureSample(compBloomTex, compSampler, clampedRuv).rgb;
+    rayAccum += s * weight;
+    weight *= 0.84;
+  }
+  let moonDist = length(in.uv - moonUV);
+  let rayFade = clamp(1.0 - moonDist * 0.9, 0.0, 1.0);
+  col += rayAccum * (0.045 * moonVisible * rayFade);
+
+  // Exposure + ACES Filmic Tonemap
+  col = acesFilmic(col * scene.postParams.y);
+
+  // Nintendo Switch 2 Color Grading: crisp sapphire shadows, luminous warm highlights
+  let lum = dot(col, vec3<f32>(0.2126, 0.7152, 0.0722));
+  let shadowGrade = vec3<f32>(0.95, 0.98, 1.06);
+  let hiGrade = vec3<f32>(1.04, 1.01, 0.97);
+  col *= mix(shadowGrade, hiGrade, smoothstep(0.15, 0.75, lum));
+
+  // Subtle cinematic edge vignette
+  let vigDist = length(in.uv - vec2<f32>(0.5));
+  let vig = 1.0 - smoothstep(0.42, 0.85, vigDist) * 0.24;
+  col *= vig * (1.0 - fadeBlack);
+
+  // Gamma encode to sRGB output
+  let srgb = pow(max(col, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
+  return vec4<f32>(srgb, 1.0);
 }
 `
   );
   var WebGPURenderer = class _WebGPURenderer {
-    constructor(canvas, device, context, format, celOpaquePipeline, outlinePipeline, translucentPipeline, uniformBuffer, bindGroup) {
+    constructor(canvas, device, context, _format, shadowPipeline, skyPipeline, pbrOpaquePipeline, translucentPipeline, bloomPrefilterPipeline, bloomDownsamplePipeline, bloomUpsamplePipeline, compositePipeline, uniformBuffer, shadowBindGroup, sceneBindGroup, postSampler, bloomBindGroupLayout, compositeBindGroupLayout, _shadowDepthTexture, shadowDepthView) {
       __publicField(this, "device");
       __publicField(this, "context");
       __publicField(this, "canvas");
-      __publicField(this, "format");
-      __publicField(this, "celOpaquePipeline");
-      __publicField(this, "outlinePipeline");
+      __publicField(this, "shadowPipeline");
+      __publicField(this, "skyPipeline");
+      __publicField(this, "pbrOpaquePipeline");
       __publicField(this, "translucentPipeline");
+      __publicField(this, "bloomPrefilterPipeline");
+      __publicField(this, "bloomDownsamplePipeline");
+      __publicField(this, "bloomUpsamplePipeline");
+      __publicField(this, "compositePipeline");
       __publicField(this, "uniformBuffer");
-      __publicField(this, "bindGroup");
-      __publicField(this, "msaaColorTexture", null);
-      __publicField(this, "depthTexture", null);
+      __publicField(this, "shadowBindGroup");
+      __publicField(this, "sceneBindGroup");
+      __publicField(this, "postSampler");
+      __publicField(this, "bloomBindGroupLayout");
+      __publicField(this, "compositeBindGroupLayout");
+      __publicField(this, "shadowDepthView");
+      __publicField(this, "msaaHdrTexture", null);
+      __publicField(this, "hdrResolvedTexture", null);
+      __publicField(this, "sceneDepthTexture", null);
+      __publicField(this, "bloomTextures", []);
+      __publicField(this, "bloomViews", []);
+      __publicField(this, "bloomParamBuffers", []);
+      __publicField(this, "bloomDownBindGroups", []);
+      __publicField(this, "bloomUpBindGroups", []);
+      __publicField(this, "compositeBindGroup", null);
       __publicField(this, "attachmentWidth", 0);
       __publicField(this, "attachmentHeight", 0);
       __publicField(this, "staticBuffers", /* @__PURE__ */ new Map());
@@ -17253,38 +19586,53 @@ fn fs_translucent(in: VertexOutput) -> @location(0) vec4<f32> {
       this.canvas = canvas;
       this.device = device;
       this.context = context;
-      this.format = format;
-      this.celOpaquePipeline = celOpaquePipeline;
-      this.outlinePipeline = outlinePipeline;
+      this.shadowPipeline = shadowPipeline;
+      this.skyPipeline = skyPipeline;
+      this.pbrOpaquePipeline = pbrOpaquePipeline;
       this.translucentPipeline = translucentPipeline;
+      this.bloomPrefilterPipeline = bloomPrefilterPipeline;
+      this.bloomDownsamplePipeline = bloomDownsamplePipeline;
+      this.bloomUpsamplePipeline = bloomUpsamplePipeline;
+      this.compositePipeline = compositePipeline;
       this.uniformBuffer = uniformBuffer;
-      this.bindGroup = bindGroup;
-      this.dynamicOpaqueCapacityBytes = 2 * 1024 * 1024;
+      this.shadowBindGroup = shadowBindGroup;
+      this.sceneBindGroup = sceneBindGroup;
+      this.postSampler = postSampler;
+      this.bloomBindGroupLayout = bloomBindGroupLayout;
+      this.compositeBindGroupLayout = compositeBindGroupLayout;
+      this.shadowDepthView = shadowDepthView;
+      this.dynamicOpaqueCapacityBytes = 3 * 1024 * 1024;
       this.dynamicOpaqueBuffer = this.device.createBuffer({
         size: this.dynamicOpaqueCapacityBytes,
         usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST
       });
-      this.dynamicTranslucentCapacityBytes = 512 * 1024;
+      this.dynamicTranslucentCapacityBytes = 768 * 1024;
       this.dynamicTranslucentBuffer = this.device.createBuffer({
         size: this.dynamicTranslucentCapacityBytes,
         usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST
       });
+      for (let i = 0; i < 7; i++) {
+        this.bloomParamBuffers.push(
+          this.device.createBuffer({
+            size: 16,
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+          })
+        );
+      }
     }
     static async create(canvas) {
       if (typeof navigator === "undefined" || !navigator.gpu) {
-        debugLog("WebGPU not available in navigator; using 3D Canvas fallback");
+        debugLog("WebGPU not available in navigator; falling back");
         return null;
       }
       try {
-        const adapter = await navigator.gpu.requestAdapter();
+        const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
         if (!adapter) {
-          debugLog("No WebGPU adapter found; using 3D Canvas fallback");
+          debugLog("No WebGPU adapter found; falling back");
           return null;
         }
         const device = await adapter.requestDevice();
-        const context = canvas.getContext(
-          "webgpu"
-        );
+        const context = canvas.getContext("webgpu");
         if (!context) {
           debugLog("Could not acquire webgpu context on canvas");
           return null;
@@ -17311,10 +19659,19 @@ fn fs_translucent(in: VertexOutput) -> @location(0) vec4<f32> {
             { shaderLocation: 3, offset: 32, format: "float32x4" },
             // color
             { shaderLocation: 4, offset: 48, format: "float32x2" }
-            // texId, outlineScale
+            // texId, outlineHint
           ]
         };
-        const bindGroupLayout = device.createBindGroupLayout({
+        const shadowBindGroupLayout = device.createBindGroupLayout({
+          entries: [
+            {
+              binding: 0,
+              visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+              buffer: { type: "uniform" }
+            }
+          ]
+        });
+        const sceneBindGroupLayout = device.createBindGroupLayout({
           entries: [
             {
               binding: 0,
@@ -17329,15 +19686,96 @@ fn fs_translucent(in: VertexOutput) -> @location(0) vec4<f32> {
             {
               binding: 2,
               visibility: GPUShaderStage.FRAGMENT,
-              texture: { sampleType: "float" }
+              texture: { sampleType: "float", viewDimension: "2d-array" }
+            },
+            {
+              binding: 3,
+              visibility: GPUShaderStage.FRAGMENT,
+              texture: { sampleType: "float", viewDimension: "2d-array" }
+            },
+            {
+              binding: 4,
+              visibility: GPUShaderStage.FRAGMENT,
+              texture: { sampleType: "float", viewDimension: "2d-array" }
+            },
+            {
+              binding: 5,
+              visibility: GPUShaderStage.FRAGMENT,
+              sampler: { type: "comparison" }
+            },
+            {
+              binding: 6,
+              visibility: GPUShaderStage.FRAGMENT,
+              texture: { sampleType: "depth", viewDimension: "2d" }
             }
           ]
         });
-        const pipelineLayout = device.createPipelineLayout({
-          bindGroupLayouts: [bindGroupLayout]
+        const bloomBindGroupLayout = device.createBindGroupLayout({
+          entries: [
+            { binding: 0, visibility: GPUShaderStage.FRAGMENT, sampler: { type: "filtering" } },
+            { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "float" } },
+            { binding: 2, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } }
+          ]
         });
-        const celOpaquePipeline = device.createRenderPipeline({
-          layout: pipelineLayout,
+        const compositeBindGroupLayout = device.createBindGroupLayout({
+          entries: [
+            { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } },
+            { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: "filtering" } },
+            { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "float" } },
+            { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "float" } }
+          ]
+        });
+        const shadowPipelineLayout = device.createPipelineLayout({
+          bindGroupLayouts: [shadowBindGroupLayout]
+        });
+        const scenePipelineLayout = device.createPipelineLayout({
+          bindGroupLayouts: [sceneBindGroupLayout]
+        });
+        const bloomPipelineLayout = device.createPipelineLayout({
+          bindGroupLayouts: [bloomBindGroupLayout]
+        });
+        const compositePipelineLayout = device.createPipelineLayout({
+          bindGroupLayouts: [compositeBindGroupLayout]
+        });
+        const shadowPipeline = device.createRenderPipeline({
+          layout: shadowPipelineLayout,
+          vertex: {
+            module: shaderModule,
+            entryPoint: "vs_shadow",
+            buffers: [vertexBufferLayout]
+          },
+          fragment: {
+            module: shaderModule,
+            entryPoint: "fs_shadow",
+            targets: []
+          },
+          primitive: { topology: "triangle-list", cullMode: "none" },
+          depthStencil: {
+            format: "depth32float",
+            depthWriteEnabled: true,
+            depthCompare: "less",
+            depthBias: 2,
+            depthBiasSlopeScale: 1.5
+          }
+        });
+        const skyPipeline = device.createRenderPipeline({
+          layout: scenePipelineLayout,
+          vertex: { module: shaderModule, entryPoint: "vs_sky" },
+          fragment: {
+            module: shaderModule,
+            entryPoint: "fs_sky",
+            targets: [{ format: "rgba16float" }]
+          },
+          primitive: { topology: "triangle-list", cullMode: "none" },
+          depthStencil: {
+            format: "depth24plus",
+            depthWriteEnabled: false,
+            depthCompare: "less-equal"
+          },
+          multisample: { count: MSAA_SAMPLE_COUNT }
+        });
+        const pbrOpaquePipeline = device.createRenderPipeline({
+          layout: scenePipelineLayout,
           vertex: {
             module: shaderModule,
             entryPoint: "vs_main",
@@ -17345,49 +19783,19 @@ fn fs_translucent(in: VertexOutput) -> @location(0) vec4<f32> {
           },
           fragment: {
             module: shaderModule,
-            entryPoint: "fs_cel",
-            targets: [{ format }]
+            entryPoint: "fs_pbr",
+            targets: [{ format: "rgba16float" }]
           },
-          primitive: {
-            topology: "triangle-list",
-            cullMode: "none"
-          },
+          primitive: { topology: "triangle-list", cullMode: "none" },
           depthStencil: {
             format: "depth24plus",
             depthWriteEnabled: true,
             depthCompare: "less"
           },
-          multisample: {
-            count: MSAA_SAMPLE_COUNT
-          }
-        });
-        const outlinePipeline = device.createRenderPipeline({
-          layout: pipelineLayout,
-          vertex: {
-            module: shaderModule,
-            entryPoint: "vs_outline",
-            buffers: [vertexBufferLayout]
-          },
-          fragment: {
-            module: shaderModule,
-            entryPoint: "fs_outline",
-            targets: [{ format }]
-          },
-          primitive: {
-            topology: "triangle-list",
-            cullMode: "front"
-          },
-          depthStencil: {
-            format: "depth24plus",
-            depthWriteEnabled: true,
-            depthCompare: "less-equal"
-          },
-          multisample: {
-            count: MSAA_SAMPLE_COUNT
-          }
+          multisample: { count: MSAA_SAMPLE_COUNT }
         });
         const translucentPipeline = device.createRenderPipeline({
-          layout: pipelineLayout,
+          layout: scenePipelineLayout,
           vertex: {
             module: shaderModule,
             entryPoint: "vs_main",
@@ -17398,7 +19806,7 @@ fn fs_translucent(in: VertexOutput) -> @location(0) vec4<f32> {
             entryPoint: "fs_translucent",
             targets: [
               {
-                format,
+                format: "rgba16float",
                 blend: {
                   color: {
                     srcFactor: "src-alpha",
@@ -17414,64 +19822,157 @@ fn fs_translucent(in: VertexOutput) -> @location(0) vec4<f32> {
               }
             ]
           },
-          primitive: {
-            topology: "triangle-list",
-            cullMode: "none"
-          },
+          primitive: { topology: "triangle-list", cullMode: "none" },
           depthStencil: {
             format: "depth24plus",
             depthWriteEnabled: false,
             depthCompare: "less-equal"
           },
-          multisample: {
-            count: MSAA_SAMPLE_COUNT
-          }
+          multisample: { count: MSAA_SAMPLE_COUNT }
+        });
+        const bloomPrefilterPipeline = device.createRenderPipeline({
+          layout: bloomPipelineLayout,
+          vertex: { module: shaderModule, entryPoint: "vs_fullscreen" },
+          fragment: {
+            module: shaderModule,
+            entryPoint: "fs_bloom_prefilter",
+            targets: [{ format: "rgba16float" }]
+          },
+          primitive: { topology: "triangle-list", cullMode: "none" }
+        });
+        const bloomDownsamplePipeline = device.createRenderPipeline({
+          layout: bloomPipelineLayout,
+          vertex: { module: shaderModule, entryPoint: "vs_fullscreen" },
+          fragment: {
+            module: shaderModule,
+            entryPoint: "fs_bloom_downsample",
+            targets: [{ format: "rgba16float" }]
+          },
+          primitive: { topology: "triangle-list", cullMode: "none" }
+        });
+        const bloomUpsamplePipeline = device.createRenderPipeline({
+          layout: bloomPipelineLayout,
+          vertex: { module: shaderModule, entryPoint: "vs_fullscreen" },
+          fragment: {
+            module: shaderModule,
+            entryPoint: "fs_bloom_upsample",
+            targets: [
+              {
+                format: "rgba16float",
+                blend: {
+                  color: { srcFactor: "one", dstFactor: "one", operation: "add" },
+                  alpha: { srcFactor: "one", dstFactor: "one", operation: "add" }
+                }
+              }
+            ]
+          },
+          primitive: { topology: "triangle-list", cullMode: "none" }
+        });
+        const compositePipeline = device.createRenderPipeline({
+          layout: compositePipelineLayout,
+          vertex: { module: shaderModule, entryPoint: "vs_fullscreen" },
+          fragment: {
+            module: shaderModule,
+            entryPoint: "fs_composite",
+            targets: [{ format }]
+          },
+          primitive: { topology: "triangle-list", cullMode: "none" }
         });
         const atlas = getProceduralTextureAtlas();
-        const atlasTexture = device.createTexture({
-          size: { width: atlas.width, height: atlas.height, depthOrArrayLayers: 1 },
-          format: "rgba8unorm",
-          usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST
+        const uploadTextureArray = (buf, renormalize) => {
+          const mips = extractAtlasLayerMipChain(buf, TILE_COUNT, renormalize);
+          const tex = device.createTexture({
+            size: { width: TILE_RES, height: TILE_RES, depthOrArrayLayers: TILE_COUNT },
+            mipLevelCount: mips.length,
+            format: "rgba8unorm",
+            usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST
+          });
+          for (let level = 0; level < mips.length; level++) {
+            const mipRes = TILE_RES >> level;
+            const mipData = mips[level];
+            device.queue.writeTexture(
+              { texture: tex, mipLevel: level },
+              mipData.buffer,
+              {
+                offset: mipData.byteOffset,
+                bytesPerRow: mipRes * 4,
+                rowsPerImage: mipRes
+              },
+              { width: mipRes, height: mipRes, depthOrArrayLayers: TILE_COUNT }
+            );
+          }
+          return tex;
+        };
+        const albedoArrayTex = uploadTextureArray(atlas.data, false);
+        const normalArrayTex = uploadTextureArray(atlas.normalData, true);
+        const materialArrayTex = uploadTextureArray(atlas.materialData, false);
+        const pbrSampler = device.createSampler({
+          magFilter: "linear",
+          minFilter: "linear",
+          mipmapFilter: "linear",
+          addressModeU: "repeat",
+          addressModeV: "repeat",
+          maxAnisotropy: 8
         });
-        device.queue.writeTexture(
-          { texture: atlasTexture },
-          atlas.data.buffer,
-          {
-            offset: atlas.data.byteOffset,
-            bytesPerRow: atlas.width * 4,
-            rowsPerImage: atlas.height
-          },
-          { width: atlas.width, height: atlas.height, depthOrArrayLayers: 1 }
-        );
-        const sampler = device.createSampler({
+        const shadowSampler = device.createSampler({
+          magFilter: "linear",
+          minFilter: "linear",
+          compare: "less"
+        });
+        const postSampler = device.createSampler({
           magFilter: "linear",
           minFilter: "linear",
           addressModeU: "clamp-to-edge",
           addressModeV: "clamp-to-edge"
         });
+        const shadowDepthTexture = device.createTexture({
+          size: { width: SHADOW_MAP_SIZE2, height: SHADOW_MAP_SIZE2, depthOrArrayLayers: 1 },
+          format: "depth32float",
+          usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
+        });
+        const shadowDepthView = shadowDepthTexture.createView();
         const uniformBuffer = device.createBuffer({
           size: UNIFORM_BUFFER_SIZE,
           usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
         });
-        const bindGroup = device.createBindGroup({
-          layout: bindGroupLayout,
+        const shadowBindGroup = device.createBindGroup({
+          layout: shadowBindGroupLayout,
+          entries: [{ binding: 0, resource: { buffer: uniformBuffer } }]
+        });
+        const sceneBindGroup = device.createBindGroup({
+          layout: sceneBindGroupLayout,
           entries: [
             { binding: 0, resource: { buffer: uniformBuffer } },
-            { binding: 1, resource: sampler },
-            { binding: 2, resource: atlasTexture.createView() }
+            { binding: 1, resource: pbrSampler },
+            { binding: 2, resource: albedoArrayTex.createView({ dimension: "2d-array" }) },
+            { binding: 3, resource: normalArrayTex.createView({ dimension: "2d-array" }) },
+            { binding: 4, resource: materialArrayTex.createView({ dimension: "2d-array" }) },
+            { binding: 5, resource: shadowSampler },
+            { binding: 6, resource: shadowDepthView }
           ]
         });
-        debugLog("WebGPU 3D Wind Waker HD renderer initialized (4x MSAA)");
+        debugLog("WebGPU Next-Gen Switch 2 PBR + HDR Bloom + Shadow Map renderer initialized");
         return new _WebGPURenderer(
           canvas,
           device,
           context,
           format,
-          celOpaquePipeline,
-          outlinePipeline,
+          shadowPipeline,
+          skyPipeline,
+          pbrOpaquePipeline,
           translucentPipeline,
+          bloomPrefilterPipeline,
+          bloomDownsamplePipeline,
+          bloomUpsamplePipeline,
+          compositePipeline,
           uniformBuffer,
-          bindGroup
+          shadowBindGroup,
+          sceneBindGroup,
+          postSampler,
+          bloomBindGroupLayout,
+          compositeBindGroupLayout,
+          shadowDepthTexture,
+          shadowDepthView
         );
       } catch (err) {
         debugLog(`WebGPU init failed: ${String(err)}`);
@@ -17479,29 +19980,102 @@ fn fs_translucent(in: VertexOutput) -> @location(0) vec4<f32> {
       }
     }
     ensureAttachments() {
-      const w = Math.max(1, this.canvas.width);
-      const h = Math.max(1, this.canvas.height);
-      if (!this.depthTexture || !this.msaaColorTexture || this.attachmentWidth !== w || this.attachmentHeight !== h) {
-        this.msaaColorTexture?.destroy();
-        this.depthTexture?.destroy();
-        this.msaaColorTexture = this.device.createTexture({
+      const w = Math.max(16, this.canvas.width);
+      const h = Math.max(16, this.canvas.height);
+      if (!this.msaaHdrTexture || !this.hdrResolvedTexture || !this.sceneDepthTexture || this.attachmentWidth !== w || this.attachmentHeight !== h) {
+        this.msaaHdrTexture?.destroy();
+        this.hdrResolvedTexture?.destroy();
+        this.sceneDepthTexture?.destroy();
+        for (const tex of this.bloomTextures) tex.destroy();
+        this.bloomTextures = [];
+        this.bloomViews = [];
+        this.bloomDownBindGroups = [];
+        this.bloomUpBindGroups = [];
+        this.msaaHdrTexture = this.device.createTexture({
           size: { width: w, height: h, depthOrArrayLayers: 1 },
           sampleCount: MSAA_SAMPLE_COUNT,
-          format: this.format,
+          format: "rgba16float",
           usage: GPUTextureUsage.RENDER_ATTACHMENT
         });
-        this.depthTexture = this.device.createTexture({
+        this.hdrResolvedTexture = this.device.createTexture({
+          size: { width: w, height: h, depthOrArrayLayers: 1 },
+          format: "rgba16float",
+          usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
+        });
+        this.sceneDepthTexture = this.device.createTexture({
           size: { width: w, height: h, depthOrArrayLayers: 1 },
           sampleCount: MSAA_SAMPLE_COUNT,
           format: "depth24plus",
           usage: GPUTextureUsage.RENDER_ATTACHMENT
         });
+        const bloomDims = [];
+        for (let mip = 1; mip <= 4; mip++) {
+          const bw = Math.max(2, w >> mip);
+          const bh = Math.max(2, h >> mip);
+          bloomDims.push([bw, bh]);
+          const bTex = this.device.createTexture({
+            size: { width: bw, height: bh, depthOrArrayLayers: 1 },
+            format: "rgba16float",
+            usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
+          });
+          this.bloomTextures.push(bTex);
+          this.bloomViews.push(bTex.createView());
+        }
+        const hdrView = this.hdrResolvedTexture.createView();
+        const downSources = [
+          { view: hdrView, w, h, z: 1.08, wParam: 0.48 },
+          { view: this.bloomViews[0], w: bloomDims[0][0], h: bloomDims[0][1], z: 1, wParam: 0 },
+          { view: this.bloomViews[1], w: bloomDims[1][0], h: bloomDims[1][1], z: 1, wParam: 0 },
+          { view: this.bloomViews[2], w: bloomDims[2][0], h: bloomDims[2][1], z: 1, wParam: 0 }
+        ];
+        for (let i = 0; i < 4; i++) {
+          const src = downSources[i];
+          const params = new Float32Array([1 / src.w, 1 / src.h, src.z, src.wParam]);
+          this.device.queue.writeBuffer(this.bloomParamBuffers[i], 0, params);
+          this.bloomDownBindGroups.push(
+            this.device.createBindGroup({
+              layout: this.bloomBindGroupLayout,
+              entries: [
+                { binding: 0, resource: this.postSampler },
+                { binding: 1, resource: src.view },
+                { binding: 2, resource: { buffer: this.bloomParamBuffers[i] } }
+              ]
+            })
+          );
+        }
+        const upWeights = [0.65, 0.72, 0.82];
+        for (let i = 0; i < 3; i++) {
+          const srcIdx = 3 - i;
+          const [sw, sh] = bloomDims[srcIdx];
+          const params = new Float32Array([1 / sw, 1 / sh, upWeights[i], 0]);
+          this.device.queue.writeBuffer(this.bloomParamBuffers[4 + i], 0, params);
+          this.bloomUpBindGroups.push(
+            this.device.createBindGroup({
+              layout: this.bloomBindGroupLayout,
+              entries: [
+                { binding: 0, resource: this.postSampler },
+                { binding: 1, resource: this.bloomViews[srcIdx] },
+                { binding: 2, resource: { buffer: this.bloomParamBuffers[4 + i] } }
+              ]
+            })
+          );
+        }
+        this.compositeBindGroup = this.device.createBindGroup({
+          layout: this.compositeBindGroupLayout,
+          entries: [
+            { binding: 0, resource: { buffer: this.uniformBuffer } },
+            { binding: 1, resource: this.postSampler },
+            { binding: 2, resource: hdrView },
+            { binding: 3, resource: this.bloomViews[0] }
+          ]
+        });
         this.attachmentWidth = w;
         this.attachmentHeight = h;
       }
       return {
-        msaaColorView: this.msaaColorTexture.createView(),
-        depthView: this.depthTexture.createView()
+        msaaHdrView: this.msaaHdrTexture.createView(),
+        hdrResolvedView: this.hdrResolvedTexture.createView(),
+        depthView: this.sceneDepthTexture.createView()
       };
     }
     getOrUploadStaticLevelBuffer(state) {
@@ -17511,7 +20085,6 @@ fn fs_translucent(in: VertexOutput) -> @location(0) vec4<f32> {
       }
       if (existing) {
         existing.buffer.destroy();
-        existing.outlineBuffer.destroy();
       }
       const mesh = getStaticLevelMesh(state.currentLevelId, state.map, state);
       const byteLength = Math.max(64, mesh.vertices.byteLength);
@@ -17528,26 +20101,9 @@ fn fs_translucent(in: VertexOutput) -> @location(0) vec4<f32> {
           mesh.vertices.byteLength
         );
       }
-      const outlineMesh = extractOutlineMesh(mesh);
-      const outlineByteLength = Math.max(64, outlineMesh.vertices.byteLength);
-      const outlineBuffer = this.device.createBuffer({
-        size: outlineByteLength,
-        usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST
-      });
-      if (outlineMesh.vertices.byteLength > 0) {
-        this.device.queue.writeBuffer(
-          outlineBuffer,
-          0,
-          outlineMesh.vertices.buffer,
-          outlineMesh.vertices.byteOffset,
-          outlineMesh.vertices.byteLength
-        );
-      }
       const entry = {
         buffer,
         vertexCount: mesh.vertexCount,
-        outlineBuffer,
-        outlineVertexCount: outlineMesh.vertexCount,
         mapVersion: state.mapVersion,
         map: state.map
       };
@@ -17555,12 +20111,40 @@ fn fs_translucent(in: VertexOutput) -> @location(0) vec4<f32> {
       return entry;
     }
     render(state, camera) {
-      const w = Math.max(1, this.canvas.width);
-      const h = Math.max(1, this.canvas.height);
+      const w = Math.max(16, this.canvas.width);
+      const h = Math.max(16, this.canvas.height);
       const aspect = w / h;
       const proj = mat4Perspective(camera.fovY, aspect, camera.near, camera.far);
       const view = mat4LookAt(camera.eye, camera.target, camera.up);
       const viewProj = mat4Multiply(proj, view);
+      const invViewProj = mat4Invert(viewProj);
+      const isOutside = state.currentLevelId === "level-outside";
+      const sunDir = isOutside ? { x: -0.34, y: 0.44, z: -0.83 } : { x: 0.32, y: 0.88, z: 0.35 };
+      const sLen = Math.hypot(sunDir.x, sunDir.y, sunDir.z);
+      sunDir.x /= sLen;
+      sunDir.y /= sLen;
+      sunDir.z /= sLen;
+      const shadowHalfExtent = isOutside ? 175 : 130;
+      const shadowCamCenter = {
+        x: Math.round(camera.target.x / 2) * 2,
+        y: Math.round(camera.target.y / 2) * 2,
+        z: Math.round(camera.target.z / 2) * 2
+      };
+      const shadowEye = {
+        x: shadowCamCenter.x + sunDir.x * 260,
+        y: shadowCamCenter.y + sunDir.y * 260,
+        z: shadowCamCenter.z + sunDir.z * 260
+      };
+      const lightView = mat4LookAt(shadowEye, shadowCamCenter, { x: 0, y: 1, z: 0 });
+      const lightProj = mat4Ortho(
+        -shadowHalfExtent,
+        shadowHalfExtent,
+        -shadowHalfExtent,
+        shadowHalfExtent,
+        20,
+        580
+      );
+      const lightViewProj = mat4Multiply(lightProj, lightView);
       const staticEntry = this.getOrUploadStaticLevelBuffer(state);
       const dynamicScene = buildDynamicSceneMeshes(state, camera.distance);
       if (dynamicScene.opaque.vertices.byteLength > this.dynamicOpaqueCapacityBytes) {
@@ -17597,106 +20181,166 @@ fn fs_translucent(in: VertexOutput) -> @location(0) vec4<f32> {
           dynamicScene.translucent.vertices.byteLength
         );
       }
+      const moonFarWorld = {
+        x: camera.eye.x - 0.3 * 500,
+        y: camera.eye.y + 0.23 * 500,
+        z: camera.eye.z - 0.925 * 500
+      };
+      const moonScreen = projectWorldToScreen(moonFarWorld, viewProj, 1, 1);
+      const moonUvX = moonScreen.w > 0 ? moonScreen.x : -10;
+      const moonUvY = moonScreen.w > 0 ? moonScreen.y : -10;
       const u = this.uniformScratch;
+      u.fill(0);
       u.set(viewProj, 0);
-      u[16] = camera.eye.x;
-      u[17] = camera.eye.y;
-      u[18] = camera.eye.z;
-      u[19] = state.elapsedTime;
-      const isOutside = state.currentLevelId === "level-outside";
-      u[20] = 0.42;
-      u[21] = 0.78;
-      u[22] = 0.46;
-      u[23] = isOutside ? 0.04 : 0.12;
-      const clearR = isOutside ? 0.09 : 0.08;
-      const clearG = isOutside ? 0.15 : 0.07;
-      const clearB = isOutside ? 0.28 : 0.11;
-      u[24] = clearR;
-      u[25] = clearG;
-      u[26] = clearB;
-      u[27] = isOutside ? 170 : 190;
-      u[28] = isOutside ? 420 : 380;
-      u[29] = dynamicScene.pointLights.length;
-      u[30] = isOutside ? 0 : 1;
-      u[31] = state.worldFadedToBlack ? 1 : 0;
-      const l0 = dynamicScene.pointLights[0];
-      if (l0) {
-        u[32] = l0.x;
-        u[33] = l0.y;
-        u[34] = l0.z;
-        u[35] = l0.radius;
-        u[36] = l0.r;
-        u[37] = l0.g;
-        u[38] = l0.b;
-        u[39] = l0.intensity;
-      } else {
-        u.fill(0, 32, 40);
+      u.set(invViewProj, 16);
+      u.set(lightViewProj, 32);
+      u[48] = camera.eye.x;
+      u[49] = camera.eye.y;
+      u[50] = camera.eye.z;
+      u[51] = state.elapsedTime;
+      u[52] = sunDir.x;
+      u[53] = sunDir.y;
+      u[54] = sunDir.z;
+      u[55] = isOutside ? 0.14 : 0.22;
+      u[56] = isOutside ? 0.028 : 0.022;
+      u[57] = isOutside ? 0.052 : 0.018;
+      u[58] = isOutside ? 0.128 : 0.032;
+      u[59] = isOutside ? 190 : 185;
+      const lightCount = Math.min(8, dynamicScene.pointLights.length);
+      u[60] = isOutside ? 620 : 410;
+      u[61] = lightCount;
+      u[62] = isOutside ? 0 : 1;
+      u[63] = state.worldFadedToBlack ? 1 : 0;
+      u[64] = isOutside ? 0.62 : 0.88;
+      u[65] = isOutside ? 0.76 : 0.72;
+      u[66] = isOutside ? 1.04 : 0.52;
+      u[67] = isOutside ? 1.85 : 1.5;
+      u[68] = isOutside ? 0.24 : 0.28;
+      u[69] = isOutside ? 1.1 : 1.18;
+      u[70] = moonUvX;
+      u[71] = moonUvY;
+      for (let i = 0; i < lightCount; i++) {
+        const l = dynamicScene.pointLights[i];
+        u[72 + i * 4 + 0] = l.x;
+        u[72 + i * 4 + 1] = l.y;
+        u[72 + i * 4 + 2] = l.z;
+        u[72 + i * 4 + 3] = l.radius;
+        u[104 + i * 4 + 0] = l.r;
+        u[104 + i * 4 + 1] = l.g;
+        u[104 + i * 4 + 2] = l.b;
+        u[104 + i * 4 + 3] = l.intensity;
       }
-      const l1 = dynamicScene.pointLights[1];
-      if (l1) {
-        u[40] = l1.x;
-        u[41] = l1.y;
-        u[42] = l1.z;
-        u[43] = l1.radius;
-        u[44] = l1.r;
-        u[45] = l1.g;
-        u[46] = l1.b;
-        u[47] = l1.intensity;
-      } else {
-        u.fill(0, 40, 48);
-      }
-      this.device.queue.writeBuffer(
-        this.uniformBuffer,
-        0,
-        u.buffer,
-        u.byteOffset,
-        u.byteLength
-      );
-      const { msaaColorView, depthView } = this.ensureAttachments();
+      this.device.queue.writeBuffer(this.uniformBuffer, 0, u.buffer, u.byteOffset, u.byteLength);
+      const { msaaHdrView, hdrResolvedView, depthView } = this.ensureAttachments();
       const colorView = this.context.getCurrentTexture().createView();
       const encoder = this.device.createCommandEncoder();
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [
-          {
-            view: msaaColorView,
-            resolveTarget: colorView,
-            clearValue: state.worldFadedToBlack ? { r: 0, g: 0, b: 0, a: 1 } : { r: clearR, g: clearG, b: clearB, a: 1 },
-            loadOp: "clear",
-            storeOp: "store"
+      {
+        const shadowPass = encoder.beginRenderPass({
+          colorAttachments: [],
+          depthStencilAttachment: {
+            view: this.shadowDepthView,
+            depthClearValue: 1,
+            depthLoadOp: "clear",
+            depthStoreOp: "store"
           }
-        ],
-        depthStencilAttachment: {
-          view: depthView,
-          depthClearValue: 1,
-          depthLoadOp: "clear",
-          depthStoreOp: "store"
+        });
+        shadowPass.setBindGroup(0, this.shadowBindGroup);
+        shadowPass.setPipeline(this.shadowPipeline);
+        if (staticEntry.vertexCount > 0) {
+          shadowPass.setVertexBuffer(0, staticEntry.buffer);
+          shadowPass.draw(staticEntry.vertexCount);
         }
-      });
-      pass.setBindGroup(0, this.bindGroup);
-      pass.setPipeline(this.celOpaquePipeline);
-      if (staticEntry.vertexCount > 0) {
-        pass.setVertexBuffer(0, staticEntry.buffer);
-        pass.draw(staticEntry.vertexCount);
+        if (dynamicScene.opaque.vertexCount > 0) {
+          shadowPass.setVertexBuffer(0, this.dynamicOpaqueBuffer);
+          shadowPass.draw(dynamicScene.opaque.vertexCount);
+        }
+        shadowPass.end();
       }
-      if (dynamicScene.opaque.vertexCount > 0) {
-        pass.setVertexBuffer(0, this.dynamicOpaqueBuffer);
-        pass.draw(dynamicScene.opaque.vertexCount);
+      {
+        const scenePass = encoder.beginRenderPass({
+          colorAttachments: [
+            {
+              view: msaaHdrView,
+              resolveTarget: hdrResolvedView,
+              clearValue: { r: 0.01, g: 0.015, b: 0.03, a: 1 },
+              loadOp: "clear",
+              storeOp: "store"
+            }
+          ],
+          depthStencilAttachment: {
+            view: depthView,
+            depthClearValue: 1,
+            depthLoadOp: "clear",
+            depthStoreOp: "store"
+          }
+        });
+        scenePass.setBindGroup(0, this.sceneBindGroup);
+        scenePass.setPipeline(this.skyPipeline);
+        scenePass.draw(3);
+        scenePass.setPipeline(this.pbrOpaquePipeline);
+        if (staticEntry.vertexCount > 0) {
+          scenePass.setVertexBuffer(0, staticEntry.buffer);
+          scenePass.draw(staticEntry.vertexCount);
+        }
+        if (dynamicScene.opaque.vertexCount > 0) {
+          scenePass.setVertexBuffer(0, this.dynamicOpaqueBuffer);
+          scenePass.draw(dynamicScene.opaque.vertexCount);
+        }
+        if (dynamicScene.translucent.vertexCount > 0) {
+          scenePass.setPipeline(this.translucentPipeline);
+          scenePass.setVertexBuffer(0, this.dynamicTranslucentBuffer);
+          scenePass.draw(dynamicScene.translucent.vertexCount);
+        }
+        scenePass.end();
       }
-      pass.setPipeline(this.outlinePipeline);
-      if (staticEntry.outlineVertexCount > 0) {
-        pass.setVertexBuffer(0, staticEntry.outlineBuffer);
-        pass.draw(staticEntry.outlineVertexCount);
+      for (let i = 0; i < 4; i++) {
+        const p = encoder.beginRenderPass({
+          colorAttachments: [
+            {
+              view: this.bloomViews[i],
+              clearValue: { r: 0, g: 0, b: 0, a: 1 },
+              loadOp: "clear",
+              storeOp: "store"
+            }
+          ]
+        });
+        p.setPipeline(i === 0 ? this.bloomPrefilterPipeline : this.bloomDownsamplePipeline);
+        p.setBindGroup(0, this.bloomDownBindGroups[i]);
+        p.draw(3);
+        p.end();
       }
-      if (dynamicScene.opaque.vertexCount > 0) {
-        pass.setVertexBuffer(0, this.dynamicOpaqueBuffer);
-        pass.draw(dynamicScene.opaque.vertexCount);
+      for (let i = 0; i < 3; i++) {
+        const dstIdx = 2 - i;
+        const p = encoder.beginRenderPass({
+          colorAttachments: [
+            {
+              view: this.bloomViews[dstIdx],
+              loadOp: "load",
+              storeOp: "store"
+            }
+          ]
+        });
+        p.setPipeline(this.bloomUpsamplePipeline);
+        p.setBindGroup(0, this.bloomUpBindGroups[i]);
+        p.draw(3);
+        p.end();
       }
-      if (dynamicScene.translucent.vertexCount > 0) {
-        pass.setPipeline(this.translucentPipeline);
-        pass.setVertexBuffer(0, this.dynamicTranslucentBuffer);
-        pass.draw(dynamicScene.translucent.vertexCount);
+      if (this.compositeBindGroup) {
+        const compPass = encoder.beginRenderPass({
+          colorAttachments: [
+            {
+              view: colorView,
+              clearValue: { r: 0, g: 0, b: 0, a: 1 },
+              loadOp: "clear",
+              storeOp: "store"
+            }
+          ]
+        });
+        compPass.setPipeline(this.compositePipeline);
+        compPass.setBindGroup(0, this.compositeBindGroup);
+        compPass.draw(3);
+        compPass.end();
       }
-      pass.end();
       this.device.queue.submit([encoder.finish()]);
       return viewProj;
     }
@@ -17900,6 +20544,10 @@ fn fs_translucent(in: VertexOutput) -> @location(0) vec4<f32> {
         if (webgpuCanvas.width !== targetW || webgpuCanvas.height !== targetH) {
           webgpuCanvas.width = targetW;
           webgpuCanvas.height = targetH;
+        }
+        if (webgpuRenderer && (canvas.width !== targetW || canvas.height !== targetH)) {
+          canvas.width = targetW;
+          canvas.height = targetH;
         }
       }
       if (joystickContainer) {

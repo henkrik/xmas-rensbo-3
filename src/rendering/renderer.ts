@@ -107,6 +107,127 @@ export function wrapTextLines(
   return wrapPixelText(text, maxWidth);
 }
 
+function isHdHud(ctx: CanvasRenderingContext2D): boolean {
+  return (
+    ctx.canvas.width > 400 &&
+    typeof ctx.beginPath === 'function' &&
+    typeof ctx.createLinearGradient === 'function'
+  );
+}
+
+function traceRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const rad = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+function drawZeldaDiamond(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  color: string
+): void {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r);
+  ctx.lineTo(cx + r, cy);
+  ctx.lineTo(cx, cy + r);
+  ctx.lineTo(cx - r, cy);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawZeldaGlassPanel(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  ornate = false,
+  highlightBorder = false
+): void {
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+  ctx.shadowBlur = Math.max(8, r * 1.4);
+  ctx.shadowOffsetY = Math.max(2, r * 0.35);
+
+  const grad = ctx.createLinearGradient(x, y, x, y + h);
+  grad.addColorStop(0, 'rgba(11, 18, 38, 0.88)');
+  grad.addColorStop(1, 'rgba(6, 10, 22, 0.94)');
+  traceRoundedRect(ctx, x, y, w, h, r);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+
+  ctx.strokeStyle = highlightBorder ? '#ffe28a' : 'rgba(230, 195, 115, 0.85)';
+  ctx.lineWidth = highlightBorder ? Math.max(2, r * 0.25) : Math.max(1.5, r * 0.16);
+  traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+  ctx.stroke();
+
+  const inset = Math.max(3, r * 0.35);
+  ctx.strokeStyle = 'rgba(255, 244, 212, 0.22)';
+  ctx.lineWidth = 1;
+  traceRoundedRect(ctx, x + inset, y + inset, w - inset * 2, h - inset * 2, Math.max(2, r - inset));
+  ctx.stroke();
+
+  if (ornate) {
+    const dSize = Math.max(3.5, r * 0.4);
+    const pad = inset + 2;
+    drawZeldaDiamond(ctx, x + pad, y + pad, dSize, '#f5de9e');
+    drawZeldaDiamond(ctx, x + w - pad, y + pad, dSize, '#f5de9e');
+    drawZeldaDiamond(ctx, x + pad, y + h - pad, dSize, '#f5de9e');
+    drawZeldaDiamond(ctx, x + w - pad, y + h - pad, dSize, '#f5de9e');
+  }
+  ctx.restore();
+}
+
+function wrapHdTextLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] {
+  const result: string[] = [];
+  for (const para of text.split('\n')) {
+    const words = para.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+      result.push('');
+      continue;
+    }
+    let current = words[0];
+    for (let i = 1; i < words.length; i++) {
+      const candidate = `${current} ${words[i]}`;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        current = candidate;
+      } else {
+        result.push(current);
+        current = words[i];
+      }
+    }
+    result.push(current);
+  }
+  return result;
+}
+
 function drawSnesFrame(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -160,6 +281,50 @@ function drawInteractionPrompt(
   _zKeySprite: HTMLImageElement
 ): void {
   ctx.save();
+  if (isHdHud(ctx)) {
+    const s = ctx.canvas.height / 224;
+    const fontSize = Math.round(8.2 * s);
+    const badgeFont = Math.round(6.6 * s);
+    ctx.font = `600 ${fontSize}px Georgia, "Times New Roman", serif`;
+    const labelW = ctx.measureText(promptText).width;
+    ctx.font = `bold ${badgeFont}px system-ui, -apple-system, sans-serif`;
+    const badgeW = ctx.measureText('SPACE').width + 10 * s;
+    const badgeH = 12.5 * s;
+    const padX = 10 * s;
+    const gap = 7 * s;
+    const boxW = padX * 2 + badgeW + gap + labelW;
+    const boxH = 21 * s;
+    const boxX = (ctx.canvas.width - boxW) * 0.5;
+    const boxY = ctx.canvas.height - boxH - 8 * s;
+
+    drawZeldaGlassPanel(ctx, boxX, boxY, boxW, boxH, 9 * s, false);
+
+    // Sculpted SPACE keycap
+    const bx = boxX + padX;
+    const by = boxY + (boxH - badgeH) * 0.5;
+    traceRoundedRect(ctx, bx, by, badgeW, badgeH, 4 * s);
+    ctx.fillStyle = 'rgba(230, 195, 115, 0.16)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(245, 222, 158, 0.78)';
+    ctx.lineWidth = Math.max(1, 0.6 * s);
+    ctx.stroke();
+
+    ctx.font = `bold ${badgeFont}px system-ui, -apple-system, sans-serif`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff8e6';
+    ctx.fillText('SPACE', bx + badgeW * 0.5, by + badgeH * 0.5 + 0.5);
+
+    ctx.font = `600 ${fontSize}px Georgia, "Times New Roman", serif`;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+    ctx.fillText(promptText, bx + badgeW + gap + 1, boxY + boxH * 0.5 + 1.5);
+    ctx.fillStyle = '#f6d887';
+    ctx.fillText(promptText, bx + badgeW + gap, boxY + boxH * 0.5 + 0.5);
+    ctx.restore();
+    return;
+  }
+
   const textWidth = measurePixelText(promptText);
   const badgeW = measurePixelText('SPACE') + 8;
   const badgeH = 14;
@@ -411,9 +576,93 @@ function drawDialogueBox(
   zKeySprite: HTMLImageElement,
   showZKey: boolean = true,
   speakerPortrait?: string,
-  portraitsAtlas?: HTMLImageElement
+  portraitsAtlas?: HTMLImageElement,
+  elapsedTime: number = 0
 ): void {
   ctx.save();
+  if (isHdHud(ctx)) {
+    const s = ctx.canvas.height / 224;
+    const marginX = 16 * s;
+    const marginB = 9 * s;
+    const boxWidth = ctx.canvas.width - marginX * 2;
+    const padX = 14 * s;
+    const padY = 10 * s;
+    const fontSize = Math.round(7.8 * s);
+    const lineHeight = 10.6 * s;
+    ctx.font = `500 ${fontSize}px Georgia, "Times New Roman", serif`;
+
+    const hasPortrait = Boolean(
+      speakerPortrait &&
+        portraitsAtlas &&
+        (speakerPortrait.toLowerCase() === 'cat' ||
+          PORTRAIT_ORDER.includes(speakerPortrait.toLowerCase()))
+    );
+    const portraitBox = hasPortrait ? 38 * s : 0;
+    const textOffsetX = hasPortrait ? portraitBox + 11 * s : 0;
+    const lines = wrapHdTextLines(ctx, text, boxWidth - padX * 2 - textOffsetX - 8 * s);
+    const textHeight = Math.max(hasPortrait ? portraitBox : 0, lines.length * lineHeight);
+    const boxHeight = Math.max(46 * s, textHeight + padY * 2 + (showZKey ? 4 * s : 0));
+    const boxX = marginX;
+    const boxY = ctx.canvas.height - boxHeight - marginB;
+
+    drawZeldaGlassPanel(ctx, boxX, boxY, boxWidth, boxHeight, 8 * s, true);
+
+    if (hasPortrait && speakerPortrait && portraitsAtlas) {
+      const px = boxX + padX;
+      const py = boxY + (boxHeight - portraitBox) * 0.5;
+      drawZeldaGlassPanel(ctx, px, py, portraitBox, portraitBox, 4 * s, false, true);
+      const innerPad = 3 * s;
+      const innerSz = portraitBox - innerPad * 2;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      const norm = speakerPortrait.toLowerCase();
+      if (norm === 'cat') {
+        drawCatPixelPortrait(ctx, px + innerPad, py + innerPad, innerSz);
+      } else {
+        const idx = PORTRAIT_ORDER.indexOf(norm);
+        if (idx !== -1) {
+          ctx.drawImage(
+            portraitsAtlas,
+            idx * 40,
+            0,
+            40,
+            40,
+            px + innerPad,
+            py + innerPad,
+            innerSz,
+            innerSz
+          );
+        }
+      }
+      ctx.restore();
+    }
+
+    ctx.font = `500 ${fontSize}px Georgia, "Times New Roman", serif`;
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    const textStartX = boxX + padX + textOffsetX;
+    const textStartY =
+      boxY + (boxHeight - lines.length * lineHeight) * 0.5 - 1 * s;
+    lines.forEach((line, idx) => {
+      const ly = textStartY + idx * lineHeight;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+      ctx.fillText(line, textStartX + 1.2, ly + 1.4);
+      ctx.fillStyle = '#f8f2e2';
+      ctx.fillText(line, textStartX, ly);
+    });
+
+    if (showZKey) {
+      const bob = Math.sin(elapsedTime * 5) * 1.6 * s;
+      const cx = boxX + boxWidth - 13 * s;
+      const cy = boxY + boxHeight - 10 * s + bob;
+      drawZeldaDiamond(ctx, cx, cy, 3.8 * s, '#f6d887');
+      drawZeldaDiamond(ctx, cx, cy, 1.8 * s, '#fff9e6');
+    }
+
+    ctx.restore();
+    return;
+  }
+
   const margin = 8;
   const boxWidth = ctx.canvas.width - margin * 2;
 
@@ -559,35 +808,44 @@ function drawNpcBillboards3D(
   // Draw farthest billboards first so nearer ones overlap cleanly
   projected.sort((a, b) => b.clipW - a.clipW);
 
+  const hd = isHdHud(ctx);
+  const hdScale = hd ? canvasH / 224 : 1;
+
   for (const item of projected) {
     const { sx, sy, scale } = item;
-    const portraitSize = Math.max(10, Math.round(16 * scale));
-    const barInnerW = Math.max(22, Math.round(36 * scale));
-    const barInnerH = Math.max(4, Math.round(6 * scale));
-    const barOuterW = barInnerW + 2;
-    const barOuterH = barInnerH + 2;
-    const gap = Math.max(2, Math.round(3 * scale));
-    const pad = Math.max(2, Math.round(2 * scale));
+    const s = scale * hdScale;
+    const portraitSize = Math.max(10, Math.round(16 * s));
+    const barInnerW = Math.max(22, Math.round(36 * s));
+    const barInnerH = Math.max(4, Math.round(6 * s));
+    const barOuterW = barInnerW + Math.round(2 * hdScale);
+    const barOuterH = barInnerH + Math.round(2 * hdScale);
+    const gap = Math.max(2, Math.round(3 * s));
+    const pad = Math.max(2, Math.round(2 * s));
     const cardW = pad * 2 + portraitSize + gap + barOuterW;
     const cardH = pad * 2 + Math.max(portraitSize, barOuterH);
     const cardX = Math.round(sx - cardW * 0.5);
     const cardY = Math.round(sy - cardH);
 
     ctx.save();
-    // Billboard backing card (flat camera-facing rectangle)
-    ctx.fillStyle = 'rgba(8, 12, 20, 0.78)';
-    ctx.fillRect(cardX + 1, cardY + 1, cardW, cardH);
-    ctx.fillStyle = '#18080e';
-    ctx.fillRect(cardX, cardY, cardW, cardH);
-    ctx.strokeStyle = '#e8f0ff';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(cardX + 0.5, cardY + 0.5, cardW - 1, cardH - 1);
+    if (hd) {
+      drawZeldaGlassPanel(ctx, cardX, cardY, cardW, cardH, 3 * hdScale, false);
+    } else {
+      // Billboard backing card (flat camera-facing rectangle)
+      ctx.fillStyle = 'rgba(8, 12, 20, 0.78)';
+      ctx.fillRect(cardX + 1, cardY + 1, cardW, cardH);
+      ctx.fillStyle = '#18080e';
+      ctx.fillRect(cardX, cardY, cardW, cardH);
+      ctx.strokeStyle = '#e8f0ff';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cardX + 0.5, cardY + 0.5, cardW - 1, cardH - 1);
+    }
 
     // Portrait icon on left
     const px = cardX + pad;
     const py = cardY + Math.round((cardH - portraitSize) * 0.5);
     const normName = item.name.toLowerCase();
     const pIdx = PORTRAIT_ORDER.indexOf(normName);
+    ctx.imageSmoothingEnabled = false;
     if (normName === 'cat') {
       drawCatPixelPortrait(ctx, px, py, portraitSize);
     } else if (pIdx !== -1 && assets.portraitsAtlas) {
@@ -628,11 +886,11 @@ function drawNpcBillboards3D(
     const by = cardY + Math.round((cardH - barOuterH) * 0.5);
     ctx.fillStyle = '#18080e';
     ctx.fillRect(bx, by, barOuterW, barOuterH);
-    ctx.strokeStyle = '#e8f0ff';
+    ctx.strokeStyle = hd ? '#e6c373' : '#e8f0ff';
     ctx.strokeRect(bx + 0.5, by + 0.5, barOuterW - 1, barOuterH - 1);
 
-    const innerX = bx + 1;
-    const innerY = by + 1;
+    const innerX = bx + Math.round(1 * hdScale);
+    const innerY = by + Math.round(1 * hdScale);
     const npcMaxHp = item.maxHealth || MAX_NPC_HEALTH;
     const healthRatio = Math.max(0, Math.min(1, item.health / npcMaxHp));
     const delayedRatio = Math.max(
@@ -744,6 +1002,98 @@ export function shouldShowHealthBar(state: GameState): boolean {
 }
 
 export function drawHealthBar(ctx: CanvasRenderingContext2D, player: Player): void {
+  if (isHdHud(ctx)) {
+    const s = ctx.canvas.height / 224;
+    const x = 9 * s;
+    const y = 9 * s;
+    const heartW = 14 * s;
+    const barW = 82 * s;
+    const barH = 7.5 * s;
+    const panelW = heartW + barW + 14 * s;
+    const panelH = (player.hasBodyArmor ? 26 : 15) * s;
+
+    ctx.save();
+    drawZeldaGlassPanel(ctx, x, y, panelW, panelH, 5 * s, false);
+
+    // Sculpted ruby Zelda heart crest
+    const hx = x + 9 * s;
+    const hy = y + 8 * s;
+    const hr = 3.2 * s;
+    ctx.fillStyle = '#ff3b5c';
+    ctx.beginPath();
+    ctx.moveTo(hx, hy + hr * 1.15);
+    ctx.bezierCurveTo(hx - hr * 1.7, hy - hr * 0.2, hx - hr * 0.9, hy - hr * 1.45, hx, hy - hr * 0.45);
+    ctx.bezierCurveTo(hx + hr * 0.9, hy - hr * 1.45, hx + hr * 1.7, hy - hr * 0.2, hx, hy + hr * 1.15);
+    ctx.fill();
+
+    const bx = x + heartW + 5 * s;
+    const by = y + (player.hasBodyArmor ? 4.8 : 3.8) * s;
+    const baseHealth = Math.max(0, Math.min(MAX_PLAYER_HEALTH, player.health));
+    const baseDelayed = Math.max(0, Math.min(MAX_PLAYER_HEALTH, player.delayedHealth));
+
+    traceRoundedRect(ctx, bx, by, barW, barH, 3 * s);
+    ctx.fillStyle = 'rgba(24, 8, 16, 0.9)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(230, 195, 115, 0.55)';
+    ctx.lineWidth = Math.max(1, 0.5 * s);
+    ctx.stroke();
+
+    const healthPx = baseHealth > 0 ? Math.max(2 * s, barW * (baseHealth / MAX_PLAYER_HEALTH)) : 0;
+    const delayedPx = baseDelayed > 0 ? Math.max(2 * s, barW * (baseDelayed / MAX_PLAYER_HEALTH)) : 0;
+
+    if (baseDelayed !== baseHealth) {
+      const startPx = Math.min(healthPx, delayedPx);
+      const deltaW = Math.max(2 * s, Math.max(healthPx, delayedPx) - startPx);
+      traceRoundedRect(ctx, bx + startPx, by + 0.5, deltaW, barH - 1, 2.5 * s);
+      ctx.fillStyle = '#8b1024';
+      ctx.fill();
+    }
+    if (healthPx > 0) {
+      const g = ctx.createLinearGradient(bx, by, bx, by + barH);
+      g.addColorStop(0, '#ff6b84');
+      g.addColorStop(0.4, '#e62343');
+      g.addColorStop(1, '#9e102a');
+      traceRoundedRect(ctx, bx + 0.5, by + 0.5, healthPx - 1, barH - 1, 2.5 * s);
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
+
+    if (player.hasBodyArmor) {
+      const ay = by + barH + 3.5 * s;
+      const armorHealth = Math.max(0, Math.min(MAX_PLAYER_HEALTH, player.health - MAX_PLAYER_HEALTH));
+      const armorDelayed = Math.max(0, Math.min(MAX_PLAYER_HEALTH, player.delayedHealth - MAX_PLAYER_HEALTH));
+      const armorPx = armorHealth > 0 ? Math.max(2 * s, barW * (armorHealth / MAX_PLAYER_HEALTH)) : 0;
+      const armorDelayedPx = armorDelayed > 0 ? Math.max(2 * s, barW * (armorDelayed / MAX_PLAYER_HEALTH)) : 0;
+
+      // Sapphire shield emblem
+      drawZeldaDiamond(ctx, hx, ay + barH * 0.5, 3.2 * s, '#60a5fa');
+
+      traceRoundedRect(ctx, bx, ay, barW, barH, 3 * s);
+      ctx.fillStyle = 'rgba(10, 16, 36, 0.9)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(147, 197, 253, 0.55)';
+      ctx.stroke();
+
+      if (armorDelayed !== armorHealth) {
+        const startPx = Math.min(armorPx, armorDelayedPx);
+        const deltaW = Math.max(2 * s, Math.max(armorPx, armorDelayedPx) - startPx);
+        traceRoundedRect(ctx, bx + startPx, ay + 0.5, deltaW, barH - 1, 2.5 * s);
+        ctx.fillStyle = '#0f1d45';
+        ctx.fill();
+      }
+      if (armorPx > 0) {
+        traceRoundedRect(ctx, bx + 0.5, ay + 0.5, armorPx - 1, barH - 1, 2.5 * s);
+        ctx.fillStyle = '#1e3a8a';
+        ctx.fill();
+        traceRoundedRect(ctx, bx + 0.5, ay + 0.5, armorPx - 1, barH * 0.42, 2.5 * s);
+        ctx.fillStyle = '#60a5fa';
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
   const x = 8;
   const y = 8;
   const innerW = 88;
@@ -944,62 +1294,49 @@ export function drawEquippedItemHud(
   player: Player,
   elapsedTime: number = 0
 ): void {
-  const boxW = 50;
-  const boxH = 34;
-  const boxX = ctx.canvas.width - boxW - 8;
-  const boxY = 8;
+  const hd = isHdHud(ctx);
+  const s = hd ? ctx.canvas.height / 224 : 1;
+  const boxW = Math.round(50 * s);
+  const boxH = Math.round(34 * s);
+  const boxX = ctx.canvas.width - boxW - Math.round(8 * s);
+  const boxY = Math.round(8 * s);
 
   ctx.save();
-  drawSnesFrame(ctx, boxX, boxY, boxW, boxH);
+  if (hd) {
+    drawZeldaGlassPanel(ctx, boxX, boxY, boxW, boxH, 5 * s, false, true);
+  } else {
+    drawSnesFrame(ctx, boxX, boxY, boxW, boxH);
+  }
 
   const iconCenterX = boxX + Math.floor(boxW / 2);
-  const iconCenterY = boxY + 13;
+  const iconCenterY = boxY + Math.round(13 * s);
 
-  if (player.equippedItem === 'uzi') {
-    drawUziIcon(ctx, iconCenterX, iconCenterY, 1);
-    const label = 'UZI';
-    const tw = measurePixelText(label);
-    drawPixelText(
-      ctx,
-      label,
-      boxX + Math.round((boxW - tw) / 2),
-      boxY + 23,
-      '#ffd166',
-      '#0c101a'
-    );
+  const drawHdLabel = (label: string, x: number, y: number, color: string) => {
+    ctx.font = `bold ${Math.round(5.4 * s)}px Georgia, "Times New Roman", serif`;
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+    ctx.fillText(label, x + 1, y + 1);
+    ctx.fillStyle = color;
+    ctx.fillText(label, x, y);
+  };
 
-    // Remaining bullet count badge next to the current equipment HUD
-    const ammoText = String(player.uziAmmo);
-    const ammoW = Math.max(22, measurePixelText(ammoText) + 10);
-    const ammoH = 18;
-    const ammoX = boxX - ammoW - 4;
-    const ammoY = boxY + Math.round((boxH - ammoH) / 2);
-    drawSnesFrame(ctx, ammoX, ammoY, ammoW, ammoH);
-    const aw = measurePixelText(ammoText);
-    drawPixelText(
-      ctx,
-      ammoText,
-      ammoX + Math.round((ammoW - aw) / 2),
-      ammoY + 5,
-      player.uziAmmo <= 5 ? '#f87171' : '#ffd166',
-      '#0c101a'
-    );
-  } else if (player.equippedItem === 'flamethrower') {
-    drawFlamethrowerIcon(ctx, iconCenterX, iconCenterY, 1);
-    const label = 'FLAME';
-    const tw = measurePixelText(label);
-    drawPixelText(
-      ctx,
-      label,
-      boxX + Math.round((boxW - tw) / 2),
-      boxY + 23,
-      '#fb923c',
-      '#0c101a'
-    );
-
-    if (Number.isFinite(player.flamethrowerAmmo)) {
-      const flameAmmo = Math.max(0, player.flamethrowerAmmo);
-      const ammoText = String(flameAmmo);
+  const drawAmmoBadge = (ammoText: string, color: string) => {
+    if (hd) {
+      ctx.font = `bold ${Math.round(7.4 * s)}px Georgia, "Times New Roman", serif`;
+      const tw = ctx.measureText(ammoText).width;
+      const ammoW = Math.max(20 * s, tw + 11 * s);
+      const ammoH = 17 * s;
+      const ammoX = boxX - ammoW - 5 * s;
+      const ammoY = boxY + (boxH - ammoH) * 0.5;
+      drawZeldaGlassPanel(ctx, ammoX, ammoY, ammoW, ammoH, 4 * s, false);
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+      ctx.fillText(ammoText, ammoX + ammoW * 0.5 + 1, ammoY + ammoH * 0.5 + 1.5);
+      ctx.fillStyle = color;
+      ctx.fillText(ammoText, ammoX + ammoW * 0.5, ammoY + ammoH * 0.5 + 0.5);
+    } else {
       const ammoW = Math.max(22, measurePixelText(ammoText) + 10);
       const ammoH = 18;
       const ammoX = boxX - ammoW - 4;
@@ -1011,58 +1348,70 @@ export function drawEquippedItemHud(
         ammoText,
         ammoX + Math.round((ammoW - aw) / 2),
         ammoY + 5,
-        flameAmmo <= 3 ? '#f87171' : '#fb923c',
+        color,
         '#0c101a'
       );
     }
+  };
+
+  if (player.equippedItem === 'uzi') {
+    drawUziIcon(ctx, iconCenterX, iconCenterY, s);
+    const label = 'UZI';
+    if (hd) {
+      drawHdLabel(label, boxX + boxW * 0.5, boxY + 22.5 * s, '#f6d887');
+    } else {
+      const tw = measurePixelText(label);
+      drawPixelText(ctx, label, boxX + Math.round((boxW - tw) / 2), boxY + 23, '#ffd166', '#0c101a');
+    }
+    drawAmmoBadge(String(player.uziAmmo), player.uziAmmo <= 5 ? '#f87171' : '#ffd166');
+  } else if (player.equippedItem === 'flamethrower') {
+    drawFlamethrowerIcon(ctx, iconCenterX, iconCenterY, s);
+    const label = 'FLAME';
+    if (hd) {
+      drawHdLabel(label, boxX + boxW * 0.5, boxY + 22.5 * s, '#fb923c');
+    } else {
+      const tw = measurePixelText(label);
+      drawPixelText(ctx, label, boxX + Math.round((boxW - tw) / 2), boxY + 23, '#fb923c', '#0c101a');
+    }
+    if (Number.isFinite(player.flamethrowerAmmo)) {
+      const flameAmmo = Math.max(0, player.flamethrowerAmmo);
+      drawAmmoBadge(String(flameAmmo), flameAmmo <= 3 ? '#f87171' : '#fb923c');
+    }
   } else if (player.equippedItem === 'katana') {
-    drawKatanaIcon(ctx, iconCenterX, iconCenterY, 1);
+    drawKatanaIcon(ctx, iconCenterX, iconCenterY, s);
     const label = 'KATANA';
-    const tw = measurePixelText(label);
-    drawPixelText(
-      ctx,
-      label,
-      boxX + Math.round((boxW - tw) / 2),
-      boxY + 23,
-      '#e2e8f0',
-      '#0c101a'
-    );
+    if (hd) {
+      drawHdLabel(label, boxX + boxW * 0.5, boxY + 22.5 * s, '#e2e8f0');
+    } else {
+      const tw = measurePixelText(label);
+      drawPixelText(ctx, label, boxX + Math.round((boxW - tw) / 2), boxY + 23, '#e2e8f0', '#0c101a');
+    }
   } else if (player.equippedItem === 'bazooka') {
-    drawBazookaIcon(ctx, iconCenterX, iconCenterY, 1);
+    drawBazookaIcon(ctx, iconCenterX, iconCenterY, s);
     const label = 'BAZOOKA';
-    const tw = measurePixelText(label);
-    drawPixelText(
-      ctx,
-      label,
-      boxX + Math.round((boxW - tw) / 2),
-      boxY + 23,
-      '#84cc16',
-      '#0c101a'
-    );
+    if (hd) {
+      drawHdLabel(label, boxX + boxW * 0.5, boxY + 22.5 * s, '#a3e635');
+    } else {
+      const tw = measurePixelText(label);
+      drawPixelText(ctx, label, boxX + Math.round((boxW - tw) / 2), boxY + 23, '#84cc16', '#0c101a');
+    }
   } else if (player.equippedItem === 'unarmed') {
-    drawUnarmedArmsIcon(ctx, iconCenterX, iconCenterY + 1, player.punchTimer > 0, 1);
+    drawUnarmedArmsIcon(ctx, iconCenterX, iconCenterY + Math.round(1 * s), player.punchTimer > 0, s);
     const label = 'UNARMED';
-    const tw = measurePixelText(label);
-    drawPixelText(
-      ctx,
-      label,
-      boxX + Math.round((boxW - tw) / 2),
-      boxY + 23,
-      '#ffd166',
-      '#0c101a'
-    );
+    if (hd) {
+      drawHdLabel(label, boxX + boxW * 0.5, boxY + 22.5 * s, '#f6d887');
+    } else {
+      const tw = measurePixelText(label);
+      drawPixelText(ctx, label, boxX + Math.round((boxW - tw) / 2), boxY + 23, '#ffd166', '#0c101a');
+    }
   } else {
-    // 'empty' slot renders nothing in the icon area (only the 'EMPTY' label)
     const label = 'EMPTY';
-    const tw = measurePixelText(label);
-    drawPixelText(
-      ctx,
-      label,
-      boxX + Math.round((boxW - tw) / 2),
-      boxY + 23,
-      '#e8f0ff',
-      '#0c101a'
-    );
+    if (hd) {
+      drawHdLabel(label, boxX + boxW * 0.5, boxY + 22.5 * s, '#e8f0ff');
+    } else {
+      const tw = measurePixelText(label);
+      drawPixelText(ctx, label, boxX + Math.round((boxW - tw) / 2), boxY + 23, '#e8f0ff', '#0c101a');
+    }
   }
 
   // Always show equipment slots: 1: empty, 2: unarmed, plus 3: uzi (when unlocked & not depleted), 4: flamethrower (when unlocked)
@@ -1083,34 +1432,47 @@ export function drawEquippedItemHud(
     slots.push({ key: '6', id: 'bazooka' });
   }
 
-  const slotSize = 20;
-  const gap = 3;
+  const slotSize = Math.round(20 * s);
+  const gap = Math.round(3 * s);
   const slotsTotalW = slotSize * slots.length + gap * (slots.length - 1);
   const slotsStartX = boxX + boxW - slotsTotalW;
-  const slotsY = boxY + boxH + 4;
+  const slotsY = boxY + boxH + Math.round(4 * s);
 
   slots.forEach((slot, idx) => {
     const sx = slotsStartX + idx * (slotSize + gap);
-    drawSnesFrame(ctx, sx, slotsY, slotSize, slotSize);
-    if (player.equippedItem === slot.id) {
-      ctx.strokeStyle = '#ffd166';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(sx + 1.5, slotsY + 1.5, slotSize - 3, slotSize - 3);
+    const active = player.equippedItem === slot.id;
+    if (hd) {
+      drawZeldaGlassPanel(ctx, sx, slotsY, slotSize, slotSize, 3.5 * s, false, active);
+    } else {
+      drawSnesFrame(ctx, sx, slotsY, slotSize, slotSize);
+      if (active) {
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(sx + 1.5, slotsY + 1.5, slotSize - 3, slotSize - 3);
+      }
     }
     const icx = sx + Math.floor(slotSize / 2);
-    const icy = slotsY + 11;
+    const icy = slotsY + Math.round(11 * s);
     if (slot.id === 'unarmed') {
-      drawUnarmedArmsIcon(ctx, icx, icy, false, 0.7);
+      drawUnarmedArmsIcon(ctx, icx, icy, false, 0.7 * s);
     } else if (slot.id === 'uzi') {
-      drawUziIcon(ctx, icx, icy, 0.7);
+      drawUziIcon(ctx, icx, icy, 0.7 * s);
     } else if (slot.id === 'flamethrower') {
-      drawFlamethrowerIcon(ctx, icx, icy, 0.65);
+      drawFlamethrowerIcon(ctx, icx, icy, 0.65 * s);
     } else if (slot.id === 'katana') {
-      drawKatanaIcon(ctx, icx, icy, 0.65);
+      drawKatanaIcon(ctx, icx, icy, 0.65 * s);
     } else if (slot.id === 'bazooka') {
-      drawBazookaIcon(ctx, icx, icy, 0.65);
+      drawBazookaIcon(ctx, icx, icy, 0.65 * s);
     }
-    drawPixelText(ctx, slot.key, sx + 3, slotsY + 2, '#ffd166', '#0c101a');
+    if (hd) {
+      ctx.font = `bold ${Math.round(5.4 * s)}px system-ui, -apple-system, sans-serif`;
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = active ? '#ffe58f' : '#e6c373';
+      ctx.fillText(slot.key, sx + 3 * s, slotsY + 2 * s);
+    } else {
+      drawPixelText(ctx, slot.key, sx + 3, slotsY + 2, '#ffd166', '#0c101a');
+    }
   });
 
   // Blinking status text beneath equipment slots ("RELOADING" for Uzi, "NO AMMO" for Flamethrower)
@@ -1123,21 +1485,34 @@ export function drawEquippedItemHud(
 
   if ((isUziReloading || isFlamethrowerEmpty) && Math.floor(elapsedTime * 6) % 2 === 0) {
     const statusText = isUziReloading ? 'RELOADING' : 'NO AMMO';
-    const statusColor = isUziReloading ? '#ffd166' : '#f87171';
-    const tw = measurePixelText(statusText);
-    const pillW = tw + 10;
-    const pillH = 14;
-    const pillX = boxX + boxW - pillW;
-    const pillY = slotsY + slotSize + 4;
-    drawSnesFrame(ctx, pillX, pillY, pillW, pillH);
-    drawPixelText(
-      ctx,
-      statusText,
-      pillX + 5,
-      pillY + 4,
-      statusColor,
-      '#0c101a'
-    );
+    const statusColor = isUziReloading ? '#f6d887' : '#f87171';
+    if (hd) {
+      ctx.font = `bold ${Math.round(5.6 * s)}px Georgia, "Times New Roman", serif`;
+      const pillW = ctx.measureText(statusText).width + 12 * s;
+      const pillH = 14 * s;
+      const pillX = boxX + boxW - pillW;
+      const pillY = slotsY + slotSize + 4 * s;
+      drawZeldaGlassPanel(ctx, pillX, pillY, pillW, pillH, 4 * s, false);
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = statusColor;
+      ctx.fillText(statusText, pillX + pillW * 0.5, pillY + pillH * 0.5 + 0.5);
+    } else {
+      const tw = measurePixelText(statusText);
+      const pillW = tw + 10;
+      const pillH = 14;
+      const pillX = boxX + boxW - pillW;
+      const pillY = slotsY + slotSize + 4;
+      drawSnesFrame(ctx, pillX, pillY, pillW, pillH);
+      drawPixelText(
+        ctx,
+        statusText,
+        pillX + 5,
+        pillY + 4,
+        statusColor,
+        '#0c101a'
+      );
+    }
   }
 
   ctx.restore();
@@ -1205,6 +1580,61 @@ function drawAchievementBanner(
   showHint: boolean
 ): void {
   ctx.save();
+  if (isHdHud(ctx)) {
+    const s = ctx.canvas.height / 224;
+    ctx.fillStyle = 'rgba(4, 7, 16, 0.58)';
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+
+    const prefix = 'ACHIEVEMENT UNLOCKED:';
+    const hasPrefix = text.startsWith(prefix);
+    const titleText = hasPrefix ? 'ACHIEVEMENT UNLOCKED' : 'ACHIEVEMENT';
+    const bodyText = hasPrefix ? text.slice(prefix.length).trim() : text;
+
+    const boxW = ctx.canvas.width - 36 * s;
+    ctx.font = `500 ${Math.round(8 * s)}px Georgia, "Times New Roman", serif`;
+    const bodyLines = wrapHdTextLines(ctx, bodyText, boxW - 32 * s);
+    const lineH = 11 * s;
+    const boxH = 44 * s + bodyLines.length * lineH + (showHint ? 16 * s : 8 * s);
+    const boxX = (ctx.canvas.width - boxW) * 0.5;
+    const boxY = (ctx.canvas.height - boxH) * 0.5;
+
+    drawZeldaGlassPanel(ctx, boxX, boxY, boxW, boxH, 9 * s, true, true);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.font = `bold ${Math.round(10.5 * s)}px Georgia, "Times New Roman", serif`;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+    ctx.fillText(titleText, ctx.canvas.width * 0.5 + 1.5, boxY + 12 * s + 1.5);
+    ctx.fillStyle = '#f8df94';
+    ctx.fillText(titleText, ctx.canvas.width * 0.5, boxY + 12 * s);
+
+    // Ornate golden divider line
+    ctx.strokeStyle = 'rgba(230, 195, 115, 0.55)';
+    ctx.lineWidth = Math.max(1, 0.6 * s);
+    ctx.beginPath();
+    ctx.moveTo(boxX + 26 * s, boxY + 26.5 * s);
+    ctx.lineTo(boxX + boxW - 26 * s, boxY + 26.5 * s);
+    ctx.stroke();
+
+    ctx.font = `500 ${Math.round(8 * s)}px Georgia, "Times New Roman", serif`;
+    bodyLines.forEach((line, idx) => {
+      const ly = boxY + 33 * s + idx * lineH;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+      ctx.fillText(line, ctx.canvas.width * 0.5 + 1, ly + 1.2);
+      ctx.fillStyle = '#f8f2e2';
+      ctx.fillText(line, ctx.canvas.width * 0.5, ly);
+    });
+
+    if (showHint) {
+      ctx.textAlign = 'right';
+      ctx.font = `bold ${Math.round(6.2 * s)}px system-ui, -apple-system, sans-serif`;
+      ctx.fillStyle = '#d8c28a';
+      ctx.fillText('SPACE ◆', boxX + boxW - 14 * s, boxY + boxH - 14 * s);
+    }
+    ctx.restore();
+    return;
+  }
+
   // Subtle backdrop focus
   ctx.fillStyle = 'rgba(8, 10, 18, 0.55)';
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -1276,6 +1706,40 @@ function drawGameOverScreen(
   promptLine: string
 ): void {
   ctx.save();
+  if (isHdHud(ctx)) {
+    const s = ctx.canvas.height / 224;
+    const radGrad = ctx.createRadialGradient(
+      ctx.canvas.width * 0.5,
+      ctx.canvas.height * 0.45,
+      20 * s,
+      ctx.canvas.width * 0.5,
+      ctx.canvas.height * 0.5,
+      ctx.canvas.width * 0.65
+    );
+    radGrad.addColorStop(0, 'rgba(34, 6, 12, 0.86)');
+    radGrad.addColorStop(1, 'rgba(8, 2, 6, 0.96)');
+    ctx.fillStyle = radGrad;
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `bold ${Math.round(24 * s)}px Georgia, "Times New Roman", serif`;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+    ctx.fillText('GAME OVER', ctx.canvas.width * 0.5 + 2, 74 * s + 2);
+    ctx.fillStyle = '#ef233c';
+    ctx.fillText('GAME OVER', ctx.canvas.width * 0.5, 74 * s);
+
+    ctx.font = `600 ${Math.round(13 * s)}px Georgia, "Times New Roman", serif`;
+    ctx.fillStyle = '#f8f2e2';
+    ctx.fillText(promptLine, ctx.canvas.width * 0.5, 126 * s);
+
+    ctx.font = `bold ${Math.round(8.2 * s)}px Georgia, "Times New Roman", serif`;
+    ctx.fillStyle = '#f6d887';
+    ctx.fillText('Press SPACE or tap to restart', ctx.canvas.width * 0.5, 162 * s);
+    ctx.restore();
+    return;
+  }
+
   ctx.fillStyle = 'rgba(20, 4, 8, 0.9)';
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 
@@ -1347,7 +1811,8 @@ function drawDialogueOverlay(
       assets.zKeySprite,
       !state.joystickActive,
       activeDialogue.speakerPortrait,
-      assets.portraitsAtlas
+      assets.portraitsAtlas,
+      state.elapsedTime
     );
   }
 }

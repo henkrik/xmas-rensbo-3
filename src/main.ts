@@ -272,6 +272,10 @@ async function startGame(): Promise<void> {
         webgpuCanvas.width = targetW;
         webgpuCanvas.height = targetH;
       }
+      if (webgpuRenderer && (canvas.width !== targetW || canvas.height !== targetH)) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
     }
 
     if (joystickContainer) {

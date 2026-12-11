@@ -755,30 +755,46 @@ function addPineTree3D(
   baseY: number,
   cz: number,
   variant: number,
-  scale = 1.0
+  scale = 1.0,
+  festiveLights = false
 ): void {
   // Snow mound at base of trunk
-  mb.addSphere(cx, baseY + 0.4, cz, 4.2 * scale, 1.4 * scale, 4.2 * scale, 5, 8, rgb(242, 248, 255), TexId.SNOW, 0.35);
+  mb.addSphere(cx, baseY + 0.4, cz, 4.4 * scale, 1.5 * scale, 4.4 * scale, 5, 8, rgb(242, 248, 255), TexId.SNOW, 0.35);
 
   if (variant === 0) {
     // Variant 0: Lush 4-tier Norway spruce with snow pillows on boughs
     mb.addCylinder(cx, baseY, cz, 2.5 * scale, 1.5 * scale, 9.5 * scale, 8, rgb(92, 58, 33), TexId.WOOD_GRAIN, 0.6);
-    mb.addCone(cx, baseY + 4.5 * scale, cz, 9.4 * scale, 9.5 * scale, 9, rgb(26, 88, 48), TexId.PINE_FOLIAGE, 0.7);
-    mb.addCone(cx, baseY + 9.8 * scale, cz, 7.8 * scale, 9.0 * scale, 9, rgb(34, 108, 58), TexId.PINE_FOLIAGE, 0.7);
-    mb.addCone(cx, baseY + 15.0 * scale, cz, 6.0 * scale, 8.2 * scale, 8, rgb(44, 126, 68), TexId.PINE_FOLIAGE, 0.7);
-    mb.addCone(cx, baseY + 19.8 * scale, cz, 4.2 * scale, 7.2 * scale, 8, rgb(56, 142, 80), TexId.PINE_FOLIAGE, 0.7);
-    // Fluffy snow crown
+    mb.addCone(cx, baseY + 4.5 * scale, cz, 9.4 * scale, 9.5 * scale, 10, rgb(26, 88, 48), TexId.PINE_FOLIAGE, 0.7);
+    mb.addCone(cx, baseY + 9.8 * scale, cz, 7.8 * scale, 9.0 * scale, 10, rgb(34, 108, 58), TexId.PINE_FOLIAGE, 0.7);
+    mb.addCone(cx, baseY + 15.0 * scale, cz, 6.0 * scale, 8.2 * scale, 9, rgb(44, 126, 68), TexId.PINE_FOLIAGE, 0.7);
+    mb.addCone(cx, baseY + 19.8 * scale, cz, 4.2 * scale, 7.2 * scale, 9, rgb(56, 142, 80), TexId.PINE_FOLIAGE, 0.7);
+    // Fluffy snow crown & subtle mid-tier snow patches
     mb.addCone(cx, baseY + 23.0 * scale, cz, 2.8 * scale, 4.8 * scale, 8, rgb(246, 250, 255), TexId.SNOW, 0.55);
+    if (festiveLights) {
+      const bulbCols: Color4[] = [
+        rgb(255, 224, 112),
+        rgb(255, 92, 76),
+        rgb(92, 242, 148),
+        rgb(112, 206, 255),
+      ];
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 + 0.3;
+        const hT = (i % 4) * 0.22;
+        const r = (7.4 - hT * 4.5) * scale;
+        const by = baseY + (7.5 + hT * 13.5) * scale;
+        mb.addSphere(cx + Math.cos(ang) * r, by, cz + Math.sin(ang) * r, 0.52 * scale, 0.52 * scale, 0.52 * scale, 5, 6, bulbCols[i % bulbCols.length], TexId.EMISSIVE_GLOW, 0);
+      }
+    }
   } else if (variant === 1) {
     // Variant 1: Twin sister alpine pines
-    addPineTree3D(mb, cx - 3.4 * scale, baseY, cz + 1.5 * scale, 0, 0.74 * scale);
-    addPineTree3D(mb, cx + 3.2 * scale, baseY, cz - 1.2 * scale, 2, 0.88 * scale);
+    addPineTree3D(mb, cx - 3.4 * scale, baseY, cz + 1.5 * scale, 0, 0.74 * scale, festiveLights);
+    addPineTree3D(mb, cx + 3.2 * scale, baseY, cz - 1.2 * scale, 2, 0.88 * scale, false);
   } else if (variant === 2) {
     // Variant 2: Frosty blue-teal conical spruce
     mb.addCylinder(cx, baseY, cz, 2.1 * scale, 1.3 * scale, 7.5 * scale, 8, rgb(84, 52, 30), TexId.WOOD_GRAIN, 0.6);
-    mb.addCone(cx, baseY + 3.8 * scale, cz, 8.0 * scale, 11.5 * scale, 9, rgb(32, 102, 74), TexId.PINE_FOLIAGE, 0.7);
-    mb.addCone(cx, baseY + 9.8 * scale, cz, 6.2 * scale, 10.5 * scale, 9, rgb(46, 124, 92), TexId.PINE_FOLIAGE, 0.7);
-    mb.addCone(cx, baseY + 15.5 * scale, cz, 4.4 * scale, 9.0 * scale, 8, rgb(60, 144, 108), TexId.PINE_FOLIAGE, 0.7);
+    mb.addCone(cx, baseY + 3.8 * scale, cz, 8.0 * scale, 11.5 * scale, 10, rgb(32, 102, 74), TexId.PINE_FOLIAGE, 0.7);
+    mb.addCone(cx, baseY + 9.8 * scale, cz, 6.2 * scale, 10.5 * scale, 10, rgb(46, 124, 92), TexId.PINE_FOLIAGE, 0.7);
+    mb.addCone(cx, baseY + 15.5 * scale, cz, 4.4 * scale, 9.0 * scale, 9, rgb(60, 144, 108), TexId.PINE_FOLIAGE, 0.7);
     mb.addCone(cx, baseY + 20.2 * scale, cz, 2.8 * scale, 5.2 * scale, 8, rgb(244, 250, 255), TexId.SNOW, 0.55);
   } else if (variant === 3) {
     // Variant 3: Sculpted Nordic Scots pine (curved reddish bark trunk + multi-lobe canopy)
@@ -795,6 +811,157 @@ function addPineTree3D(
     mb.addSphere(cx - 2.2 * scale, baseY + 17.2 * scale, cz + 0.6 * scale, 4.4 * scale, 3.2 * scale, 4.4 * scale, 6, 9, rgb(232, 242, 252), TexId.SNOW, 0.6);
     mb.addSphere(cx + 2.2 * scale, baseY + 18.0 * scale, cz - 0.6 * scale, 4.2 * scale, 3.0 * scale, 4.2 * scale, 6, 9, rgb(236, 245, 255), TexId.SNOW, 0.6);
     mb.addSphere(cx, baseY + 19.6 * scale, cz, 4.8 * scale, 3.4 * scale, 4.8 * scale, 6, 9, rgb(246, 250, 255), TexId.SNOW, 0.6);
+  }
+}
+
+function addFairyLightGarland3D(
+  mb: MeshBuilder,
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  count: number,
+  sag = 1.6
+): void {
+  const palette: Color4[] = [
+    rgb(255, 224, 118),
+    rgb(255, 86, 72),
+    rgb(92, 245, 148),
+    rgb(255, 198, 78),
+    rgb(112, 206, 255),
+  ];
+  for (let i = 0; i <= count; i++) {
+    const t = i / Math.max(1, count);
+    const x = x0 + (x1 - x0) * t;
+    const z = z0 + (z1 - z0) * t;
+    const drop = Math.sin(t * Math.PI) * sag;
+    const y = y0 + (y1 - y0) * t - drop;
+    mb.addSphere(x, y, z, 0.55, 0.65, 0.55, 5, 6, palette[i % palette.length], TexId.EMISSIVE_GLOW, 0);
+  }
+}
+
+function addIcicleRow3D(
+  mb: MeshBuilder,
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  count: number
+): void {
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.5) / count;
+    const x = x0 + (x1 - x0) * t;
+    const y = y0 + (y1 - y0) * t;
+    const z = z0 + (z1 - z0) * t;
+    const len = 1.8 + ((i * 7) % 5) * 0.45;
+    mb.addCone(x, y - len, z, 0.42, len, 5, rgb(216, 240, 255), TexId.ICE_CRYSTAL, 0);
+  }
+}
+
+function addOutsideHorizonRing3D(mb: MeshBuilder, map: TileMap): void {
+  const ts = map.tileSize;
+  const minPlayX = 0;
+  const maxPlayX = map.cols * ts; // 512
+  const minPlayZ = 0;
+  const maxPlayZ = map.rows * ts; // 448
+
+  // Extended rolling snowfield skirt out to [-480..992] x [-480..928] so no void edges exist
+  const skirtMinX = -480;
+  const skirtMaxX = 992;
+  const skirtMinZ = -480;
+  const skirtMaxZ = 928;
+  const step = 32;
+
+  const skirtHeight = (x: number, z: number): number => {
+    const base = getTerrainHeight(
+      Math.max(minPlayX, Math.min(maxPlayX, x)),
+      Math.max(minPlayZ, Math.min(maxPlayZ, z)),
+      'level-outside'
+    );
+    const dx = Math.max(0, minPlayX - x, x - maxPlayX);
+    const dz = Math.max(0, minPlayZ - z, z - maxPlayZ);
+    const distOut = Math.hypot(dx, dz);
+    if (distOut <= 1) return base;
+    const ridge = Math.pow(Math.min(1, distOut / 380), 1.35) * 42;
+    const wave = Math.sin(x * 0.015) * Math.cos(z * 0.014) * 7.5;
+    return base + ridge + wave;
+  };
+
+  for (let z = skirtMinZ; z < skirtMaxZ; z += step) {
+    for (let x = skirtMinX; x < skirtMaxX; x += step) {
+      const cx = x + step * 0.5;
+      const cz = z + step * 0.5;
+      if (cx > minPlayX && cx < maxPlayX && cz > minPlayZ && cz < maxPlayZ) {
+        continue;
+      }
+      const x1 = x + step;
+      const z1 = z + step;
+      const y00 = skirtHeight(x, z);
+      const y10 = skirtHeight(x1, z);
+      const y11 = skirtHeight(x1, z1);
+      const y01 = skirtHeight(x, z1);
+      const u0 = ((x - skirtMinX) / step) * 0.5;
+      const u1 = u0 + 0.5;
+      const v0 = ((z - skirtMinZ) / step) * 0.5;
+      const v1 = v0 + 0.5;
+      const c = rgb(228, 238, 254);
+
+      mb.pushVertex(x, y00, z, 0, 1, 0, u0, v0, c, TexId.SNOW, 0);
+      mb.pushVertex(x, y01, z1, 0, 1, 0, u0, v1, c, TexId.SNOW, 0);
+      mb.pushVertex(x1, y11, z1, 0, 1, 0, u1, v1, c, TexId.SNOW, 0);
+
+      mb.pushVertex(x, y00, z, 0, 1, 0, u0, v0, c, TexId.SNOW, 0);
+      mb.pushVertex(x1, y11, z1, 0, 1, 0, u1, v1, c, TexId.SNOW, 0);
+      mb.pushVertex(x1, y10, z, 0, 1, 0, u1, v0, c, TexId.SNOW, 0);
+    }
+  }
+
+  // Sculpted Multi-Ridge Alpine Mountain Massifs (overlapping asymmetric sub-peaks, granite ridges & snow caps)
+  const addMountainMassif = (mx: number, mz: number, rad: number, h: number, seed: number): void => {
+    const by = skirtHeight(mx, mz) - 14;
+    const subCount = 3;
+    for (let k = 0; k < subCount; k++) {
+      const ang = seed * 1.7 + k * 2.1;
+      const offR = k === 0 ? 0 : rad * (0.36 + (k % 2) * 0.14);
+      const px = mx + Math.cos(ang) * offR;
+      const pz = mz + Math.sin(ang) * offR * 0.65;
+      const sRad = k === 0 ? rad : rad * (0.68 - k * 0.1);
+      const sH = k === 0 ? h : h * (0.72 - k * 0.12);
+      const segs = 11 + ((seed + k) % 3);
+      mb.addCone(px, by, pz, sRad, sH, segs, rgb(66, 78, 104), TexId.STONE_FLOOR, 0);
+      mb.addCone(px, by + sH * 0.45, pz, sRad * 0.56, sH * 0.56, segs, rgb(232, 242, 255), TexId.SNOW, 0);
+    }
+  };
+
+  const massifs: ReadonlyArray<readonly [number, number, number, number]> = [
+    [-280, -290, 175, 165],
+    [-60, -340, 185, 195],
+    [160, -360, 195, 170], // Lower pass behind Villa so Giant Moon shines between peaks!
+    [390, -330, 190, 210],
+    [640, -270, 185, 175],
+    [840, -140, 175, 150],
+    [-330, -40, 165, 145],
+    [-340, 210, 165, 130],
+    [-310, 460, 160, 120],
+    [850, 90, 165, 145],
+    [840, 330, 165, 130],
+  ];
+  massifs.forEach(([mx, mz, rad, h], idx) => addMountainMassif(mx, mz, rad, h, idx + 1));
+
+  // Distant Foothill Evergreen Silhouettes framing the playable yard
+  for (let i = 0; i < 24; i++) {
+    const ang = -Math.PI * 0.92 + (i / 23) * (Math.PI * 1.84);
+    const rx = 256 + Math.sin(ang) * 335;
+    const rz = 210 - Math.cos(ang) * 305;
+    if (rx > -16 && rx < 528 && rz > -16 && rz < 464) continue;
+    const fy = skirtHeight(rx, rz);
+    const scale = 1.2 + (i % 3) * 0.3;
+    mb.addCone(rx, fy, rz, 10 * scale, 28 * scale, 7, rgb(24, 72, 48), TexId.PINE_FOLIAGE, 0);
+    mb.addCone(rx, fy + 16 * scale, rz, 5 * scale, 13 * scale, 7, rgb(240, 248, 255), TexId.SNOW, 0);
   }
 }
 
@@ -981,6 +1148,9 @@ export function buildOutsideStaticMesh(map: TileMap): MeshBuilder {
     }
   }
 
+  // 1b. Panoramic Alpine Mountain & Snow Valley Horizon Ring (eliminates void edges)
+  addOutsideHorizonRing3D(mb, map);
+
   // 2. Tile-driven Trees, Thuja, Hedges, and Northern Granite Cliffs
   for (let r = 0; r < map.rows; r++) {
     for (let c = 0; c < map.cols; c++) {
@@ -995,7 +1165,8 @@ export function buildOutsideStaticMesh(map: TileMap): MeshBuilder {
           addGraniteCliff3D(mb, cx, baseY, cz, seed);
         }
         const variant = seed < 3 ? 0 : seed < 5 ? 1 : seed < 7 ? 2 : seed < 9 ? 3 : 4;
-        addPineTree3D(mb, cx, baseY, cz, variant, 1.0);
+        const festive = r >= 9 && r <= 20 && seed % 2 === 0;
+        addPineTree3D(mb, cx, baseY, cz, variant, 1.0, festive);
       } else if (tile === TileType.Thuja) {
         addThujaTree3D(mb, cx, baseY, cz);
       } else if (tile === TileType.Hedge) {
@@ -1095,8 +1266,18 @@ export function buildOutsideStaticMesh(map: TileMap): MeshBuilder {
     mb.addBeveledBox(168 + 6.4, baseY + 4.2, z1 + 0.8, 12.0, 17.8, 1.6, 0.45, rgb(124, 64, 34), TexId.WOOD_GRAIN, 0.6);
     mb.addBox(168, baseY + 4.2, z1 + 1.0, 0.7, 17.8, 1.7, rgb(52, 28, 16), TexId.SOLID, 0.2);
     // Brass double-door handles
-    mb.addSphere(168 - 1.9, baseY + 12.2, z1 + 1.9, 0.7, 1.1, 0.6, 4, 6, rgb(242, 200, 74), TexId.SOLID, 0.3);
-    mb.addSphere(168 + 1.9, baseY + 12.2, z1 + 1.9, 0.7, 1.1, 0.6, 4, 6, rgb(242, 200, 74), TexId.SOLID, 0.3);
+    mb.addSphere(168 - 1.9, baseY + 12.2, z1 + 1.9, 0.7, 1.1, 0.6, 4, 6, rgb(242, 200, 74), TexId.METAL_BRUSHED, 0.3);
+    mb.addSphere(168 + 1.9, baseY + 12.2, z1 + 1.9, 0.7, 1.1, 0.6, 4, 6, rgb(242, 200, 74), TexId.METAL_BRUSHED, 0.3);
+
+    // Next-gen festive fairy lights & crystalline icicles along Main Villa eaves & porch
+    addFairyLightGarland3D(mb, x0 - 2, baseY + wallH + 1.2, z1 + 4.4, x1 + 2, baseY + wallH + 1.2, z1 + 4.4, 24, 1.4);
+    addIcicleRow3D(mb, x0, baseY + wallH + 1.2, z1 + 4.2, x1, baseY + wallH + 1.2, z1 + 4.2, 22);
+    addFairyLightGarland3D(mb, 142, baseY + 23.6, z1 + 12.5, 194, baseY + 23.6, z1 + 12.5, 10, 0.9);
+    // Porch brass lanterns
+    for (const lx of [146, 190]) {
+      mb.addCylinder(lx, baseY + 17.6, z1 + 11.4, 1.4, 0.6, 1.2, 8, rgb(212, 168, 62), TexId.METAL_BRUSHED, 0.3);
+      mb.addSphere(lx, baseY + 16.4, z1 + 11.4, 1.2, 1.5, 1.2, 6, 8, rgb(255, 224, 120), TexId.EMISSIVE_GLOW, 0);
+    }
 
     // Front Entrance Door at col 13, row 9 (x: 216, z: 160) with Torus Holly Wreath & Lanterns
     const doorX = 13.5 * ts; // 216
@@ -1105,9 +1286,9 @@ export function buildOutsideStaticMesh(map: TileMap): MeshBuilder {
     // 3D Torus Holly Wreath + Red Ribbon Bow on front door
     mb.addTorus(doorX, baseY + 13.5, z1 + 2.0, 2.6, 0.95, 14, 8, 'z', rgb(34, 128, 54), TexId.PINE_FOLIAGE, 0.4);
     mb.addSphere(doorX, baseY + 15.8, z1 + 2.4, 1.1, 0.8, 0.7, 6, 8, rgb(224, 36, 42), TexId.SOLID, 0.3);
-    // Brass coach lanterns flanking the front door
-    mb.addSphere(doorX - 9.5, baseY + 14.5, z1 + 1.6, 1.3, 1.8, 1.3, 6, 8, rgb(255, 228, 120), TexId.SOLID, 0.35);
-    mb.addSphere(doorX + 9.5, baseY + 14.5, z1 + 1.6, 1.3, 1.8, 1.3, 6, 8, rgb(255, 228, 120), TexId.SOLID, 0.35);
+    // Brass coach lanterns flanking the front door (HDR Emissive Glow)
+    mb.addSphere(doorX - 9.5, baseY + 14.5, z1 + 1.6, 1.3, 1.8, 1.3, 6, 8, rgb(255, 228, 120), TexId.EMISSIVE_GLOW, 0.35);
+    mb.addSphere(doorX + 9.5, baseY + 14.5, z1 + 1.6, 1.3, 1.8, 1.3, 6, 8, rgb(255, 228, 120), TexId.EMISSIVE_GLOW, 0.35);
   }
 
   // 4. Guest Cottage 1 & 2 ("Stuga 1" at cols 19..22, "Stuga 2" at cols 25..28, rows 5..8)
@@ -1135,6 +1316,8 @@ export function buildOutsideStaticMesh(map: TileMap): MeshBuilder {
     }
 
     mb.addGableRoof(cx, baseY + 21, cz, w + 7, 12, d + 7, true, rgb(58, 68, 86), gableColor, TexId.ROOF_SLATE, 0.85, true);
+    addFairyLightGarland3D(mb, cx - w * 0.5, baseY + 20.8, cz + d * 0.5 + 3.6, cx + w * 0.5, baseY + 20.8, cz + d * 0.5 + 3.6, 10, 1.0);
+    addIcicleRow3D(mb, cx - w * 0.5, baseY + 20.8, cz + d * 0.5 + 3.4, cx + w * 0.5, baseY + 20.8, cz + d * 0.5 + 3.4, 8);
     // Small stuga brick chimney
     mb.addBox(cx + 12, baseY + 26, cz - 8, 7, 9, 7, rgb(182, 60, 46), TexId.BRICK_RED, 0.6);
     mb.addBox(cx + 12, baseY + 34.5, cz - 8, 8.2, 1.5, 8.2, rgb(245, 250, 255), TexId.SNOW, 0.4);
@@ -1180,9 +1363,9 @@ export function buildOutsideStaticMesh(map: TileMap): MeshBuilder {
 
     // High-Fi EV Wallbox mounted on East wall at col 7, row 22 (x: 128, z: 358)
     const wbY = getTerrainHeight(128, 358, 'level-outside');
-    mb.addBeveledBox(129, wbY + 7.5, 358, 3.4, 7.2, 5.6, 0.5, rgb(38, 44, 54), TexId.SOLID, 0.55);
+    mb.addBeveledBox(129, wbY + 7.5, 358, 3.4, 7.2, 5.6, 0.5, rgb(38, 44, 54), TexId.METAL_BRUSHED, 0.55);
     // Glowing green LED status ring on Wallbox
-    mb.addTorus(130.9, wbY + 11.5, 358, 1.2, 0.35, 10, 6, 'x', rgb(64, 248, 136), TexId.SOLID, 0.25);
+    mb.addTorus(130.9, wbY + 11.5, 358, 1.2, 0.35, 10, 6, 'x', rgb(64, 248, 136), TexId.EMISSIVE_GLOW, 0.25);
   }
 
   // 8. High-Fi Sculpted Electric Car & Charging Cable across row 22 (car at cols 17..19 => x: 272..320, rows 21..22 => z: 336..368)
@@ -1194,7 +1377,7 @@ export function buildOutsideStaticMesh(map: TileMap): MeshBuilder {
     // Ground contact shadow under EV
     mb.addShadowDisc(carX, baseY, carZ, 24, 13, 0.38);
 
-    // 4 Rubber Tires (Torus) + Silver Alloy Hubs
+    // 4 Rubber Tires (Torus) + Brushed Alloy Hubs
     for (const [wx, wz] of [
       [-14, -9.8],
       [14, -9.8],
@@ -1202,24 +1385,24 @@ export function buildOutsideStaticMesh(map: TileMap): MeshBuilder {
       [14, 9.8],
     ]) {
       mb.addTorus(carX + wx, baseY + 3.6, carZ + wz, 2.6, 1.2, 14, 8, 'z', rgb(26, 28, 34), TexId.SOLID, 0.5);
-      mb.addCylinder(carX + wx, baseY + 2.2, carZ + wz, 1.8, 1.8, 2.8, 10, rgb(212, 220, 232), TexId.SOLID, 0.35);
+      mb.addCylinder(carX + wx, baseY + 2.2, carZ + wz, 1.8, 1.8, 2.8, 10, rgb(222, 228, 238), TexId.METAL_BRUSHED, 0.35);
     }
 
-    // Lower sculpted aerodynamic body & rocker panels
-    mb.addBeveledBox(carX, baseY + 2.4, carZ, 45, 6.8, 21, 1.4, rgb(38, 134, 156), TexId.SOLID, 0.75);
+    // Lower sculpted aerodynamic metallic body & rocker panels
+    mb.addBeveledBox(carX, baseY + 2.4, carZ, 45, 6.8, 21, 1.4, rgb(38, 134, 156), TexId.METAL_BRUSHED, 0.75);
     // Front & rear bumpers
     mb.addBeveledBox(carX, baseY + 2.0, carZ, 47, 2.8, 20, 0.8, rgb(28, 36, 46), TexId.SOLID, 0.55);
-    // Sloped greenhouse cabin + tinted glass windows
-    mb.addBeveledBox(carX - 1.5, baseY + 8.6, carZ, 26, 5.8, 17.5, 1.6, rgb(24, 34, 48), TexId.SOLID, 0.7);
-    mb.addBeveledBox(carX - 1.5, baseY + 13.6, carZ, 21, 1.4, 15.5, 0.5, rgb(44, 148, 170), TexId.SOLID, 0.55);
+    // Sloped greenhouse cabin + icy tinted glass windows
+    mb.addBeveledBox(carX - 1.5, baseY + 8.6, carZ, 26, 5.8, 17.5, 1.6, rgb(36, 58, 86), TexId.ICE_CRYSTAL, 0.7);
+    mb.addBeveledBox(carX - 1.5, baseY + 13.6, carZ, 21, 1.4, 15.5, 0.5, rgb(44, 148, 170), TexId.METAL_BRUSHED, 0.55);
     // Snow drift on car roof & hood
     mb.addBeveledBox(carX - 1.5, baseY + 14.6, carZ, 19, 1.3, 14, 0.5, rgb(244, 250, 255), TexId.SNOW, 0.4);
     // Side mirrors
-    mb.addSphere(carX - 9, baseY + 9.2, carZ - 10.2, 1.2, 0.9, 1.5, 6, 8, rgb(38, 134, 156), TexId.SOLID, 0.4);
-    mb.addSphere(carX - 9, baseY + 9.2, carZ + 10.2, 1.2, 0.9, 1.5, 6, 8, rgb(38, 134, 156), TexId.SOLID, 0.4);
-    // Full-width LED DRL front lightbar (West) & crimson rear taillight bar (East)
-    mb.addBox(carX - 22.8, baseY + 5.8, carZ, 1.0, 1.6, 17, rgb(255, 248, 200), TexId.SOLID, 0.3);
-    mb.addBox(carX + 22.8, baseY + 6.0, carZ, 1.0, 1.6, 17, rgb(238, 38, 48), TexId.SOLID, 0.3);
+    mb.addSphere(carX - 9, baseY + 9.2, carZ - 10.2, 1.2, 0.9, 1.5, 6, 8, rgb(38, 134, 156), TexId.METAL_BRUSHED, 0.4);
+    mb.addSphere(carX - 9, baseY + 9.2, carZ + 10.2, 1.2, 0.9, 1.5, 6, 8, rgb(38, 134, 156), TexId.METAL_BRUSHED, 0.4);
+    // Full-width HDR LED DRL front lightbar (West) & crimson rear taillight bar (East)
+    mb.addBox(carX - 22.8, baseY + 5.8, carZ, 1.0, 1.6, 17, rgb(255, 248, 200), TexId.EMISSIVE_GLOW, 0.3);
+    mb.addBox(carX + 22.8, baseY + 6.0, carZ, 1.0, 1.6, 17, rgb(238, 38, 48), TexId.EMISSIVE_GLOW, 0.3);
 
     // Charging cable running along row 22 (z = 358) from Wallbox (x = 128) to Car port (x = 274)
     for (let segX = 132; segX < 272; segX += 10) {
@@ -1466,16 +1649,16 @@ function addLockedDoubleDoor3D(
 }
 
 function addCeilingChandelier3D(mb: MeshBuilder, cx: number, cz: number, ceilingY = INDOOR_WALL_HEIGHT): void {
-  // Brass ceiling canopy & chain rod
-  mb.addCylinder(cx, ceilingY - 1.0, cz, 2.2, 1.0, 1.0, 10, rgb(212, 174, 74), TexId.SOLID, 0.35);
-  mb.addCylinder(cx, ceilingY - 4.2, cz, 0.45, 0.45, 3.4, 8, rgb(196, 158, 66), TexId.SOLID, 0.3);
-  // Warm radial ring & 4 glowing frosted globes
-  mb.addTorus(cx, ceilingY - 4.3, cz, 3.6, 0.45, 12, 6, 'y', rgb(224, 182, 74), TexId.SOLID, 0.35);
+  // Brushed brass ceiling canopy & chain rod
+  mb.addCylinder(cx, ceilingY - 1.0, cz, 2.2, 1.0, 1.0, 10, rgb(212, 174, 74), TexId.METAL_BRUSHED, 0.35);
+  mb.addCylinder(cx, ceilingY - 4.2, cz, 0.45, 0.45, 3.4, 8, rgb(196, 158, 66), TexId.METAL_BRUSHED, 0.3);
+  // Warm radial ring & 4 glowing frosted HDR globes
+  mb.addTorus(cx, ceilingY - 4.3, cz, 3.6, 0.45, 12, 6, 'y', rgb(224, 182, 74), TexId.METAL_BRUSHED, 0.35);
   for (let i = 0; i < 4; i++) {
     const ang = (i * Math.PI) / 2;
     const gx = cx + Math.cos(ang) * 3.6;
     const gz = cz + Math.sin(ang) * 3.6;
-    mb.addSphere(gx, ceilingY - 4.9, gz, 1.1, 1.25, 1.1, 6, 8, rgb(255, 240, 168), TexId.SOLID, 0.25);
+    mb.addSphere(gx, ceilingY - 4.9, gz, 1.15, 1.3, 1.15, 6, 8, rgb(255, 232, 150), TexId.EMISSIVE_GLOW, 0.25);
   }
 }
 
@@ -1772,21 +1955,26 @@ export function buildBasementStaticMesh(map: TileMap, state?: GameState): MeshBu
     mb.addBeveledBox(fx, 0, fz, 2 * ts + 1.5, 2.0, 2 * ts + 2.5, 0.4, rgb(118, 122, 132), TexId.STONE_FLOOR, 0.55);
     // Lower brick firebox tier (unstretched 1:1 brick tier)
     mb.addBox(fx, 2.0, fz, 2 * ts, 14.2, 2 * ts, rgb(186, 62, 48), TexId.BRICK_RED, 0.7);
-    // Carved oak mantelpiece shelf + holiday pine garland & candles
+    // Carved oak mantelpiece shelf + holiday pine garland, glowing berries & candles
     mb.addBeveledBox(fx, 16.2, fz, 2 * ts + 4, 2.2, 2 * ts + 4, 0.5, rgb(108, 68, 38), TexId.WOOD_GRAIN, 0.6);
     mb.addTorus(11 * ts - 0.5, 15.8, fz, 6.5, 1.2, 12, 8, 'x', rgb(36, 124, 54), TexId.PINE_FOLIAGE, 0.4);
+    for (let g = -2; g <= 2; g++) {
+      mb.addSphere(11 * ts - 1.5, 15.6 - Math.abs(g) * 0.6, fz + g * 2.8, 0.48, 0.48, 0.48, 5, 6, g % 2 === 0 ? rgb(255, 86, 76) : rgb(255, 220, 104), TexId.EMISSIVE_GLOW, 0);
+    }
     mb.addCylinder(11 * ts + 1, 18.4, fz - 10, 0.8, 0.8, 3.2, 8, rgb(248, 214, 92), TexId.SOLID, 0.3);
     mb.addCylinder(11 * ts + 1, 18.4, fz + 10, 0.8, 0.8, 3.2, 8, rgb(248, 214, 92), TexId.SOLID, 0.3);
     // Upper tapered brick chimney breast reaching the ceiling (unstretched 1:1 brick tier)
     mb.addBox(fx + 2, 18.4, fz, 2 * ts - 4, 11.8, 2 * ts - 4, rgb(186, 62, 48), TexId.BRICK_RED, 0.65);
     // Framed gilded overmantel mirror on west chimney face
-    mb.addBox(11 * ts + 1.2, 20.6, fz, 1.8, 7.2, 14, rgb(212, 174, 72), TexId.SOLID, 0.35);
-    mb.addBox(11 * ts + 0.9, 21.4, fz, 1.6, 5.6, 11.2, rgb(196, 224, 242), TexId.WINDOW_GLOW, 0.25);
+    mb.addBox(11 * ts + 1.2, 20.6, fz, 1.8, 7.2, 14, rgb(212, 174, 72), TexId.METAL_BRUSHED, 0.35);
+    mb.addBox(11 * ts + 0.9, 21.4, fz, 1.6, 5.6, 11.2, rgb(196, 224, 242), TexId.ICE_CRYSTAL, 0.25);
     // Top stone crown corbel flush with y = 32 ceiling
     mb.addBeveledBox(fx + 2, 30.2, fz, 2 * ts - 2, 1.8, 2 * ts - 2, 0.35, rgb(118, 122, 132), TexId.STONE_FLOOR, 0.45);
-    // Dark firebox & glowing ember logs
+    // Dark firebox & glowing HDR ember logs + mantel candle flames
     mb.addBox(11 * ts - 0.4, 2.0, fz, 1.6, 10.5, 17, rgb(24, 18, 18), TexId.SOLID, 0);
-    mb.addSphere(11.3 * ts, 2.8, fz, 2.5, 1.4, 6.5, 6, 10, rgb(255, 92, 28), TexId.SOLID, 0.3);
+    mb.addSphere(11.3 * ts, 2.8, fz, 2.5, 1.4, 6.5, 6, 10, rgb(255, 102, 28), TexId.EMISSIVE_GLOW, 0.3);
+    mb.addSphere(11 * ts + 1, 22.0, fz - 10, 0.5, 0.9, 0.5, 5, 6, rgb(255, 220, 96), TexId.EMISSIVE_GLOW, 0);
+    mb.addSphere(11 * ts + 1, 22.0, fz + 10, 0.5, 0.9, 0.5, 5, 6, rgb(255, 220, 96), TexId.EMISSIVE_GLOW, 0);
   }
 
   // 5. Basement Living Room Couch (cols 8..10, row 14 => x: 128..176, z: 224..240)
@@ -2014,8 +2202,8 @@ export function buildUpstairsStaticMesh(map: TileMap, state?: GameState): MeshBu
     mb.addBeveledBox(tx, 0, tz, 2 * ts - 2, 6.8, 4 * ts - 4, 0.7, rgb(148, 92, 48), TexId.WOOD_GRAIN, 0.75);
     // White linen table runner & golden 3-branch candelabrum
     mb.addBeveledBox(tx, 6.7, tz, 12, 0.5, 4 * ts - 8, 0.2, rgb(250, 246, 242), TexId.FABRIC, 0.35);
-    mb.addCylinder(tx, 7.2, tz, 2.0, 0.7, 4.5, 10, rgb(250, 214, 78), TexId.SOLID, 0.4);
-    mb.addSphere(tx, 12.2, tz, 0.7, 1.3, 0.7, 6, 8, rgb(255, 200, 64), TexId.SOLID, 0.2);
+    mb.addCylinder(tx, 7.2, tz, 2.0, 0.7, 4.5, 10, rgb(250, 214, 78), TexId.METAL_BRUSHED, 0.4);
+    mb.addSphere(tx, 12.2, tz, 0.75, 1.4, 0.75, 6, 8, rgb(255, 208, 72), TexId.EMISSIVE_GLOW, 0.2);
 
     // 6 Porcelain dinner plates & High-back chairs flanking the table
     for (const rowOff of [-18, 0, 18]) {
@@ -2074,8 +2262,8 @@ export function buildUpstairsStaticMesh(map: TileMap, state?: GameState): MeshBu
     const tx = 3 * ts; // 48
     const tz = 15.5 * ts; // 248
     mb.addShadowDisc(tx, 0, tz, 16, 16, 0.38);
-    mb.addCylinder(tx, 0.2, tz, 14.2, 13.5, 0.9, 16, rgb(198, 36, 42), TexId.FABRIC, 0.4);
-    mb.addTorus(tx, 0.6, tz, 13.8, 0.6, 16, 8, 'y', rgb(250, 212, 72), TexId.SOLID, 0.3);
+    mb.addCylinder(tx, 0.2, tz, 14.2, 13.5, 0.9, 16, rgb(198, 36, 42), TexId.VELVET_FUR, 0.4);
+    mb.addTorus(tx, 0.6, tz, 13.8, 0.6, 16, 8, 'y', rgb(250, 212, 72), TexId.METAL_BRUSHED, 0.3);
     mb.addCylinder(tx, 0.9, tz, 3.0, 2.0, 8, 12, rgb(96, 58, 32), TexId.WOOD_GRAIN, 0.6);
     // 5 lush evergreen bough tiers proportioned gracefully under the y = 32 ceiling
     mb.addCone(tx, 5.0, tz, 13.5, 9.2, 16, rgb(24, 104, 46), TexId.PINE_FOLIAGE, 0.75);
@@ -2085,35 +2273,37 @@ export function buildUpstairsStaticMesh(map: TileMap, state?: GameState): MeshBu
     mb.addCone(tx, 22.8, tz, 4.2, 5.8, 16, rgb(58, 168, 82), TexId.PINE_FOLIAGE, 0.75);
 
     const ornamentPalette: Color4[] = [
-      rgb(242, 42, 48),
-      rgb(255, 216, 64),
-      rgb(56, 156, 250),
-      rgb(240, 88, 218),
+      rgb(255, 76, 72),
+      rgb(255, 224, 84),
+      rgb(78, 178, 255),
+      rgb(248, 108, 226),
+      rgb(92, 248, 148),
     ];
-    for (let i = 0; i < 18; i++) {
-      const ang = (i / 18) * Math.PI * 2 * 2.0;
-      const tNorm = i / 18;
-      const rad = 11.8 * (1 - tNorm * 0.68);
-      const oy = 6.5 + tNorm * 16.5;
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2 * 2.5;
+      const tNorm = i / 24;
+      const rad = 12.0 * (1 - tNorm * 0.70);
+      const oy = 6.2 + tNorm * 17.5;
+      const isLit = i % 2 === 0;
       mb.addSphere(
         tx + Math.cos(ang) * rad,
         oy,
         tz + Math.sin(ang) * rad,
-        1.5,
-        1.5,
-        1.5,
+        isLit ? 1.15 : 1.45,
+        isLit ? 1.15 : 1.45,
+        isLit ? 1.15 : 1.45,
         8,
         10,
         ornamentPalette[i % ornamentPalette.length],
-        TexId.SOLID,
-        0.38
+        isLit ? TexId.EMISSIVE_GLOW : TexId.METAL_BRUSHED,
+        isLit ? 0.1 : 0.38
       );
     }
 
-    // Glowing Golden Star Topper + Halo Ring beneath the ceiling
-    mb.addSphere(tx, 28.8, tz, 2.6, 2.6, 1.4, 8, 12, rgb(255, 236, 82), TexId.SOLID, 0.55);
-    mb.addOrientedBox(tx, 28.8, tz, 5.2, 5.2, 1.4, 0, Math.PI * 0.25, rgb(255, 242, 104), TexId.SOLID, 0.5);
-    mb.addTorus(tx, 28.8, tz, 3.6, 0.4, 14, 6, 'z', rgb(255, 245, 140), TexId.SOLID, 0.25);
+    // Glowing Golden Star Topper + Halo Ring beneath the ceiling (radiates HDR Bloom)
+    mb.addSphere(tx, 28.8, tz, 2.6, 2.6, 1.4, 8, 12, rgb(255, 236, 98), TexId.EMISSIVE_GLOW, 0.45);
+    mb.addOrientedBox(tx, 28.8, tz, 5.2, 5.2, 1.4, 0, Math.PI * 0.25, rgb(255, 244, 124), TexId.EMISSIVE_GLOW, 0.4);
+    mb.addTorus(tx, 28.8, tz, 3.6, 0.4, 14, 6, 'z', rgb(255, 245, 140), TexId.EMISSIVE_GLOW, 0.25);
 
     // Pile of Festive Presents with 3D Bow Loops under the Tree
     for (const [gx, gz, gw, gh, gc] of [
@@ -2318,7 +2508,7 @@ function addKatanaGeometry3D(
     yaw,
     pitch,
     goldGuard,
-    TexId.SOLID,
+    TexId.METAL_BRUSHED,
     0.35 * scale
   );
   // Long gleaming katana blade
@@ -2332,7 +2522,7 @@ function addKatanaGeometry3D(
     yaw,
     pitch,
     steelBlade,
-    TexId.SOLID,
+    TexId.METAL_BRUSHED,
     0.4 * scale
   );
   // Bright tapered kissaki tip
@@ -2346,7 +2536,7 @@ function addKatanaGeometry3D(
     yaw,
     pitch - 0.12,
     steelEdge,
-    TexId.SOLID,
+    TexId.METAL_BRUSHED,
     0.3 * scale
   );
 }
@@ -2382,7 +2572,7 @@ function addUziGeometry3D(
     yaw,
     gunPitch,
     gunDark,
-    TexId.SOLID,
+    TexId.METAL_BRUSHED,
     0.45 * scale
   );
   // Top bolt/sight shroud
@@ -2396,7 +2586,7 @@ function addUziGeometry3D(
     yaw,
     gunPitch,
     gunSteel,
-    TexId.SOLID,
+    TexId.METAL_BRUSHED,
     0.3 * scale
   );
   // Forward barrel
@@ -2410,7 +2600,7 @@ function addUziGeometry3D(
     yaw,
     gunPitch,
     gunBarrel,
-    TexId.SOLID,
+    TexId.METAL_BRUSHED,
     0.35 * scale
   );
   // Grip & vertical magazine
@@ -2516,7 +2706,7 @@ function addFlamethrowerGeometry3D(
     yaw,
     gunPitch,
     brass,
-    TexId.SOLID,
+    TexId.METAL_BRUSHED,
     0.35 * scale
   );
   // Wide igniter bell + pilot spark at muzzle tip
@@ -2530,7 +2720,7 @@ function addFlamethrowerGeometry3D(
     yaw,
     gunPitch,
     nozzleDark,
-    TexId.SOLID,
+    TexId.METAL_BRUSHED,
     0.35 * scale
   );
   mb.addSphere(
@@ -2543,7 +2733,7 @@ function addFlamethrowerGeometry3D(
     6,
     6,
     rgb(255, 168, 48),
-    TexId.SOLID,
+    TexId.EMISSIVE_GLOW,
     0
   );
 }
@@ -2679,7 +2869,7 @@ function addBurningFireEffect3D(
       flameH,
       8,
       i % 2 === 0 ? rgb(255, 128, 28, 0.92) : rgb(255, 224, 68, 0.92),
-      TexId.SOLID,
+      TexId.EMISSIVE_GLOW,
       0
     );
   }
@@ -2870,12 +3060,13 @@ export function addHumanoid3D(
   }
 
   // 2. Sculpted Coat Skirt + Upper Torso + Scarf/Collar
-  mb.addCylinder(cx, y0 + 3.6, cz, 4.45, 3.65, 3.8, 14, style.coat, TexId.FABRIC, 0.75);
-  mb.addCylinder(cx, y0 + 6.8, cz, 3.65, 3.25, 3.8, 14, style.coat, TexId.FABRIC, 0.75);
+  const coatTex = isSanta ? TexId.VELVET_FUR : TexId.FABRIC;
+  mb.addCylinder(cx, y0 + 3.6, cz, 4.45, 3.65, 3.8, 14, style.coat, coatTex, 0.75);
+  mb.addCylinder(cx, y0 + 6.8, cz, 3.65, 3.25, 3.8, 14, style.coat, coatTex, 0.75);
 
   if (isSanta) {
     // Plush white fur bottom coat hem, vertical center fur trim, leather belt, and gold frame buckle
-    mb.addTorus(cx, y0 + 3.8, cz, 4.15, 0.7, 14, 8, 'y', style.trim, TexId.SNOW, 0.5);
+    mb.addTorus(cx, y0 + 3.8, cz, 4.15, 0.7, 14, 8, 'y', style.trim, TexId.VELVET_FUR, 0.5);
     mb.addCylinder(cx, y0 + 5.8, cz, 4.05, 3.95, 1.35, 14, rgb(28, 30, 38), TexId.SOLID, 0.45);
     mb.addOrientedBox(
       cx + fx * 3.95,
@@ -2887,11 +3078,11 @@ export function addHumanoid3D(
       yaw,
       0,
       rgb(252, 214, 68),
-      TexId.SOLID,
+      TexId.METAL_BRUSHED,
       0.35
     );
     // Plush white fur collar around Santa's shoulders
-    mb.addTorus(cx, y0 + 10.2, cz, 3.0, 0.85, 12, 8, 'y', style.trim, TexId.SNOW, 0.5);
+    mb.addTorus(cx, y0 + 10.2, cz, 3.0, 0.85, 12, 8, 'y', style.trim, TexId.VELVET_FUR, 0.5);
   } else {
     // Cozy knitted winter collar / scarf ring around NPC neck
     mb.addTorus(cx, y0 + 10.2, cz, 2.85, 0.75, 12, 8, 'y', style.trim, TexId.FABRIC, 0.45);
@@ -2934,7 +3125,7 @@ export function addHumanoid3D(
     const shoulderX = cx + rx * 3.7 * side;
     const shoulderY = y0 + 9.4;
     const shoulderZ = cz + rz * 3.7 * side;
-    mb.addSphere(shoulderX, shoulderY, shoulderZ, 1.4, 1.4, 1.4, 6, 8, style.coat, TexId.FABRIC, 0.5);
+    mb.addSphere(shoulderX, shoulderY, shoulderZ, 1.4, 1.4, 1.4, 6, 8, style.coat, coatTex, 0.5);
 
     if (isDroppingUzi && side === 1) {
       // Out-of-ammo animation: extend right arm out to the right and drop the Uzi
@@ -2965,7 +3156,7 @@ export function addHumanoid3D(
         yaw + Math.PI * 0.5,
         dropTheta,
         style.coat,
-        TexId.FABRIC,
+        coatTex,
         0.65
       );
       mb.addSphere(
@@ -3017,7 +3208,7 @@ export function addHumanoid3D(
         yaw,
         reloadTheta,
         style.coat,
-        TexId.FABRIC,
+        coatTex,
         0.65
       );
       const lhx = ax0 + fx * st * 4.4;
@@ -3081,7 +3272,7 @@ export function addHumanoid3D(
         syawK,
         theta,
         style.coat,
-        TexId.FABRIC,
+        coatTex,
         0.65
       );
       const hx = ax0 + dirX * 4.4;
@@ -3105,6 +3296,13 @@ export function addHumanoid3D(
         bladePitch,
         1
       );
+      if (translucentMb && ((style.katanaSwingTimer ?? 0) > 0 || style.wildKatanaSwing)) {
+        // Luminous Switch 2 Zelda-style crescent katana slash arc
+        const slashCol = style.wildKatanaSwing
+          ? rgb(255, 124, 96, 0.58)
+          : rgb(164, 232, 255, 0.62);
+        translucentMb.addTorus(cx + fx * 4.5, y0 + 9.2, cz + fz * 4.5, 12.2, 0.9, 14, 5, 'y', slashCol, TexId.EMISSIVE_GLOW, 0);
+      }
       continue;
     }
 
@@ -3174,7 +3372,7 @@ export function addHumanoid3D(
         yaw,
         theta,
         style.coat,
-        TexId.FABRIC,
+        coatTex,
         0.65
       );
 
@@ -3249,7 +3447,7 @@ export function addHumanoid3D(
         yaw,
         punchTheta,
         style.coat,
-        TexId.FABRIC,
+        coatTex,
         0.65
       );
       mb.addSphere(
@@ -3274,7 +3472,7 @@ export function addHumanoid3D(
     const az = cz + rz * armSpread * side + fz * aDist;
 
     // Sleeve
-    mb.addOrientedBox(ax, y0 + 7.5, az, 2.0, 4.4, 2.0, yaw, aSwing, style.coat, TexId.FABRIC, 0.65);
+    mb.addOrientedBox(ax, y0 + 7.5, az, 2.0, 4.4, 2.0, yaw, aSwing, style.coat, coatTex, 0.65);
     // Mitten / Hand sphere
     mb.addSphere(ax + fx * Math.sin(aSwing) * 1.4, y0 + 5.1, az + fz * Math.sin(aSwing) * 1.4, 1.15, 1.15, 1.15, 6, 8, mittenColor, TexId.SOLID, 0.5);
   }
@@ -3323,10 +3521,10 @@ export function addHumanoid3D(
     const hatColor = style.isCharred ? rgb(22, 22, 26) : (style.hat ?? rgb(220, 36, 42));
     const pomColor = style.isCharred ? rgb(32, 32, 36) : rgb(252, 254, 255);
     // Plush torus fur hat brim
-    mb.addTorus(cx, headY + 2.25, cz, 3.35, 0.85, 14, 8, 'y', style.trim, TexId.SNOW, 0.55);
+    mb.addTorus(cx, headY + 2.25, cz, 3.35, 0.85, 14, 8, 'y', style.trim, TexId.VELVET_FUR, 0.55);
     // Curved multi-segment drooping Santa/winter hat
-    mb.addCylinder(cx - fx * 0.3, headY + 2.6, cz - fz * 0.3, 3.35, 2.3, 3.2, 12, hatColor, TexId.FABRIC, 0.7);
-    mb.addCone(cx - fx * 1.15, headY + 5.4, cz - fz * 1.15, 2.35, 4.2, 12, hatColor, TexId.FABRIC, 0.7);
+    mb.addCylinder(cx - fx * 0.3, headY + 2.6, cz - fz * 0.3, 3.35, 2.3, 3.2, 12, hatColor, coatTex, 0.7);
+    mb.addCone(cx - fx * 1.15, headY + 5.4, cz - fz * 1.15, 2.35, 4.2, 12, hatColor, coatTex, 0.7);
     // Fluffy white pom-pom at tip of hat
     mb.addSphere(
       cx - fx * 2.1,
@@ -3338,7 +3536,7 @@ export function addHumanoid3D(
       8,
       10,
       pomColor,
-      TexId.SNOW,
+      TexId.VELVET_FUR,
       0.6
     );
   } else {
@@ -3676,8 +3874,8 @@ function addCat3D(mb: MeshBuilder, translucentMb: MeshBuilder, cat: Cat, elapsed
   mb.addSphere(hx, headY, hz, 2.5, 2.3, 2.5, 10, 12, bodyColor, TexId.SOLID, 0.65);
   mb.addCone(hx + rx * 1.45, headY + 1.6, hz + rz * 1.45, 0.9, 2.2, 8, bodyColor, TexId.SOLID, 0.5);
   mb.addCone(hx - rx * 1.45, headY + 1.6, hz - rz * 1.45, 0.9, 2.2, 8, bodyColor, TexId.SOLID, 0.5);
-  mb.addSphere(hx + fx * 2.15 + rx * 0.95, headY + 0.25, hz + fz * 2.15 + rz * 0.95, 0.5, 0.55, 0.45, 6, 6, eyeColor, TexId.SOLID, 0.15);
-  mb.addSphere(hx + fx * 2.15 - rx * 0.95, headY + 0.25, hz + fz * 2.15 - rz * 0.95, 0.5, 0.55, 0.45, 6, 6, eyeColor, TexId.SOLID, 0.15);
+  mb.addSphere(hx + fx * 2.15 + rx * 0.95, headY + 0.25, hz + fz * 2.15 + rz * 0.95, 0.5, 0.55, 0.45, 6, 6, eyeColor, TexId.EMISSIVE_GLOW, 0.15);
+  mb.addSphere(hx + fx * 2.15 - rx * 0.95, headY + 0.25, hz + fz * 2.15 - rz * 0.95, 0.5, 0.55, 0.45, 6, 6, eyeColor, TexId.EMISSIVE_GLOW, 0.15);
 
   // S-curved trailing swishing tail (bristled vertical bottle-brush tail when hostile)
   if (isHostile) {
@@ -3732,10 +3930,10 @@ function addMotorcycle3D(
   // Sculpted Teardrop Fuel Tank & Stepped Leather Saddle
   mb.addSphere(cx + 2.2, baseY + 6.4, cz, 3.8, 2.0, 2.2, 8, 12, rgb(32, 36, 46), TexId.SOLID, 0.6);
   mb.addSphere(cx - 3.2, baseY + 5.8, cz, 4.2, 1.4, 2.1, 8, 10, rgb(64, 42, 30), TexId.FABRIC, 0.55);
-  // Front Forks, Handlebars & Chrome Headlight
-  mb.addOrientedBox(cx + 5.2, baseY + 5.8, cz, 1.2, 6.8, 2.8, 0, -0.35, rgb(206, 214, 228), TexId.SOLID, 0.45);
-  mb.addBox(cx + 4.4, baseY + 8.6, cz, 1.2, 1.2, 8.2, rgb(42, 46, 56), TexId.SOLID, 0.45);
-  mb.addSphere(cx + 6.8, baseY + 7.2, cz, 1.4, 1.5, 1.5, 8, 10, rgb(255, 244, 164), TexId.SOLID, 0.35);
+  // Front Forks, Handlebars & Chrome Headlight (HDR Emissive Glow)
+  mb.addOrientedBox(cx + 5.2, baseY + 5.8, cz, 1.2, 6.8, 2.8, 0, -0.35, rgb(206, 214, 228), TexId.METAL_BRUSHED, 0.45);
+  mb.addBox(cx + 4.4, baseY + 8.6, cz, 1.2, 1.2, 8.2, rgb(42, 46, 56), TexId.METAL_BRUSHED, 0.45);
+  mb.addSphere(cx + 6.8, baseY + 7.2, cz, 1.4, 1.5, 1.5, 8, 10, rgb(255, 244, 164), TexId.EMISSIVE_GLOW, 0.35);
 }
 
 function addConeOfSight3D(translucentMb: MeshBuilder, cone: ConeOfSight | null | undefined): void {
@@ -3897,7 +4095,7 @@ export function buildDynamicSceneMeshes(
         nz,
         t,
         1,
-        pointLights.length < 2
+        pointLights.length < 8
       );
     }
   };
@@ -4182,7 +4380,7 @@ export function buildDynamicSceneMeshes(
         ang,
         0.6,
         rgb(120, 238, 255, 0.95),
-        TexId.SOLID,
+        TexId.EMISSIVE_GLOW,
         0.3
       );
     }
@@ -4190,32 +4388,97 @@ export function buildDynamicSceneMeshes(
       x: sparkX,
       y: sparkBaseY + 3,
       z: sparkZ,
-      r: 0.4,
-      g: 0.9,
+      r: 0.25,
+      g: 0.88,
       b: 1.0,
-      radius: 48,
-      intensity: 0.55 + Math.sin(t * 24) * 0.35,
+      radius: 58,
+      intensity: 0.95 + Math.sin(t * 24) * 0.4,
     });
+    // Main Villa porch lanterns & front door warm holiday light
     pointLights.push({
       x: 168,
-      y: houseGroundY + 14,
+      y: houseGroundY + 18,
+      z: 170,
+      r: 1.0,
+      g: 0.72,
+      b: 0.34,
+      radius: 108,
+      intensity: 1.15,
+    });
+    pointLights.push({
+      x: 216,
+      y: houseGroundY + 15,
+      z: 166,
+      r: 1.0,
+      g: 0.68,
+      b: 0.3,
+      radius: 85,
+      intensity: 0.9,
+    });
+    // Warm window snow-spill from Main Villa & Stuga cottages
+    pointLights.push({
+      x: 96,
+      y: houseGroundY + 12,
       z: 164,
       r: 1.0,
-      g: 0.82,
-      b: 0.42,
-      radius: 90,
-      intensity: 0.82,
+      g: 0.74,
+      b: 0.36,
+      radius: 78,
+      intensity: 0.75,
+    });
+    pointLights.push({
+      x: 240,
+      y: houseGroundY + 12,
+      z: 164,
+      r: 1.0,
+      g: 0.74,
+      b: 0.36,
+      radius: 78,
+      intensity: 0.75,
+    });
+    pointLights.push({
+      x: 21 * TILE_SIZE,
+      y: getTerrainHeight(21 * TILE_SIZE, 9 * TILE_SIZE, 'level-outside') + 12,
+      z: 9.2 * TILE_SIZE,
+      r: 1.0,
+      g: 0.7,
+      b: 0.32,
+      radius: 82,
+      intensity: 0.85,
+    });
+    pointLights.push({
+      x: 27 * TILE_SIZE,
+      y: getTerrainHeight(27 * TILE_SIZE, 9 * TILE_SIZE, 'level-outside') + 12,
+      z: 9.2 * TILE_SIZE,
+      r: 1.0,
+      g: 0.7,
+      b: 0.32,
+      radius: 82,
+      intensity: 0.85,
+    });
+    // EV car crisp headlight spill
+    pointLights.push({
+      x: 18.5 * TILE_SIZE - 26,
+      y: getTerrainHeight(18.5 * TILE_SIZE, 22 * TILE_SIZE, 'level-outside') + 6,
+      z: 22 * TILE_SIZE,
+      r: 0.85,
+      g: 0.94,
+      b: 1.0,
+      radius: 68,
+      intensity: 0.78,
     });
 
-    // Gentle 3D Falling Snowflakes around Santa
-    for (let i = 0; i < 32; i++) {
-      const seedX = ((i * 73) % 140) - 70;
-      const seedZ = ((i * 47) % 140) - 70;
-      const fall = (t * 14 + i * 9.3) % 42;
-      const fx = px + seedX + Math.sin(t * 1.5 + i) * 4;
-      const fz = pz + seedZ + Math.cos(t * 1.3 + i) * 4;
-      const fy = py + 38 - fall;
-      translucent.addSphere(fx, fy, fz, 0.6, 0.6, 0.6, 6, 6, rgb(252, 254, 255, 0.85), TexId.SOLID, 0);
+    // 64 Crisp Swirling 3D Winter Snowflakes around Santa
+    for (let i = 0; i < 64; i++) {
+      const seedX = ((i * 73) % 180) - 90;
+      const seedZ = ((i * 47) % 180) - 90;
+      const speed = 11 + (i % 4) * 2.5;
+      const fall = (t * speed + i * 9.3) % 52;
+      const fx = px + seedX + Math.sin(t * 1.4 + i) * 5.5;
+      const fz = pz + seedZ + Math.cos(t * 1.2 + i) * 5.5;
+      const fy = py + 44 - fall;
+      const r = 0.22 + (i % 3) * 0.08;
+      translucent.addSphere(fx, fy, fz, r, r, r, 4, 5, rgb(235, 245, 255, 0.78), TexId.SOLID, 0);
     }
   } else if (levelId === 'level-basement') {
     const basement = state.levels['level-basement'];
@@ -4223,29 +4486,100 @@ export function buildDynamicSceneMeshes(
     // Animated Fireplace Flames & Warm Hearth Point Light
     for (let i = 0; i < 5; i++) {
       const flicker = Math.sin(t * 14 + i * 1.6) * 1.5;
-      const flameH = 5.2 + flicker;
+      const flameH = 5.4 + flicker;
+      const fzFlame = 11.4 * TILE_SIZE + i * 2.8;
       translucent.addCone(
         11 * TILE_SIZE - 0.8,
         1.8,
-        11.4 * TILE_SIZE + i * 2.8,
-        1.8,
+        fzFlame,
+        1.9,
         flameH,
         10,
-        i % 2 === 0 ? rgb(255, 146, 36, 0.92) : rgb(255, 226, 72, 0.92),
+        rgb(245, 108, 22, 0.85),
         TexId.SOLID,
+        0
+      );
+      translucent.addCone(
+        11 * TILE_SIZE - 0.6,
+        1.8,
+        fzFlame,
+        1.05,
+        flameH * 0.68,
+        8,
+        rgb(255, 212, 74, 0.95),
+        TexId.EMISSIVE_GLOW,
         0
       );
     }
     pointLights.push({
       x: 10.5 * TILE_SIZE,
-      y: 8,
+      y: 9,
       z: 12 * TILE_SIZE,
       r: 1.0,
-      g: 0.62,
-      b: 0.22,
-      radius: 125,
-      intensity: 1.05 + Math.sin(t * 13) * 0.18,
+      g: 0.58,
+      b: 0.2,
+      radius: 145,
+      intensity: 1.45 + Math.sin(t * 13) * 0.2,
     });
+    // Warm chandelier & spa pools
+    pointLights.push({
+      x: 9.5 * TILE_SIZE,
+      y: 25,
+      z: 9.5 * TILE_SIZE,
+      r: 1.0,
+      g: 0.76,
+      b: 0.42,
+      radius: 120,
+      intensity: 0.9,
+    });
+    pointLights.push({
+      x: 9.5 * TILE_SIZE,
+      y: 25,
+      z: 16.5 * TILE_SIZE,
+      r: 1.0,
+      g: 0.76,
+      b: 0.42,
+      radius: 120,
+      intensity: 0.9,
+    });
+    pointLights.push({
+      x: 16.0 * TILE_SIZE,
+      y: 25,
+      z: 16.0 * TILE_SIZE,
+      r: 1.0,
+      g: 0.76,
+      b: 0.42,
+      radius: 125,
+      intensity: 0.95,
+    });
+    pointLights.push({
+      x: 16.0 * TILE_SIZE,
+      y: 25,
+      z: 8.5 * TILE_SIZE,
+      r: 0.85,
+      g: 0.92,
+      b: 1.0,
+      radius: 115,
+      intensity: 0.9,
+    });
+    pointLights.push({
+      x: 20.5 * TILE_SIZE,
+      y: 25,
+      z: 9.5 * TILE_SIZE,
+      r: 1.0,
+      g: 0.84,
+      b: 0.55,
+      radius: 100,
+      intensity: 0.85,
+    });
+
+    // Floating delicate golden dust motes & fireplace embers
+    for (let i = 0; i < 36; i++) {
+      const mx = px + (((i * 67) % 140) - 70) + Math.sin(t * 0.8 + i) * 3;
+      const mz = pz + (((i * 53) % 140) - 70) + Math.cos(t * 0.7 + i) * 3;
+      const my = 2 + ((t * 2.4 + i * 3.1) % 24);
+      translucent.addSphere(mx, my, mz, 0.14, 0.14, 0.14, 4, 4, rgb(255, 228, 152, 0.58), TexId.SOLID, 0);
+    }
 
     // Arjan (windowNpc)
     const arjanX = basement.windowNpc.x + basement.windowNpc.width * 0.5;
@@ -4450,7 +4784,7 @@ export function buildDynamicSceneMeshes(
         TexId.SOLID,
         0.2
       );
-      if (isBlinking && ledOn && pointLights.length < 2) {
+      if (isBlinking && ledOn && pointLights.length < 8) {
         pointLights.push({
           x: mineX,
           y: 4,
@@ -4616,7 +4950,7 @@ export function buildDynamicSceneMeshes(
           lz,
           t + (tile.col + tile.row) * 0.7,
           1.05,
-          woodFireLights < 2 && pointLights.length < 2
+          woodFireLights < 3 && pointLights.length < 8
         );
         woodFireLights++;
       }
@@ -4624,17 +4958,85 @@ export function buildDynamicSceneMeshes(
   } else if (levelId === 'level-upstairs') {
     const upstairs = state.levels['level-upstairs'];
 
-    // Christmas Tree warm golden glow
+    // Christmas Tree warm golden glow + upstairs chandelier pools + kitchen moonlit window spill
     pointLights.push({
       x: 3 * TILE_SIZE,
       y: 18,
       z: 15.5 * TILE_SIZE,
       r: 1.0,
-      g: 0.86,
-      b: 0.42,
-      radius: 135,
-      intensity: 1.0 + Math.sin(t * 4) * 0.1,
+      g: 0.82,
+      b: 0.38,
+      radius: 145,
+      intensity: 1.35 + Math.sin(t * 4) * 0.12,
     });
+    pointLights.push({
+      x: 5.0 * TILE_SIZE,
+      y: 25,
+      z: 7.5 * TILE_SIZE,
+      r: 1.0,
+      g: 0.78,
+      b: 0.44,
+      radius: 125,
+      intensity: 0.95,
+    });
+    pointLights.push({
+      x: 11.5 * TILE_SIZE,
+      y: 25,
+      z: 7.0 * TILE_SIZE,
+      r: 0.95,
+      g: 0.86,
+      b: 0.62,
+      radius: 125,
+      intensity: 0.9,
+    });
+    pointLights.push({
+      x: 11.5 * TILE_SIZE,
+      y: 16,
+      z: 4.5 * TILE_SIZE,
+      r: 0.55,
+      g: 0.74,
+      b: 1.0,
+      radius: 95,
+      intensity: 0.8,
+    });
+    pointLights.push({
+      x: 12.0 * TILE_SIZE,
+      y: 25,
+      z: 18.0 * TILE_SIZE,
+      r: 1.0,
+      g: 0.78,
+      b: 0.44,
+      radius: 115,
+      intensity: 0.88,
+    });
+    pointLights.push({
+      x: 25.0 * TILE_SIZE,
+      y: 25,
+      z: 7.0 * TILE_SIZE,
+      r: 1.0,
+      g: 0.78,
+      b: 0.46,
+      radius: 115,
+      intensity: 0.88,
+    });
+    pointLights.push({
+      x: 22.0 * TILE_SIZE,
+      y: 25,
+      z: 16.5 * TILE_SIZE,
+      r: 1.0,
+      g: 0.78,
+      b: 0.46,
+      radius: 115,
+      intensity: 0.88,
+    });
+
+    // Floating delicate golden dust motes indoors
+    for (let i = 0; i < 36; i++) {
+      const mx = px + (((i * 67) % 140) - 70) + Math.sin(t * 0.8 + i) * 3;
+      const mz = pz + (((i * 53) % 140) - 70) + Math.cos(t * 0.7 + i) * 3;
+      const my = 2 + ((t * 2.4 + i * 3.1) % 24);
+      translucent.addSphere(mx, my, mz, 0.14, 0.14, 0.14, 4, 4, rgb(255, 228, 152, 0.58), TexId.SOLID, 0);
+    }
 
     // Black Cat in Extra Room
     addCat3D(opaque, translucent, upstairs.cat, t);
@@ -5402,7 +5804,7 @@ export function buildDynamicSceneMeshes(
       10,
       12,
       rgb(255, 138, 32, expAlpha * 0.85),
-      TexId.SOLID,
+      TexId.EMISSIVE_GLOW,
       0
     );
     translucent.addSphere(
@@ -5415,9 +5817,21 @@ export function buildDynamicSceneMeshes(
       8,
       10,
       rgb(255, 224, 92, expAlpha * 0.9),
-      TexId.SOLID,
+      TexId.EMISSIVE_GLOW,
       0
     );
+    if (pointLights.length < 8) {
+      pointLights.unshift({
+        x: exp.x,
+        y: exp.z + 8,
+        z: exp.y,
+        r: 1.0,
+        g: 0.56,
+        b: 0.18,
+        radius: 130,
+        intensity: 1.8 * expAlpha,
+      });
+    }
   }
 
   for (const proj of state.projectiles) {
@@ -5477,19 +5891,19 @@ export function buildDynamicSceneMeshes(
         6,
         8,
         rgb(255, 144, 36, 0.9),
-        TexId.SOLID,
+        TexId.EMISSIVE_GLOW,
         0
       );
-      if (pointLights.length < 2) {
-        pointLights.push({
+      if (pointLights.length < 8) {
+        pointLights.unshift({
           x: proj.x,
           y: proj.z + 2,
           z: proj.y,
           r: 1.0,
           g: 0.48,
           b: 0.14,
-          radius: 58,
-          intensity: 0.85,
+          radius: 75,
+          intensity: 1.25,
         });
       }
     } else if (proj.kind === 'fireball') {
@@ -5504,7 +5918,7 @@ export function buildDynamicSceneMeshes(
         8,
         10,
         rgb(255, 118, 22, 0.88),
-        TexId.SOLID,
+        TexId.EMISSIVE_GLOW,
         0
       );
       opaque.addSphere(
@@ -5517,19 +5931,19 @@ export function buildDynamicSceneMeshes(
         6,
         8,
         rgb(255, 234, 84),
-        TexId.SOLID,
+        TexId.EMISSIVE_GLOW,
         0
       );
-      if (pointLights.length < 2) {
-        pointLights.push({
+      if (pointLights.length < 8) {
+        pointLights.unshift({
           x: proj.x,
           y: proj.z + 2,
           z: proj.y,
           r: 1.0,
           g: 0.52,
           b: 0.14,
-          radius: 65,
-          intensity: 0.9,
+          radius: 75,
+          intensity: 1.15,
         });
       }
     } else {
