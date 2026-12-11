@@ -182,10 +182,25 @@ export function addHumanoid3D(
       mb.addTorus(lx, y0 + 2.25, lz, 1.18, 0.44, 10, 6, 'y', style.trim, TexId.VELVET_FUR, 0.4);
       mb.addOrientedBox(lx, y0 + 3.05, lz, 2.05, 3.3, 2.05, yaw, sSwing, style.pants, TexId.SOLID, 0.55);
     } else {
-      // Rounded boot sole & toe
-      mb.addSphere(lx + fx * 0.5, y0 + 1.0, lz + fz * 0.5, 1.45, 1.05, 1.65, 6, 8, bootColor, TexId.SOLID, 0.6);
-      // Pant leg
-      mb.addOrientedBox(lx, y0 + 2.8, lz, 2.3, 3.6, 2.3, yaw, sSwing, style.pants, TexId.SOLID, 0.65);
+      // Sculpted Switch 2 Zelda winter boots + boot cuff + tapered pant leg
+      const hipY = y0 + 4.4;
+      const ankleY = y0 + 1.45;
+      const pHip: [number, number, number] = [cx + rx * legSpread * side, hipY, cz + rz * legSpread * side];
+      const pAnkle: [number, number, number] = [lx, ankleY, lz];
+      mb.addOrientedEllipsoid(lx + fx * 0.48, y0 + 0.88, lz + fz * 0.48, 1.48, 0.86, 1.12, yaw, 0, 4, 6, bootColor, TexId.SOLID, 0.4);
+      mb.addSegmentCylinder(
+        [lx, y0 + 1.15, lz],
+        [lx, y0 + 2.05, lz],
+        1.08,
+        1.14,
+        6,
+        style.trim,
+        TexId.FABRIC,
+        0.32,
+        false,
+        false
+      );
+      mb.addSegmentCylinder(pHip, pAnkle, 1.15, 0.96, 6, style.pants, TexId.FABRIC, 0.42, false, false);
     }
   }
 
@@ -227,14 +242,26 @@ export function addHumanoid3D(
     mb.addCylinder(cx, y0 + 9.45, cz, 4.35, 2.95, 1.2, 16, darkenColor(style.coat, 0.9), coatTex, 0.58);
     mb.addTorus(cx, y0 + 10.6, cz, 2.75, 0.72, 14, 8, 'y', style.trim, TexId.VELVET_FUR, 0.45);
   } else {
-    mb.addCylinder(cx, y0 + 3.6, cz, 4.45, 3.65, 3.8, 14, style.coat, coatTex, 0.75);
-    mb.addCylinder(cx, y0 + 6.8, cz, 3.65, 3.25, 3.8, 14, style.coat, coatTex, 0.75);
+    // Tailored Switch 2 Zelda winter coat: flared skirt, tapered waist, hem, belt, lapels & buttons
+    mb.addCylinder(cx, y0 + 3.55, cz, 3.95, 3.1, 3.45, 8, style.coat, coatTex, 0.5);
+    mb.addCylinder(cx, y0 + 6.75, cz, 3.1, 3.42, 3.55, 8, style.coat, coatTex, 0.5);
+    // Coat hem trim
+    mb.addCylinder(cx, y0 + 3.45, cz, 4.02, 3.92, 0.65, 8, style.trim, TexId.FABRIC, 0.35);
+    // Cinch leather belt + brass buckle
+    const npcBeltCol = style.isCharred ? rgb(20, 20, 24) : darkenColor(style.pants, 0.52);
+    const npcBuckleCol = style.isCharred ? rgb(42, 42, 48) : rgb(236, 198, 78);
+    mb.addCylinder(cx, y0 + 6.15, cz, 3.36, 3.32, 0.95, 8, npcBeltCol, TexId.SOLID, 0.32);
+    mb.addOrientedBox(cx + fx * 3.3, y0 + 6.62, cz + fz * 3.3, 0.42, 1.05, 1.25, yaw, 0, npcBuckleCol, TexId.METAL_BRUSHED, 0.15);
+    // Front coat placket & 2 brass/trim buttons
+    mb.addOrientedBox(cx + fx * 3.18, y0 + 8.3, cz + fz * 3.18, 0.52, 3.3, 0.95, yaw, -0.06, darkenColor(style.coat, 0.84), TexId.FABRIC, 0.25);
+    mb.addOrientedBox(cx + fx * 3.46, y0 + 9.0, cz + fz * 3.46, 0.24, 0.38, 0.38, yaw, 0, npcBuckleCol, TexId.METAL_BRUSHED, 0);
+    mb.addOrientedBox(cx + fx * 3.42, y0 + 7.85, cz + fz * 3.42, 0.24, 0.38, 0.38, yaw, 0, npcBuckleCol, TexId.METAL_BRUSHED, 0);
     // Cozy knitted winter collar / scarf ring around NPC neck
-    mb.addTorus(cx, y0 + 10.2, cz, 2.85, 0.75, 12, 8, 'y', style.trim, TexId.FABRIC, 0.45);
+    mb.addTorus(cx, y0 + 10.3, cz, 2.42, 0.54, 8, 4, 'y', style.trim, TexId.FABRIC, 0.36);
   }
 
   // 3. Articulated Shoulders, Arms & Rounded Mittens/Hands (Empty, Flailing Punch, Uzi, Drop, Flamethrower)
-  const armSpread = isSanta ? 3.88 : 4.35;
+  const armSpread = isSanta ? 3.88 : 3.82;
   const gloveColor: Color4 = isSanta
     ? style.isCharred
       ? rgb(24, 24, 28)
@@ -243,9 +270,9 @@ export function addHumanoid3D(
   const drawLimb = (
     pShoulder: readonly [number, number, number],
     pHand: readonly [number, number, number],
-    armMid: readonly [number, number, number],
-    yawArm: number,
-    thetaArm: number,
+    _armMid: readonly [number, number, number],
+    _yawArm: number,
+    _thetaArm: number,
     handRadius = 1.15
   ): void => {
     if (isSanta) {
@@ -263,8 +290,19 @@ export function addHumanoid3D(
       mb.addSegmentCylinder(cuffP, pHand, 1.24, 1.24, 10, style.trim, TexId.VELVET_FUR, 0.42);
       mb.addSphere(pHand[0], pHand[1], pHand[2], handRadius, handRadius, handRadius, 6, 8, gloveColor, TexId.SOLID, 0.45);
     } else {
-      mb.addOrientedBox(armMid[0], armMid[1], armMid[2], 2.0, 4.4, 2.0, yawArm, thetaArm, style.coat, coatTex, 0.65);
-      mb.addSphere(pHand[0], pHand[1], pHand[2], handRadius, handRadius, handRadius, 6, 8, gloveColor, TexId.SOLID, 0.5);
+      const dx = pHand[0] - pShoulder[0];
+      const dy = pHand[1] - pShoulder[1];
+      const dz = pHand[2] - pShoulder[2];
+      const len = Math.hypot(dx, dy, dz) || 1;
+      const cuffStartRatio = Math.max(0.6, (len - 0.95) / len);
+      const cuffP: [number, number, number] = [
+        pShoulder[0] + dx * cuffStartRatio,
+        pShoulder[1] + dy * cuffStartRatio,
+        pShoulder[2] + dz * cuffStartRatio,
+      ];
+      mb.addSegmentCylinder(pShoulder, cuffP, 1.02, 0.82, 6, style.coat, coatTex, 0.42, false, false);
+      mb.addSegmentCylinder(cuffP, pHand, 0.98, 0.98, 6, style.trim, TexId.FABRIC, 0.34, false, false);
+      mb.addSphere(pHand[0], pHand[1], pHand[2], handRadius * 0.92, handRadius * 0.92, handRadius * 0.92, 4, 6, gloveColor, TexId.SOLID, 0.35);
     }
   };
   const equippedItem: EquipmentId = style.equippedItem ?? 'empty';
@@ -294,10 +332,14 @@ export function addHumanoid3D(
 
   for (const side of [1, -1] as const) {
     // Shoulder cap
-    const shoulderX = cx + rx * 3.7 * side;
+    const shoulderX = cx + rx * (isSanta ? 3.7 : 3.55) * side;
     const shoulderY = y0 + 9.4;
-    const shoulderZ = cz + rz * 3.7 * side;
-    mb.addSphere(shoulderX, shoulderY, shoulderZ, 1.4, 1.4, 1.4, 6, 8, style.coat, coatTex, 0.5);
+    const shoulderZ = cz + rz * (isSanta ? 3.7 : 3.55) * side;
+    if (isSanta) {
+      mb.addSphere(shoulderX, shoulderY, shoulderZ, 1.4, 1.4, 1.4, 6, 8, style.coat, coatTex, 0.5);
+    } else {
+      mb.addSphere(shoulderX, shoulderY, shoulderZ, 1.28, 1.28, 1.28, 4, 6, style.coat, coatTex, 0.4);
+    }
 
     if (isDroppingUzi && side === 1) {
       // Out-of-ammo animation: extend right arm out to the right and drop the Uzi
@@ -827,51 +869,119 @@ export function addHumanoid3D(
     const tip = capPts[capPts.length - 1];
     mb.addSphere(tip[0], tip[1], tip[2], 1.05, 1.05, 1.05, 8, 10, pomColor, TexId.VELVET_FUR, 0.55);
   } else {
-    // 4. High-Fi Expressive NPC Head, Ears, Nose, Eyes & Hair/Hat
-    const headY = y0 + 13.3;
-    mb.addSphere(cx, headY, cz, 3.75, 3.65, 3.75, 12, 16, style.skin, TexId.SOLID, 0.8);
+    // 4. Sculpted Switch 2 Zelda-Style NPC Head, Jaw, Ears, Nose, Expressive Eyes & Stylized Hair/Hat
+    const headY = y0 + 13.55;
+    const noseColor = style.isCharred ? rgb(32, 26, 26) : lightenColor(style.skin, -0.06);
 
-    // 3D Ears on left and right sides of head
-    mb.addSphere(cx + rx * 3.65, headY - 0.1, cz + rz * 3.65, 0.75, 1.05, 0.75, 6, 8, style.skin, TexId.SOLID, 0.45);
-    mb.addSphere(cx - rx * 3.65, headY - 0.1, cz - rz * 3.65, 0.75, 1.05, 0.75, 6, 8, style.skin, TexId.SOLID, 0.45);
+    // Neck connecting collar cleanly to jawline
+    mb.addCylinder(cx, y0 + 10.35, cz, 1.15, 1.02, 2.1, 6, darkenColor(style.skin, 0.92), TexId.SOLID, 0.28);
 
-    // Sculpted 3D Button Nose
-    const noseColor = lightenColor(style.skin, -0.06);
-    mb.addSphere(cx + fx * 3.75, headY - 0.15, cz + fz * 3.75, 0.72, 0.68, 0.72, 6, 8, noseColor, TexId.SOLID, 0.35);
+    // Sculpted cranium + tapered jaw/chin
+    mb.addOrientedEllipsoid(cx - fx * 0.12, headY + 0.42, cz - fz * 0.12, 2.52, 2.38, 2.34, yaw, -0.06, 5, 8, style.skin, TexId.SOLID, 0.48);
+    mb.addOrientedEllipsoid(cx + fx * 0.4, headY - 0.68, cz + fz * 0.4, 1.96, 1.56, 1.66, yaw, 0.14, 4, 6, style.skin, TexId.SOLID, 0.42);
 
-    // Expressive Eyes: White Sclera + Dark Iris + Bright White Catchlight Shine + Eyebrows
-    const eyeForward = 3.35;
-    const eyeSpread = 1.35;
+    // Stylized ears
     for (const side of [1, -1] as const) {
-      const ex = cx + fx * eyeForward + rx * eyeSpread * side;
-      const ez = cz + fz * eyeForward + rz * eyeSpread * side;
-      mb.addSphere(ex, headY + 0.45, ez, 0.78, 0.9, 0.65, 6, 8, rgb(252, 254, 255), TexId.SOLID, 0.15);
-      mb.addSphere(ex + fx * 0.22, headY + 0.45, ez + fz * 0.22, 0.56, 0.72, 0.52, 6, 8, rgb(22, 26, 38), TexId.SOLID, 0.15);
-      mb.addSphere(ex + fx * 0.38 + rx * 0.18, headY + 0.68, ez + fz * 0.38 + rz * 0.18, 0.22, 0.22, 0.22, 4, 6, rgb(255, 255, 255), TexId.SOLID, 0);
-      mb.addOrientedBox(ex + fx * 0.1, headY + 1.45, ez + fz * 0.1, 0.4, 0.32, 1.1, yaw, 0, style.hair, TexId.SOLID, 0.2);
+      mb.addOrientedEllipsoid(
+        cx - fx * 0.08 + rx * side * 2.24,
+        headY + 0.02,
+        cz - fz * 0.08 + rz * side * 2.24,
+        0.64,
+        0.78,
+        0.38,
+        yaw,
+        -0.3,
+        4,
+        6,
+        style.skin,
+        TexId.SOLID,
+        0.26
+      );
+    }
+
+    // Sculpted nose bridge & tip
+    mb.addSegmentCylinder(
+      [cx + fx * 2.02, headY + 0.48, cz + fz * 2.02],
+      [cx + fx * 2.68, headY - 0.18, cz + fz * 2.68],
+      0.26,
+      0.38,
+      5,
+      noseColor,
+      TexId.SOLID,
+      0.18
+    );
+
+    // Expressive Zelda Eyes: Almond Sclera + Colored Iris + Crisp Catchlight + Arched Eyebrows
+    const eyeFwd = 2.04;
+    const eyeSpread = 0.88;
+    const eyeY = headY + 0.34;
+    const irisColor = style.isCharred ? rgb(20, 20, 24) : rgb(34, 68, 128);
+    for (const side of [1, -1] as const) {
+      const ex = cx + fx * eyeFwd + rx * eyeSpread * side;
+      const ez = cz + fz * eyeFwd + rz * eyeSpread * side;
+      mb.addOrientedEllipsoid(ex, eyeY, ez, 0.26, 0.44, 0.52, yaw, 0, 4, 6, rgb(252, 254, 255), TexId.SOLID, 0);
+      mb.addOrientedEllipsoid(ex + fx * 0.14, eyeY - 0.02, ez + fz * 0.14, 0.22, 0.36, 0.34, yaw, 0, 4, 6, irisColor, TexId.SOLID, 0);
+      mb.addOrientedBox(ex + fx * 0.32 + rx * 0.12, eyeY + 0.15, ez + fz * 0.32 + rz * 0.12, 0.14, 0.16, 0.16, yaw, 0, rgb(255, 255, 255), TexId.SOLID, 0);
+      mb.addSegmentCylinder(
+        [ex + fx * 0.12 - rx * 0.48 * side, eyeY + 0.72, ez + fz * 0.12 - rz * 0.48 * side],
+        [ex + fx * 0.02 + rx * 0.52 * side, eyeY + 0.82, ez + fz * 0.02 + rz * 0.52 * side],
+        0.18,
+        0.14,
+        5,
+        style.hair,
+        TexId.SOLID,
+        0,
+        false,
+        false
+      );
     }
 
     if (style.hasBeard) {
-      const beardMain = style.isCharred ? rgb(26, 26, 30) : rgb(250, 252, 255);
-      const beardTip = style.isCharred ? rgb(28, 28, 32) : rgb(252, 254, 255);
-      const mustacheCol = style.isCharred ? rgb(30, 30, 34) : rgb(255, 255, 255);
-      mb.addSphere(cx + fx * 2.35, headY - 1.65, cz + fz * 2.35, 3.25, 2.75, 2.95, 10, 12, beardMain, TexId.SNOW, 0.65);
-      mb.addSphere(cx + fx * 3.1, headY - 2.9, cz + fz * 3.1, 2.1, 1.8, 2.1, 8, 10, beardTip, TexId.SNOW, 0.55);
-      mb.addSphere(cx + fx * 3.45 + rx * 0.95, headY - 0.65, cz + fz * 3.45 + rz * 0.95, 1.1, 0.65, 1.1, 6, 8, mustacheCol, TexId.SNOW, 0.35);
-      mb.addSphere(cx + fx * 3.45 - rx * 0.95, headY - 0.65, cz + fz * 3.45 - rz * 0.95, 1.1, 0.65, 1.1, 6, 8, mustacheCol, TexId.SNOW, 0.35);
+      const beardMain = style.isCharred ? rgb(26, 26, 30) : lightenColor(style.hair, 0.08);
+      const mustacheCol = style.isCharred ? rgb(30, 30, 34) : style.hair;
+      mb.addSegmentCylinder(
+        [cx + fx * 1.92, headY - 1.22, cz + fz * 1.92],
+        [cx + fx * 2.1, headY - 3.65, cz + fz * 2.1],
+        1.25,
+        0.38,
+        7,
+        beardMain,
+        TexId.VELVET_FUR,
+        0.34
+      );
+      for (const side of [1, -1] as const) {
+        mb.addSegmentCylinder(
+          [cx + fx * 2.28, headY - 0.62, cz + fz * 2.28],
+          [cx + fx * 1.85 + rx * side * 1.35, headY - 0.72, cz + fz * 1.85 + rz * side * 1.35],
+          0.38,
+          0.22,
+          5,
+          mustacheCol,
+          TexId.VELVET_FUR,
+          0.2,
+          false,
+          false
+        );
+      }
     }
 
     if (style.hat) {
       const hatColor = style.isCharred ? rgb(22, 22, 26) : style.hat;
       const pomColor = style.isCharred ? rgb(32, 32, 36) : rgb(252, 254, 255);
-      mb.addTorus(cx, headY + 2.25, cz, 3.35, 0.85, 14, 8, 'y', style.trim, TexId.VELVET_FUR, 0.55);
-      mb.addCylinder(cx - fx * 0.3, headY + 2.6, cz - fz * 0.3, 3.35, 2.3, 3.2, 12, hatColor, coatTex, 0.7);
-      mb.addCone(cx - fx * 1.15, headY + 5.4, cz - fz * 1.15, 2.35, 4.2, 12, hatColor, coatTex, 0.7);
-      mb.addSphere(cx - fx * 2.1, headY + 9.2 + bob * 0.3, cz - fz * 2.1, 1.55, 1.55, 1.55, 8, 10, pomColor, TexId.VELVET_FUR, 0.6);
+      // Knit/fur winter cap brim + 2-segment curved hat crown + pom-pom
+      mb.addTorus(cx - fx * 0.15, headY + 1.62, cz - fz * 0.15, 2.34, 0.5, 8, 4, 'y', style.trim, TexId.VELVET_FUR, 0.38);
+      const h0: [number, number, number] = [cx - fx * 0.2, headY + 1.75, cz - fz * 0.2];
+      const h1: [number, number, number] = [cx - fx * 0.95, headY + 3.75, cz - fz * 0.95];
+      const h2: [number, number, number] = [cx - fx * 2.35, headY + 4.35 + bob * 0.22, cz - fz * 2.35];
+      mb.addSegmentCylinder(h0, h1, 2.28, 1.55, 8, hatColor, coatTex, 0.45, true, false);
+      mb.addSegmentCylinder(h1, h2, 1.55, 0.45, 7, hatColor, coatTex, 0.45, false, true);
+      mb.addSphere(h2[0], h2[1], h2[2], 0.92, 0.92, 0.92, 4, 6, pomColor, TexId.VELVET_FUR, 0.38);
     } else {
-      mb.addSphere(cx - fx * 0.2, headY + 1.15, cz - fz * 0.2, 3.95, 3.05, 3.95, 10, 14, style.hair, TexId.SOLID, 0.7);
-      mb.addSphere(cx + fx * 1.8, headY + 2.15, cz + fz * 1.8, 3.1, 1.45, 3.3, 8, 10, style.hair, TexId.SOLID, 0.5);
-      mb.addSphere(cx - fx * 2.6, headY - 0.2, cz - fz * 2.6, 2.4, 2.4, 2.4, 8, 10, style.hair, TexId.SOLID, 0.55);
+      // Stylized layered Zelda hair: sculpted crown + swept bangs + back volume
+      const hairHighlight = style.isCharred ? rgb(18, 18, 22) : lightenColor(style.hair, 0.06);
+      mb.addOrientedEllipsoid(cx - fx * 0.24, headY + 0.92, cz - fz * 0.24, 2.74, 2.15, 2.66, yaw, -0.1, 5, 8, style.hair, TexId.SOLID, 0.45);
+      mb.addOrientedEllipsoid(cx + fx * 1.18, headY + 1.65, cz + fz * 1.18, 1.85, 0.92, 2.15, yaw, 0.22, 4, 6, hairHighlight, TexId.SOLID, 0.35);
+      mb.addOrientedEllipsoid(cx - fx * 1.65, headY - 0.15, cz - fz * 1.65, 1.75, 2.05, 2.1, yaw, 0.18, 4, 6, style.hair, TexId.SOLID, 0.4);
     }
   }
 
