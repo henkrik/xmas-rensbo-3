@@ -9678,7 +9678,7 @@
     ctx.restore();
   }
 
-  // src/rendering/textures3d.ts
+  // src/rendering/textures/atlasCore.ts
   var ATLAS_COLS = 4;
   var ATLAS_ROWS = 6;
   var TILE_RES = 256;
@@ -9801,26 +9801,22 @@
       }
     }
   }
-  var cachedAtlas = null;
-  function getProceduralTextureAtlas() {
-    if (cachedAtlas) {
-      return cachedAtlas;
-    }
+  function bakeMaterialTiles(materials) {
     const data = new Uint8Array(ATLAS_WIDTH * ATLAS_HEIGHT * 4);
     const normalData = new Uint8Array(ATLAS_WIDTH * ATLAS_HEIGHT * 4);
     const materialData = new Uint8Array(ATLAS_WIDTH * ATLAS_HEIGHT * 4);
     const heightField = new Float32Array(TILE_RES * TILE_RES);
-    const setTile = (tileId, normalStrength, fn) => {
+    for (const mat of materials) {
       for (let y = 0; y < TILE_RES; y++) {
         const v = y / TILE_RES;
         for (let x = 0; x < TILE_RES; x++) {
           const u = x / TILE_RES;
-          const p = fn(x, y, u, v);
+          const p = mat.evalPixel(x, y, u, v);
           heightField[y * TILE_RES + x] = p.h;
-          writePixelToAtlas(data, tileId, x, y, p.r, p.g, p.b, p.a ?? 255);
+          writePixelToAtlas(data, mat.id, x, y, p.r, p.g, p.b, p.a ?? 255);
           writePixelToAtlas(
             materialData,
-            tileId,
+            mat.id,
             x,
             y,
             p.rough * 255,
@@ -9830,595 +9826,9 @@
           );
         }
       }
-      bakeTileNormals(normalData, tileId, heightField, normalStrength);
-    };
-    setTile(TexId.SOLID, 0.35, (_x, _y, u, v) => {
-      const micro = periodicFbm(u, v, 8, 3, 10) * 0.04;
-      return {
-        r: 255,
-        g: 255,
-        b: 255,
-        h: micro,
-        rough: 0.56,
-        metal: 0,
-        ao: 0.96 + micro * 0.5,
-        emissive: 0
-      };
-    });
-    setTile(TexId.SNOW, 0.6, (x, y, u, v) => {
-      const drift = Math.sin(u * Math.PI * 2 + Math.sin(v * Math.PI * 2) * 0.85) * 0.25 + periodicFbm(u, v, 4, 4, 101) * 0.55;
-      const fine = periodicFbm(u, v, 16, 2, 107) * 0.2;
-      const h = drift + fine;
-      const grain = hash2d(x, y, 109) > 0.985 ? 10 : 0;
-      const shadowTint = smoothstep(0.25, 0.72, h);
-      return {
-        r: 226 + shadowTint * 29 + grain,
-        g: 236 + shadowTint * 19 + grain,
-        b: 252 + shadowTint * 3,
-        h,
-        rough: 0.38 + (1 - shadowTint) * 0.14,
-        metal: 0,
-        ao: 0.88 + shadowTint * 0.12,
-        emissive: 0
-      };
-    });
-    setTile(TexId.GRAVEL, 0.95, (_x, _y, u, v) => {
-      const fbmCoarse = periodicFbm(u, v, 8, 3, 202);
-      const fbmFine = periodicFbm(u, v, 32, 3, 219);
-      const fbmFrost = periodicFbm(u, v, 4, 3, 233);
-      const grit = periodicNoise(u * 64, v * 64, 64, 241);
-      const h = fbmCoarse * 0.45 + fbmFine * 0.35 + grit * 0.2;
-      const frostMask = smoothstep(0.54, 0.78, fbmFrost) * 0.65;
-      const stoneShade = 132 + fbmCoarse * 48 + fbmFine * 26 + (grit - 0.5) * 28;
-      const r = stoneShade * (1 - frostMask) + 216 * frostMask;
-      const g2 = (stoneShade + 4) * (1 - frostMask) + 226 * frostMask;
-      const b = (stoneShade + 14) * (1 - frostMask) + 244 * frostMask;
-      return {
-        r,
-        g: g2,
-        b,
-        h,
-        rough: 0.68 - frostMask * 0.22,
-        metal: 0,
-        ao: 0.76 + fbmCoarse * 0.24,
-        emissive: 0
-      };
-    });
-    setTile(TexId.HOUSE_SIDING, 2.4, (_x, _y, u, v) => {
-      const planks = 8;
-      const py = v * planks % 1;
-      const plankIdx = Math.floor(v * planks);
-      const grain = periodicFbm(u * 2.5 + plankIdx * 0.17, v * 0.5, 8, 3, 303);
-      const lapShadow = smoothstep(0, 0.14, py);
-      const bevelEdge = smoothstep(0.92, 1, py);
-      const h = py * 0.68 + grain * 0.12 - bevelEdge * 0.2;
-      const val = 205 + lapShadow * 36 + grain * 14 - bevelEdge * 22;
-      return {
-        r: val,
-        g: val,
-        b: val - 2,
-        h,
-        rough: 0.44 + (1 - lapShadow) * 0.16,
-        metal: 0,
-        ao: 0.68 + lapShadow * 0.32,
-        emissive: 0
-      };
-    });
-    setTile(TexId.ROOF_SLATE, 2.7, (_x, _y, u, v) => {
-      const rows = 8;
-      const cols = 4;
-      const row = Math.floor(v * rows);
-      const ry = v * rows % 1;
-      const uShift = (u * cols + row % 2 * 0.5) % cols;
-      const col = Math.floor(uShift);
-      const rx = uShift - col;
-      const seamX = Math.min(rx, 1 - rx);
-      const tileRand = hash2d(col, row, 404);
-      const noise = periodicFbm(u, v, 12, 3, 409);
-      const isGap = ry < 0.08 || seamX < 0.035;
-      const frostLip = smoothstep(0.76, 0.96, ry) * (0.4 + 0.6 * noise);
-      const h = isGap ? 0.05 : 0.25 + ry * 0.55 + noise * 0.15 + frostLip * 0.12;
-      const base = 185 + (tileRand - 0.5) * 32 + noise * 18;
-      const shade = isGap ? 118 : base + frostLip * 55;
-      return {
-        r: shade,
-        g: shade + 5 + frostLip * 8,
-        b: shade + 16 + frostLip * 14,
-        h,
-        rough: isGap ? 0.82 : 0.38 - frostLip * 0.12,
-        metal: 0,
-        ao: isGap ? 0.45 : 0.78 + ry * 0.22,
-        emissive: 0
-      };
-    });
-    setTile(TexId.LOG_WALL, 3.2, (_x, _y, u, v) => {
-      const logs = 6;
-      const logIdx = Math.floor(v * logs);
-      const ly = v * logs % 1;
-      const cy = (ly - 0.5) * 2;
-      const cyl = Math.sqrt(Math.max(0, 1 - cy * cy));
-      const grain = Math.sin(u * Math.PI * 6 + logIdx * 2.1 + periodicFbm(u, v, 8, 3, 505) * 3.5);
-      const isChink = ly < 0.06 || ly > 0.94;
-      const h = isChink ? 0.06 : 0.2 + cyl * 0.72 + grain * 0.04;
-      const vCol = isChink ? 128 : 178 + cyl * 62 + grain * 10;
-      return {
-        r: vCol,
-        g: vCol * 0.95,
-        b: vCol * 0.88,
-        h,
-        rough: isChink ? 0.88 : 0.62 - cyl * 0.12,
-        metal: 0,
-        ao: isChink ? 0.44 : 0.68 + cyl * 0.32,
-        emissive: 0
-      };
-    });
-    setTile(TexId.BRICK_RED, 2.9, (_x, _y, u, v) => {
-      const rows = 8;
-      const cols = 4;
-      const row = Math.floor(v * rows);
-      const ry = v * rows % 1;
-      const uShift = (u * cols + row % 2 * 0.5) % cols;
-      const col = Math.floor(uShift);
-      const rx = uShift - col;
-      const isMortar = ry < 0.12 || rx < 0.06;
-      const grain = periodicFbm(u, v, 16, 3, 606);
-      if (isMortar) {
-        return {
-          r: 204 + grain * 18,
-          g: 198 + grain * 18,
-          b: 188 + grain * 16,
-          h: 0.12 + grain * 0.08,
-          rough: 0.9,
-          metal: 0,
-          ao: 0.58,
-          emissive: 0
-        };
-      }
-      const bx = smoothstep(0.06, 0.14, rx) * (1 - smoothstep(0.92, 1, rx));
-      const by = smoothstep(0.12, 0.22, ry) * (1 - smoothstep(0.9, 1, ry));
-      const bevel = Math.min(bx, by);
-      const rnd = hash2d(col, row, 613);
-      const h = 0.32 + bevel * 0.45 + grain * 0.14;
-      const shade = 192 + rnd * 46 + grain * 18;
-      return {
-        r: shade,
-        g: shade * 0.82,
-        b: shade * 0.76,
-        h,
-        rough: 0.72 + (1 - bevel) * 0.14,
-        metal: 0,
-        ao: 0.72 + bevel * 0.28,
-        emissive: 0
-      };
-    });
-    setTile(TexId.BLUE_SIDING, 2.4, (_x, _y, u, v) => {
-      const boards = 8;
-      const bx = u * boards % 1;
-      const bIdx = Math.floor(u * boards);
-      const grain = periodicFbm(u * 0.5, v * 2.5 + bIdx * 0.23, 8, 3, 707);
-      const isBatten = bx < 0.22;
-      const battenProfile = isBatten ? Math.sin(bx / 0.22 * Math.PI) : 0;
-      const h = isBatten ? 0.55 + battenProfile * 0.35 : 0.22 + grain * 0.1;
-      const shade = isBatten ? 228 + battenProfile * 24 : 216 + grain * 18;
-      return {
-        r: shade,
-        g: shade,
-        b: shade,
-        h,
-        rough: 0.45,
-        metal: 0,
-        ao: isBatten ? 0.85 + battenProfile * 0.15 : bx < 0.28 || bx > 0.94 ? 0.65 : 0.95,
-        emissive: 0
-      };
-    });
-    setTile(TexId.WOOD_FLOOR, 1.9, (_x, _y, u, v) => {
-      const planksY = 8;
-      const row = Math.floor(v * planksY);
-      const ry = v * planksY % 1;
-      const uShift = (u * 2 + row % 2 * 0.5) % 2;
-      const col = Math.floor(uShift);
-      const rx = uShift - col;
-      const isSeam = ry < 0.05 || rx < 0.025;
-      const toneRnd = hash2d(col, row, 808);
-      const woodWave = Math.sin(
-        Math.hypot((rx - 0.5) * 1.8, (ry - 0.5) * 4.5) * 16 + periodicFbm(u * 2, v * 4, 8, 3, 811) * 4
-      );
-      if (isSeam) {
-        return {
-          r: 132,
-          g: 112,
-          b: 92,
-          h: 0.06,
-          rough: 0.82,
-          metal: 0,
-          ao: 0.45,
-          emissive: 0
-        };
-      }
-      const h = 0.4 + woodWave * 0.04;
-      const base = 224 + (toneRnd - 0.5) * 24 + woodWave * 8;
-      return {
-        r: base,
-        g: base * 0.96,
-        b: base * 0.9,
-        h,
-        rough: 0.24 + Math.abs(woodWave) * 0.08,
-        metal: 0,
-        ao: 0.92,
-        emissive: 0
-      };
-    });
-    setTile(TexId.STONE_FLOOR, 2.5, (_x, _y, u, v) => {
-      const n = 4;
-      const gx = u * n;
-      const gy = v * n;
-      const col = Math.floor(gx);
-      const row = Math.floor(gy);
-      const tx = gx - col;
-      const ty = gy - row;
-      const isGrout = tx < 0.06 || ty < 0.06;
-      const marble = periodicFbm(u, v, 8, 4, 909);
-      if (isGrout) {
-        return {
-          r: 136,
-          g: 134,
-          b: 130,
-          h: 0.1,
-          rough: 0.88,
-          metal: 0,
-          ao: 0.52,
-          emissive: 0
-        };
-      }
-      const bx = smoothstep(0.06, 0.14, tx) * (1 - smoothstep(0.92, 1, tx));
-      const by = smoothstep(0.06, 0.14, ty) * (1 - smoothstep(0.92, 1, ty));
-      const bevel = Math.min(bx, by);
-      const checker = (row + col) % 2 === 0 ? 236 : 218;
-      const shade = checker + (marble - 0.5) * 24;
-      return {
-        r: shade,
-        g: shade,
-        b: shade + 3,
-        h: 0.3 + bevel * 0.42 + marble * 0.15,
-        rough: 0.46 + (1 - bevel) * 0.18,
-        metal: 0,
-        ao: 0.72 + bevel * 0.28,
-        emissive: 0
-      };
-    });
-    setTile(TexId.BATHROOM_TILE, 2.2, (_x, _y, u, v) => {
-      const n = 8;
-      const tx = u * n % 1;
-      const ty = v * n % 1;
-      const isGrout = tx < 0.07 || ty < 0.07;
-      if (isGrout) {
-        return {
-          r: 178,
-          g: 198,
-          b: 208,
-          h: 0.1,
-          rough: 0.75,
-          metal: 0,
-          ao: 0.62,
-          emissive: 0
-        };
-      }
-      const bx = smoothstep(0.07, 0.16, tx) * (1 - smoothstep(0.9, 1, tx));
-      const by = smoothstep(0.07, 0.16, ty) * (1 - smoothstep(0.9, 1, ty));
-      const dome = Math.min(bx, by);
-      return {
-        r: 234 + dome * 12,
-        g: 245 + dome * 8,
-        b: 252,
-        h: 0.45 + dome * 0.38,
-        rough: 0.12 + (1 - dome) * 0.12,
-        metal: 0,
-        ao: 0.85 + dome * 0.15,
-        emissive: 0
-      };
-    });
-    setTile(TexId.INTERIOR_WALL, 1.6, (_x, _y, u, v) => {
-      const stripe = Math.floor(u * 8) % 2 === 0 ? 1 : 0;
-      const motif = Math.sin(u * Math.PI * 16) * Math.cos(v * Math.PI * 10) * 0.5 + 0.5;
-      const trim = v < 0.05 || v > 0.95 ? 1 : 0;
-      const h = 0.35 + motif * 0.28 + trim * 0.2;
-      const base = trim ? v < 0.018 || v > 0.982 ? 196 : 250 : 236 + stripe * 8 + motif * 10;
-      return {
-        r: base,
-        g: base - 2,
-        b: base - 6,
-        h,
-        rough: 0.52 - motif * 0.14,
-        metal: trim ? 0.12 : 0,
-        ao: 0.92 + motif * 0.08,
-        emissive: 0
-      };
-    });
-    setTile(TexId.PINE_FOLIAGE, 2.6, (_x, _y, u, v) => {
-      const rows = 5;
-      const row = Math.floor(v * rows);
-      const ry = v * rows % 1;
-      const ox = (u * 4 + row % 2 * 0.5) % 1;
-      const dx = (ox - 0.5) * 2;
-      const scallop = 0.78 - dx * dx * 0.36;
-      const needle = Math.sin(Math.atan2(ry, dx) * 22) * 0.5 + 0.5;
-      const isUnderShadow = ry > scallop && ry < scallop + 0.12;
-      const isSnowTip = ry > scallop - 0.16 && ry <= scallop;
-      const h = isUnderShadow ? 0.1 : 0.35 + (1 - ry) * 0.4 + needle * 0.14 + (isSnowTip ? 0.12 : 0);
-      const shade = isUnderShadow ? 148 : isSnowTip ? 250 : 216 + needle * 22;
-      return {
-        r: shade,
-        g: shade,
-        b: shade + (isSnowTip ? 5 : 0),
-        h,
-        rough: isSnowTip ? 0.42 : 0.68,
-        metal: 0,
-        ao: isUnderShadow ? 0.42 : 0.85 + needle * 0.15,
-        emissive: 0
-      };
-    });
-    setTile(TexId.WOOD_GRAIN, 0.9, (_x, _y, u, v) => {
-      const fbm = periodicFbm(u * 0.5, v * 2, 8, 3, 1313);
-      const streak = Math.sin((v * 14 + fbm * 2.6) * Math.PI);
-      const fine = periodicFbm(u, v * 4, 16, 2, 1321);
-      const h = 0.45 + streak * 0.12 + fine * 0.1;
-      const val = 224 + streak * 14 + (fine - 0.5) * 18;
-      return {
-        r: val,
-        g: val * 0.95,
-        b: val * 0.88,
-        h,
-        rough: 0.34 + (0.5 - streak * 0.5) * 0.14,
-        metal: 0,
-        ao: 0.9 + streak * 0.08,
-        emissive: 0
-      };
-    });
-    setTile(TexId.BIRCH_BARK, 2.3, (_x, _y, u, v) => {
-      const band = Math.floor(v * 24);
-      const bv = v * 24 % 1;
-      const col = Math.floor(u * 7);
-      const rnd = hash2d(col, band, 1414);
-      const noise = periodicFbm(u, v, 12, 3, 1419);
-      const isKnot = rnd > 0.74 && bv > 0.22 && bv < 0.78;
-      const h = isKnot ? 0.18 : 0.52 + noise * 0.18;
-      const val = isKnot ? 88 : 242 - Math.sin(u * Math.PI * 6) * 8 + noise * 10;
-      return {
-        r: val,
-        g: val,
-        b: val,
-        h,
-        rough: isKnot ? 0.86 : 0.64,
-        metal: 0,
-        ao: isKnot ? 0.58 : 0.95,
-        emissive: 0
-      };
-    });
-    setTile(TexId.FABRIC, 0.95, (x, y, u, v) => {
-      const ux = u * 4 % 1 - 0.5;
-      const vy = v * 4 % 1 - 0.5;
-      const d = (Math.abs(ux) + Math.abs(vy)) * 2;
-      const puff = Math.cos(Math.min(1, d) * Math.PI * 0.5);
-      const weave = (x + y) % 4 === 0 ? -0.04 : 0.02;
-      const shade = 218 + puff * 28 + weave * 80;
-      return {
-        r: shade,
-        g: shade,
-        b: shade,
-        h: 0.25 + puff * 0.55 + weave,
-        rough: 0.82 - puff * 0.1,
-        metal: 0,
-        ao: 0.62 + puff * 0.38,
-        emissive: 0
-      };
-    });
-    setTile(TexId.WINDOW_GLOW, 2.2, (_x, _y, u, v) => {
-      const isFrame = u < 0.07 || u > 0.93 || v < 0.07 || v > 0.93;
-      const isMullion = Math.abs(u - 0.5) < 0.032 || Math.abs(v - 0.5) < 0.032;
-      if (isFrame || isMullion) {
-        return {
-          r: 72,
-          g: 50,
-          b: 36,
-          h: 0.78,
-          rough: 0.48,
-          metal: 0,
-          ao: 0.82,
-          emissive: 0
-        };
-      }
-      const dist = Math.hypot(u - 0.5, v - 0.5) / 0.6;
-      const warmth = Math.max(0.35, 1 - dist * 0.45);
-      const frostCorner = smoothstep(0.6, 1, dist) * 0.25;
-      return {
-        r: 255,
-        g: 215 * warmth + 36,
-        b: 120 * warmth + frostCorner * 110,
-        h: 0.25,
-        rough: 0.14,
-        metal: 0,
-        ao: 1,
-        emissive: 0.82 * warmth + 0.18
-      };
-    });
-    const bookColors = [
-      [186, 46, 42],
-      [42, 108, 172],
-      [48, 138, 78],
-      [206, 150, 44],
-      [126, 72, 154],
-      [174, 86, 52]
-    ];
-    setTile(TexId.BOOKSHELF, 2.5, (x, _y, u, v) => {
-      const shelfRow = Math.floor(v * 4);
-      const sy = v * 4 % 1 * 64;
-      if (sy >= 54 || u < 0.04 || u > 0.96) {
-        const bevel = sy === 54 ? 176 : 142;
-        return {
-          r: bevel,
-          g: bevel * 0.66,
-          b: bevel * 0.4,
-          h: 0.82,
-          rough: 0.42,
-          metal: 0,
-          ao: 0.85,
-          emissive: 0
-        };
-      }
-      const bookIdx = Math.floor(x / 22) + shelfRow * 11;
-      const bx = x % 22;
-      const topHeight = 6 + Math.floor(hash2d(bookIdx, shelfRow, 17) * 10);
-      if (sy < topHeight) {
-        return { r: 34, g: 22, b: 16, h: 0.1, rough: 0.9, metal: 0, ao: 0.35, emissive: 0 };
-      }
-      if (bx <= 1 || bx >= 21) {
-        return { r: 32, g: 20, b: 14, h: 0.25, rough: 0.85, metal: 0, ao: 0.48, emissive: 0 };
-      }
-      const spineArc = Math.sin(bx / 22 * Math.PI);
-      const isGold = Math.abs(sy - (topHeight + 5.5)) < 1.3 || Math.abs(sy - 46.5) < 1.3;
-      if (isGold) {
-        return {
-          r: 250,
-          g: 214,
-          b: 98,
-          h: 0.56 + spineArc * 0.22,
-          rough: 0.22,
-          metal: 0.88,
-          ao: 0.95,
-          emissive: 0
-        };
-      }
-      const [br, bg, bb] = bookColors[bookIdx % bookColors.length];
-      return {
-        r: br + spineArc * 18,
-        g: bg + spineArc * 18,
-        b: bb + spineArc * 18,
-        h: 0.45 + spineArc * 0.25,
-        rough: 0.52,
-        metal: 0,
-        ao: 0.72 + spineArc * 0.28,
-        emissive: 0
-      };
-    });
-    setTile(TexId.CHESSBOARD, 1.4, (_x, _y, u, v) => {
-      const cx = Math.floor(u * 8);
-      const cy = Math.floor(v * 8);
-      const tx = u * 8 % 1;
-      const ty = v * 8 % 1;
-      const isLight = (cx + cy) % 2 === 0;
-      const seam = tx < 0.04 || ty < 0.04;
-      const grain = Math.sin(u * 64 + cy) * 5;
-      if (isLight) {
-        return {
-          r: 244 + grain,
-          g: 232 + grain,
-          b: 204 + grain,
-          h: seam ? 0.35 : 0.5,
-          rough: 0.26,
-          metal: 0,
-          ao: seam ? 0.75 : 0.96,
-          emissive: 0
-        };
-      }
-      return {
-        r: 86 + grain,
-        g: 50 + grain,
-        b: 30 + grain,
-        h: seam ? 0.35 : 0.48,
-        rough: 0.26,
-        metal: 0,
-        ao: seam ? 0.75 : 0.96,
-        emissive: 0
-      };
-    });
-    setTile(TexId.GIFT_WRAP, 2, (_x, _y, u, v) => {
-      const dx = Math.abs(u - 0.5);
-      const dy = Math.abs(v - 0.5);
-      const isRibbon = dx < 0.086 || dy < 0.086;
-      if (isRibbon) {
-        const isEdge = Math.abs(dx - 0.078) < 8e-3 || Math.abs(dy - 0.078) < 8e-3;
-        return {
-          r: 255,
-          g: isEdge ? 198 : 232,
-          b: isEdge ? 46 : 104,
-          h: 0.72,
-          rough: 0.2,
-          metal: 0.85,
-          ao: 0.98,
-          emissive: 0
-        };
-      }
-      const wave = Math.sin((u + v) * Math.PI * 10);
-      const stripe = wave > 0 ? 250 : 220;
-      return {
-        r: stripe,
-        g: stripe,
-        b: stripe,
-        h: 0.35 + wave * 0.05,
-        rough: 0.32,
-        metal: 0.12,
-        ao: 0.96,
-        emissive: 0
-      };
-    });
-    setTile(TexId.EMISSIVE_GLOW, 0.4, (_x, _y, u, v) => {
-      const dist = Math.hypot(u - 0.5, v - 0.5) * 1.4;
-      const core = Math.max(0.4, 1 - dist * 0.35);
-      return {
-        r: 255,
-        g: 255,
-        b: 255,
-        h: core * 0.5,
-        rough: 0.18,
-        metal: 0,
-        ao: 1,
-        emissive: 0.88 + core * 0.12
-      };
-    });
-    setTile(TexId.METAL_BRUSHED, 1.3, (_x, _y, u, v) => {
-      const brush = periodicFbm(u * 0.4, v * 4, 16, 3, 2121);
-      const sheen = 228 + (brush - 0.5) * 32;
-      return {
-        r: sheen,
-        g: sheen,
-        b: sheen + 4,
-        h: 0.5 + brush * 0.12,
-        rough: 0.2 + brush * 0.12,
-        metal: 0.9,
-        ao: 0.92 + brush * 0.08,
-        emissive: 0
-      };
-    });
-    setTile(TexId.ICE_CRYSTAL, 2.2, (_x, _y, u, v) => {
-      const facet = periodicFbm(u, v, 8, 4, 2222);
-      const streak = Math.sin((u * 3 + v * 5) * Math.PI + facet * 4) * 0.5 + 0.5;
-      return {
-        r: 215 + streak * 35,
-        g: 238 + streak * 17,
-        b: 255,
-        h: 0.4 + facet * 0.35 + streak * 0.15,
-        rough: 0.08 + (1 - streak) * 0.1,
-        metal: 0.06,
-        ao: 0.95,
-        emissive: 0.06 * streak
-      };
-    });
-    setTile(TexId.VELVET_FUR, 0.45, (_x, _y, u, v) => {
-      const pile = periodicFbm(u, v, 16, 4, 2323);
-      const tuft = periodicFbm(u, v, 6, 3, 2329);
-      const shade = 222 + pile * 24 + tuft * 10;
-      return {
-        r: shade,
-        g: shade,
-        b: shade,
-        h: 0.35 + pile * 0.4 + tuft * 0.25,
-        rough: 0.84 - pile * 0.12,
-        metal: 0,
-        ao: 0.72 + tuft * 0.28,
-        emissive: 0
-      };
-    });
-    cachedAtlas = {
+      bakeTileNormals(normalData, mat.id, heightField, mat.normalStrength);
+    }
+    return {
       width: ATLAS_WIDTH,
       height: ATLAS_HEIGHT,
       tileCount: TILE_COUNT,
@@ -10426,7 +9836,6 @@
       normalData,
       materialData
     };
-    return cachedAtlas;
   }
   function extractAtlasLayerMipChain(atlasBuffer, tileCount = TILE_COUNT, renormalizeNormals = false) {
     const levels = [];
@@ -10488,7 +9897,772 @@
     return levels;
   }
 
-  // src/rendering/models3d.ts
+  // src/rendering/textures/materials/bathroomTile.ts
+  var bathroomTileMaterial = {
+    id: TexId.BATHROOM_TILE,
+    normalStrength: 2.2,
+    evalPixel: (_x, _y, u, v) => {
+      const n = 8;
+      const tx = u * n % 1;
+      const ty = v * n % 1;
+      const isGrout = tx < 0.07 || ty < 0.07;
+      if (isGrout) {
+        return {
+          r: 178,
+          g: 198,
+          b: 208,
+          h: 0.1,
+          rough: 0.75,
+          metal: 0,
+          ao: 0.62,
+          emissive: 0
+        };
+      }
+      const bx = smoothstep(0.07, 0.16, tx) * (1 - smoothstep(0.9, 1, tx));
+      const by = smoothstep(0.07, 0.16, ty) * (1 - smoothstep(0.9, 1, ty));
+      const dome = Math.min(bx, by);
+      return {
+        r: 234 + dome * 12,
+        g: 245 + dome * 8,
+        b: 252,
+        h: 0.45 + dome * 0.38,
+        rough: 0.12 + (1 - dome) * 0.12,
+        metal: 0,
+        ao: 0.85 + dome * 0.15,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/birchBark.ts
+  var birchBarkMaterial = {
+    id: TexId.BIRCH_BARK,
+    normalStrength: 2.3,
+    evalPixel: (_x, _y, u, v) => {
+      const band = Math.floor(v * 24);
+      const bv = v * 24 % 1;
+      const col = Math.floor(u * 7);
+      const rnd = hash2d(col, band, 1414);
+      const noise = periodicFbm(u, v, 12, 3, 1419);
+      const isKnot = rnd > 0.74 && bv > 0.22 && bv < 0.78;
+      const h = isKnot ? 0.18 : 0.52 + noise * 0.18;
+      const val = isKnot ? 88 : 242 - Math.sin(u * Math.PI * 6) * 8 + noise * 10;
+      return {
+        r: val,
+        g: val,
+        b: val,
+        h,
+        rough: isKnot ? 0.86 : 0.64,
+        metal: 0,
+        ao: isKnot ? 0.58 : 0.95,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/blueSiding.ts
+  var blueSidingMaterial = {
+    id: TexId.BLUE_SIDING,
+    normalStrength: 2.4,
+    evalPixel: (_x, _y, u, v) => {
+      const boards = 8;
+      const bx = u * boards % 1;
+      const bIdx = Math.floor(u * boards);
+      const grain = periodicFbm(u * 0.5, v * 2.5 + bIdx * 0.23, 8, 3, 707);
+      const isBatten = bx < 0.22;
+      const battenProfile = isBatten ? Math.sin(bx / 0.22 * Math.PI) : 0;
+      const h = isBatten ? 0.55 + battenProfile * 0.35 : 0.22 + grain * 0.1;
+      const shade = isBatten ? 228 + battenProfile * 24 : 216 + grain * 18;
+      return {
+        r: shade,
+        g: shade,
+        b: shade,
+        h,
+        rough: 0.45,
+        metal: 0,
+        ao: isBatten ? 0.85 + battenProfile * 0.15 : bx < 0.28 || bx > 0.94 ? 0.65 : 0.95,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/bookshelf.ts
+  var BOOK_COLORS = [
+    [186, 46, 42],
+    [42, 108, 172],
+    [48, 138, 78],
+    [206, 150, 44],
+    [126, 72, 154],
+    [174, 86, 52]
+  ];
+  var bookshelfMaterial = {
+    id: TexId.BOOKSHELF,
+    normalStrength: 2.5,
+    evalPixel: (x, _y, u, v) => {
+      const shelfRow = Math.floor(v * 4);
+      const sy = v * 4 % 1 * 64;
+      if (sy >= 54 || u < 0.04 || u > 0.96) {
+        const bevel = sy === 54 ? 176 : 142;
+        return {
+          r: bevel,
+          g: bevel * 0.66,
+          b: bevel * 0.4,
+          h: 0.82,
+          rough: 0.42,
+          metal: 0,
+          ao: 0.85,
+          emissive: 0
+        };
+      }
+      const bookIdx = Math.floor(x / 22) + shelfRow * 11;
+      const bx = x % 22;
+      const topHeight = 6 + Math.floor(hash2d(bookIdx, shelfRow, 17) * 10);
+      if (sy < topHeight) {
+        return { r: 34, g: 22, b: 16, h: 0.1, rough: 0.9, metal: 0, ao: 0.35, emissive: 0 };
+      }
+      if (bx <= 1 || bx >= 21) {
+        return { r: 32, g: 20, b: 14, h: 0.25, rough: 0.85, metal: 0, ao: 0.48, emissive: 0 };
+      }
+      const spineArc = Math.sin(bx / 22 * Math.PI);
+      const isGold = Math.abs(sy - (topHeight + 5.5)) < 1.3 || Math.abs(sy - 46.5) < 1.3;
+      if (isGold) {
+        return {
+          r: 250,
+          g: 214,
+          b: 98,
+          h: 0.56 + spineArc * 0.22,
+          rough: 0.22,
+          metal: 0.88,
+          ao: 0.95,
+          emissive: 0
+        };
+      }
+      const [br, bg, bb] = BOOK_COLORS[bookIdx % BOOK_COLORS.length];
+      return {
+        r: br + spineArc * 18,
+        g: bg + spineArc * 18,
+        b: bb + spineArc * 18,
+        h: 0.45 + spineArc * 0.25,
+        rough: 0.52,
+        metal: 0,
+        ao: 0.72 + spineArc * 0.28,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/brickRed.ts
+  var brickRedMaterial = {
+    id: TexId.BRICK_RED,
+    normalStrength: 2.9,
+    evalPixel: (_x, _y, u, v) => {
+      const rows = 8;
+      const cols = 4;
+      const row = Math.floor(v * rows);
+      const ry = v * rows % 1;
+      const uShift = (u * cols + row % 2 * 0.5) % cols;
+      const col = Math.floor(uShift);
+      const rx = uShift - col;
+      const isMortar = ry < 0.12 || rx < 0.06;
+      const grain = periodicFbm(u, v, 16, 3, 606);
+      if (isMortar) {
+        return {
+          r: 204 + grain * 18,
+          g: 198 + grain * 18,
+          b: 188 + grain * 16,
+          h: 0.12 + grain * 0.08,
+          rough: 0.9,
+          metal: 0,
+          ao: 0.58,
+          emissive: 0
+        };
+      }
+      const bx = smoothstep(0.06, 0.14, rx) * (1 - smoothstep(0.92, 1, rx));
+      const by = smoothstep(0.12, 0.22, ry) * (1 - smoothstep(0.9, 1, ry));
+      const bevel = Math.min(bx, by);
+      const rnd = hash2d(col, row, 613);
+      const h = 0.32 + bevel * 0.45 + grain * 0.14;
+      const shade = 192 + rnd * 46 + grain * 18;
+      return {
+        r: shade,
+        g: shade * 0.82,
+        b: shade * 0.76,
+        h,
+        rough: 0.72 + (1 - bevel) * 0.14,
+        metal: 0,
+        ao: 0.72 + bevel * 0.28,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/chessboard.ts
+  var chessboardMaterial = {
+    id: TexId.CHESSBOARD,
+    normalStrength: 1.4,
+    evalPixel: (_x, _y, u, v) => {
+      const cx = Math.floor(u * 8);
+      const cy = Math.floor(v * 8);
+      const tx = u * 8 % 1;
+      const ty = v * 8 % 1;
+      const isLight = (cx + cy) % 2 === 0;
+      const seam = tx < 0.04 || ty < 0.04;
+      const grain = Math.sin(u * 64 + cy) * 5;
+      if (isLight) {
+        return {
+          r: 244 + grain,
+          g: 232 + grain,
+          b: 204 + grain,
+          h: seam ? 0.35 : 0.5,
+          rough: 0.26,
+          metal: 0,
+          ao: seam ? 0.75 : 0.96,
+          emissive: 0
+        };
+      }
+      return {
+        r: 86 + grain,
+        g: 50 + grain,
+        b: 30 + grain,
+        h: seam ? 0.35 : 0.48,
+        rough: 0.26,
+        metal: 0,
+        ao: seam ? 0.75 : 0.96,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/emissiveGlow.ts
+  var emissiveGlowMaterial = {
+    id: TexId.EMISSIVE_GLOW,
+    normalStrength: 0.4,
+    evalPixel: (_x, _y, u, v) => {
+      const dist = Math.hypot(u - 0.5, v - 0.5) * 1.4;
+      const core = Math.max(0.4, 1 - dist * 0.35);
+      return {
+        r: 255,
+        g: 255,
+        b: 255,
+        h: core * 0.5,
+        rough: 0.18,
+        metal: 0,
+        ao: 1,
+        emissive: 0.88 + core * 0.12
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/fabric.ts
+  var fabricMaterial = {
+    id: TexId.FABRIC,
+    normalStrength: 0.95,
+    evalPixel: (x, y, u, v) => {
+      const ux = u * 4 % 1 - 0.5;
+      const vy = v * 4 % 1 - 0.5;
+      const d = (Math.abs(ux) + Math.abs(vy)) * 2;
+      const puff = Math.cos(Math.min(1, d) * Math.PI * 0.5);
+      const weave = (x + y) % 4 === 0 ? -0.04 : 0.02;
+      const shade = 218 + puff * 28 + weave * 80;
+      return {
+        r: shade,
+        g: shade,
+        b: shade,
+        h: 0.25 + puff * 0.55 + weave,
+        rough: 0.82 - puff * 0.1,
+        metal: 0,
+        ao: 0.62 + puff * 0.38,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/giftWrap.ts
+  var giftWrapMaterial = {
+    id: TexId.GIFT_WRAP,
+    normalStrength: 2,
+    evalPixel: (_x, _y, u, v) => {
+      const dx = Math.abs(u - 0.5);
+      const dy = Math.abs(v - 0.5);
+      const isRibbon = dx < 0.086 || dy < 0.086;
+      if (isRibbon) {
+        const isEdge = Math.abs(dx - 0.078) < 8e-3 || Math.abs(dy - 0.078) < 8e-3;
+        return {
+          r: 255,
+          g: isEdge ? 198 : 232,
+          b: isEdge ? 46 : 104,
+          h: 0.72,
+          rough: 0.2,
+          metal: 0.85,
+          ao: 0.98,
+          emissive: 0
+        };
+      }
+      const wave = Math.sin((u + v) * Math.PI * 10);
+      const stripe = wave > 0 ? 250 : 220;
+      return {
+        r: stripe,
+        g: stripe,
+        b: stripe,
+        h: 0.35 + wave * 0.05,
+        rough: 0.32,
+        metal: 0.12,
+        ao: 0.96,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/gravel.ts
+  var gravelMaterial = {
+    id: TexId.GRAVEL,
+    normalStrength: 0.95,
+    evalPixel: (_x, _y, u, v) => {
+      const fbmCoarse = periodicFbm(u, v, 8, 3, 202);
+      const fbmFine = periodicFbm(u, v, 32, 3, 219);
+      const fbmFrost = periodicFbm(u, v, 4, 3, 233);
+      const grit = periodicNoise(u * 64, v * 64, 64, 241);
+      const h = fbmCoarse * 0.45 + fbmFine * 0.35 + grit * 0.2;
+      const frostMask = smoothstep(0.54, 0.78, fbmFrost) * 0.65;
+      const stoneShade = 132 + fbmCoarse * 48 + fbmFine * 26 + (grit - 0.5) * 28;
+      const r = stoneShade * (1 - frostMask) + 216 * frostMask;
+      const g2 = (stoneShade + 4) * (1 - frostMask) + 226 * frostMask;
+      const b = (stoneShade + 14) * (1 - frostMask) + 244 * frostMask;
+      return {
+        r,
+        g: g2,
+        b,
+        h,
+        rough: 0.68 - frostMask * 0.22,
+        metal: 0,
+        ao: 0.76 + fbmCoarse * 0.24,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/houseSiding.ts
+  var houseSidingMaterial = {
+    id: TexId.HOUSE_SIDING,
+    normalStrength: 2.4,
+    evalPixel: (_x, _y, u, v) => {
+      const planks = 8;
+      const py = v * planks % 1;
+      const plankIdx = Math.floor(v * planks);
+      const grain = periodicFbm(u * 2.5 + plankIdx * 0.17, v * 0.5, 8, 3, 303);
+      const lapShadow = smoothstep(0, 0.14, py);
+      const bevelEdge = smoothstep(0.92, 1, py);
+      const h = py * 0.68 + grain * 0.12 - bevelEdge * 0.2;
+      const val = 205 + lapShadow * 36 + grain * 14 - bevelEdge * 22;
+      return {
+        r: val,
+        g: val,
+        b: val - 2,
+        h,
+        rough: 0.44 + (1 - lapShadow) * 0.16,
+        metal: 0,
+        ao: 0.68 + lapShadow * 0.32,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/iceCrystal.ts
+  var iceCrystalMaterial = {
+    id: TexId.ICE_CRYSTAL,
+    normalStrength: 2.2,
+    evalPixel: (_x, _y, u, v) => {
+      const facet = periodicFbm(u, v, 8, 4, 2222);
+      const streak = Math.sin((u * 3 + v * 5) * Math.PI + facet * 4) * 0.5 + 0.5;
+      return {
+        r: 215 + streak * 35,
+        g: 238 + streak * 17,
+        b: 255,
+        h: 0.4 + facet * 0.35 + streak * 0.15,
+        rough: 0.08 + (1 - streak) * 0.1,
+        metal: 0.06,
+        ao: 0.95,
+        emissive: 0.06 * streak
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/interiorWall.ts
+  var interiorWallMaterial = {
+    id: TexId.INTERIOR_WALL,
+    normalStrength: 1.6,
+    evalPixel: (_x, _y, u, v) => {
+      const stripe = Math.floor(u * 8) % 2 === 0 ? 1 : 0;
+      const motif = Math.sin(u * Math.PI * 16) * Math.cos(v * Math.PI * 10) * 0.5 + 0.5;
+      const trim = v < 0.05 || v > 0.95 ? 1 : 0;
+      const h = 0.35 + motif * 0.28 + trim * 0.2;
+      const base = trim ? v < 0.018 || v > 0.982 ? 196 : 250 : 236 + stripe * 8 + motif * 10;
+      return {
+        r: base,
+        g: base - 2,
+        b: base - 6,
+        h,
+        rough: 0.52 - motif * 0.14,
+        metal: trim ? 0.12 : 0,
+        ao: 0.92 + motif * 0.08,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/logWall.ts
+  var logWallMaterial = {
+    id: TexId.LOG_WALL,
+    normalStrength: 3.2,
+    evalPixel: (_x, _y, u, v) => {
+      const logs = 6;
+      const logIdx = Math.floor(v * logs);
+      const ly = v * logs % 1;
+      const cy = (ly - 0.5) * 2;
+      const cyl = Math.sqrt(Math.max(0, 1 - cy * cy));
+      const grain = Math.sin(u * Math.PI * 6 + logIdx * 2.1 + periodicFbm(u, v, 8, 3, 505) * 3.5);
+      const isChink = ly < 0.06 || ly > 0.94;
+      const h = isChink ? 0.06 : 0.2 + cyl * 0.72 + grain * 0.04;
+      const vCol = isChink ? 128 : 178 + cyl * 62 + grain * 10;
+      return {
+        r: vCol,
+        g: vCol * 0.95,
+        b: vCol * 0.88,
+        h,
+        rough: isChink ? 0.88 : 0.62 - cyl * 0.12,
+        metal: 0,
+        ao: isChink ? 0.44 : 0.68 + cyl * 0.32,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/metalBrushed.ts
+  var metalBrushedMaterial = {
+    id: TexId.METAL_BRUSHED,
+    normalStrength: 1.3,
+    evalPixel: (_x, _y, u, v) => {
+      const brush = periodicFbm(u * 0.4, v * 4, 16, 3, 2121);
+      const sheen = 228 + (brush - 0.5) * 32;
+      return {
+        r: sheen,
+        g: sheen,
+        b: sheen + 4,
+        h: 0.5 + brush * 0.12,
+        rough: 0.2 + brush * 0.12,
+        metal: 0.9,
+        ao: 0.92 + brush * 0.08,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/pineFoliage.ts
+  var pineFoliageMaterial = {
+    id: TexId.PINE_FOLIAGE,
+    normalStrength: 2.6,
+    evalPixel: (_x, _y, u, v) => {
+      const rows = 5;
+      const row = Math.floor(v * rows);
+      const ry = v * rows % 1;
+      const ox = (u * 4 + row % 2 * 0.5) % 1;
+      const dx = (ox - 0.5) * 2;
+      const scallop = 0.78 - dx * dx * 0.36;
+      const needle = Math.sin(Math.atan2(ry, dx) * 22) * 0.5 + 0.5;
+      const isUnderShadow = ry > scallop && ry < scallop + 0.12;
+      const isSnowTip = ry > scallop - 0.16 && ry <= scallop;
+      const h = isUnderShadow ? 0.1 : 0.35 + (1 - ry) * 0.4 + needle * 0.14 + (isSnowTip ? 0.12 : 0);
+      const shade = isUnderShadow ? 148 : isSnowTip ? 250 : 216 + needle * 22;
+      return {
+        r: shade,
+        g: shade,
+        b: shade + (isSnowTip ? 5 : 0),
+        h,
+        rough: isSnowTip ? 0.42 : 0.68,
+        metal: 0,
+        ao: isUnderShadow ? 0.42 : 0.85 + needle * 0.15,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/roofSlate.ts
+  var roofSlateMaterial = {
+    id: TexId.ROOF_SLATE,
+    normalStrength: 2.7,
+    evalPixel: (_x, _y, u, v) => {
+      const rows = 8;
+      const cols = 4;
+      const row = Math.floor(v * rows);
+      const ry = v * rows % 1;
+      const uShift = (u * cols + row % 2 * 0.5) % cols;
+      const col = Math.floor(uShift);
+      const rx = uShift - col;
+      const seamX = Math.min(rx, 1 - rx);
+      const tileRand = hash2d(col, row, 404);
+      const noise = periodicFbm(u, v, 12, 3, 409);
+      const isGap = ry < 0.08 || seamX < 0.035;
+      const frostLip = smoothstep(0.76, 0.96, ry) * (0.4 + 0.6 * noise);
+      const h = isGap ? 0.05 : 0.25 + ry * 0.55 + noise * 0.15 + frostLip * 0.12;
+      const base = 185 + (tileRand - 0.5) * 32 + noise * 18;
+      const shade = isGap ? 118 : base + frostLip * 55;
+      return {
+        r: shade,
+        g: shade + 5 + frostLip * 8,
+        b: shade + 16 + frostLip * 14,
+        h,
+        rough: isGap ? 0.82 : 0.38 - frostLip * 0.12,
+        metal: 0,
+        ao: isGap ? 0.45 : 0.78 + ry * 0.22,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/snow.ts
+  var snowMaterial = {
+    id: TexId.SNOW,
+    normalStrength: 0.6,
+    evalPixel: (x, y, u, v) => {
+      const drift = Math.sin(u * Math.PI * 2 + Math.sin(v * Math.PI * 2) * 0.85) * 0.25 + periodicFbm(u, v, 4, 4, 101) * 0.55;
+      const fine = periodicFbm(u, v, 16, 2, 107) * 0.2;
+      const h = drift + fine;
+      const grain = hash2d(x, y, 109) > 0.985 ? 10 : 0;
+      const shadowTint = smoothstep(0.25, 0.72, h);
+      return {
+        r: 226 + shadowTint * 29 + grain,
+        g: 236 + shadowTint * 19 + grain,
+        b: 252 + shadowTint * 3,
+        h,
+        rough: 0.38 + (1 - shadowTint) * 0.14,
+        metal: 0,
+        ao: 0.88 + shadowTint * 0.12,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/solid.ts
+  var solidMaterial = {
+    id: TexId.SOLID,
+    normalStrength: 0.35,
+    evalPixel: (_x, _y, u, v) => {
+      const micro = periodicFbm(u, v, 8, 3, 10) * 0.04;
+      return {
+        r: 255,
+        g: 255,
+        b: 255,
+        h: micro,
+        rough: 0.56,
+        metal: 0,
+        ao: 0.96 + micro * 0.5,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/stoneFloor.ts
+  var stoneFloorMaterial = {
+    id: TexId.STONE_FLOOR,
+    normalStrength: 2.5,
+    evalPixel: (_x, _y, u, v) => {
+      const n = 4;
+      const gx = u * n;
+      const gy = v * n;
+      const col = Math.floor(gx);
+      const row = Math.floor(gy);
+      const tx = gx - col;
+      const ty = gy - row;
+      const isGrout = tx < 0.06 || ty < 0.06;
+      const marble = periodicFbm(u, v, 8, 4, 909);
+      if (isGrout) {
+        return {
+          r: 136,
+          g: 134,
+          b: 130,
+          h: 0.1,
+          rough: 0.88,
+          metal: 0,
+          ao: 0.52,
+          emissive: 0
+        };
+      }
+      const bx = smoothstep(0.06, 0.14, tx) * (1 - smoothstep(0.92, 1, tx));
+      const by = smoothstep(0.06, 0.14, ty) * (1 - smoothstep(0.92, 1, ty));
+      const bevel = Math.min(bx, by);
+      const checker = (row + col) % 2 === 0 ? 236 : 218;
+      const shade = checker + (marble - 0.5) * 24;
+      return {
+        r: shade,
+        g: shade,
+        b: shade + 3,
+        h: 0.3 + bevel * 0.42 + marble * 0.15,
+        rough: 0.46 + (1 - bevel) * 0.18,
+        metal: 0,
+        ao: 0.72 + bevel * 0.28,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/velvetFur.ts
+  var velvetFurMaterial = {
+    id: TexId.VELVET_FUR,
+    normalStrength: 0.45,
+    evalPixel: (_x, _y, u, v) => {
+      const pile = periodicFbm(u, v, 16, 4, 2323);
+      const tuft = periodicFbm(u, v, 6, 3, 2329);
+      const shade = 222 + pile * 24 + tuft * 10;
+      return {
+        r: shade,
+        g: shade,
+        b: shade,
+        h: 0.35 + pile * 0.4 + tuft * 0.25,
+        rough: 0.84 - pile * 0.12,
+        metal: 0,
+        ao: 0.72 + tuft * 0.28,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/windowGlow.ts
+  var windowGlowMaterial = {
+    id: TexId.WINDOW_GLOW,
+    normalStrength: 2.2,
+    evalPixel: (_x, _y, u, v) => {
+      const isFrame = u < 0.07 || u > 0.93 || v < 0.07 || v > 0.93;
+      const isMullion = Math.abs(u - 0.5) < 0.032 || Math.abs(v - 0.5) < 0.032;
+      if (isFrame || isMullion) {
+        return {
+          r: 72,
+          g: 50,
+          b: 36,
+          h: 0.78,
+          rough: 0.48,
+          metal: 0,
+          ao: 0.82,
+          emissive: 0
+        };
+      }
+      const dist = Math.hypot(u - 0.5, v - 0.5) / 0.6;
+      const warmth = Math.max(0.35, 1 - dist * 0.45);
+      const frostCorner = smoothstep(0.6, 1, dist) * 0.25;
+      return {
+        r: 255,
+        g: 215 * warmth + 36,
+        b: 120 * warmth + frostCorner * 110,
+        h: 0.25,
+        rough: 0.14,
+        metal: 0,
+        ao: 1,
+        emissive: 0.82 * warmth + 0.18
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/woodFloor.ts
+  var woodFloorMaterial = {
+    id: TexId.WOOD_FLOOR,
+    normalStrength: 1.9,
+    evalPixel: (_x, _y, u, v) => {
+      const planksY = 8;
+      const row = Math.floor(v * planksY);
+      const ry = v * planksY % 1;
+      const uShift = (u * 2 + row % 2 * 0.5) % 2;
+      const col = Math.floor(uShift);
+      const rx = uShift - col;
+      const isSeam = ry < 0.05 || rx < 0.025;
+      const toneRnd = hash2d(col, row, 808);
+      const woodWave = Math.sin(
+        Math.hypot((rx - 0.5) * 1.8, (ry - 0.5) * 4.5) * 16 + periodicFbm(u * 2, v * 4, 8, 3, 811) * 4
+      );
+      if (isSeam) {
+        return {
+          r: 132,
+          g: 112,
+          b: 92,
+          h: 0.06,
+          rough: 0.82,
+          metal: 0,
+          ao: 0.45,
+          emissive: 0
+        };
+      }
+      const h = 0.4 + woodWave * 0.04;
+      const base = 224 + (toneRnd - 0.5) * 24 + woodWave * 8;
+      return {
+        r: base,
+        g: base * 0.96,
+        b: base * 0.9,
+        h,
+        rough: 0.24 + Math.abs(woodWave) * 0.08,
+        metal: 0,
+        ao: 0.92,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures/materials/woodGrain.ts
+  var woodGrainMaterial = {
+    id: TexId.WOOD_GRAIN,
+    normalStrength: 0.9,
+    evalPixel: (_x, _y, u, v) => {
+      const fbm = periodicFbm(u * 0.5, v * 2, 8, 3, 1313);
+      const streak = Math.sin((v * 14 + fbm * 2.6) * Math.PI);
+      const fine = periodicFbm(u, v * 4, 16, 2, 1321);
+      const h = 0.45 + streak * 0.12 + fine * 0.1;
+      const val = 224 + streak * 14 + (fine - 0.5) * 18;
+      return {
+        r: val,
+        g: val * 0.95,
+        b: val * 0.88,
+        h,
+        rough: 0.34 + (0.5 - streak * 0.5) * 0.14,
+        metal: 0,
+        ao: 0.9 + streak * 0.08,
+        emissive: 0
+      };
+    }
+  };
+
+  // src/rendering/textures3d.ts
+  var ALL_MATERIALS = [
+    solidMaterial,
+    snowMaterial,
+    gravelMaterial,
+    houseSidingMaterial,
+    roofSlateMaterial,
+    logWallMaterial,
+    brickRedMaterial,
+    blueSidingMaterial,
+    woodFloorMaterial,
+    stoneFloorMaterial,
+    bathroomTileMaterial,
+    interiorWallMaterial,
+    pineFoliageMaterial,
+    woodGrainMaterial,
+    birchBarkMaterial,
+    fabricMaterial,
+    windowGlowMaterial,
+    bookshelfMaterial,
+    chessboardMaterial,
+    giftWrapMaterial,
+    emissiveGlowMaterial,
+    metalBrushedMaterial,
+    iceCrystalMaterial,
+    velvetFurMaterial
+  ];
+  var cachedAtlas = null;
+  function getProceduralTextureAtlas() {
+    if (!cachedAtlas) {
+      cachedAtlas = bakeMaterialTiles(ALL_MATERIALS);
+    }
+    return cachedAtlas;
+  }
+
+  // src/rendering/models/meshBuilder.ts
   var FLOATS_PER_VERTEX = 14;
   function rgb(r, g2, b, a = 1) {
     return [r / 255, g2 / 255, b / 255, a];
@@ -10934,1442 +11108,8 @@
       vertexCount: outlineFloats / FLOATS_PER_VERTEX
     };
   }
-  function addPineTree3D(mb, cx, baseY, cz, variant, scale = 1, festiveLights = false) {
-    mb.addSphere(cx, baseY + 0.4, cz, 4.4 * scale, 1.5 * scale, 4.4 * scale, 5, 8, rgb(242, 248, 255), TexId.SNOW, 0.35);
-    if (variant === 0) {
-      mb.addCylinder(cx, baseY, cz, 2.5 * scale, 1.5 * scale, 9.5 * scale, 8, rgb(92, 58, 33), TexId.WOOD_GRAIN, 0.6);
-      mb.addCone(cx, baseY + 4.5 * scale, cz, 9.4 * scale, 9.5 * scale, 10, rgb(26, 88, 48), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 9.8 * scale, cz, 7.8 * scale, 9 * scale, 10, rgb(34, 108, 58), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 15 * scale, cz, 6 * scale, 8.2 * scale, 9, rgb(44, 126, 68), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 19.8 * scale, cz, 4.2 * scale, 7.2 * scale, 9, rgb(56, 142, 80), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 23 * scale, cz, 2.8 * scale, 4.8 * scale, 8, rgb(246, 250, 255), TexId.SNOW, 0.55);
-      if (festiveLights) {
-        const bulbCols = [
-          rgb(255, 224, 112),
-          rgb(255, 92, 76),
-          rgb(92, 242, 148),
-          rgb(112, 206, 255)
-        ];
-        for (let i = 0; i < 8; i++) {
-          const ang = i / 8 * Math.PI * 2 + 0.3;
-          const hT = i % 4 * 0.22;
-          const r = (7.4 - hT * 4.5) * scale;
-          const by = baseY + (7.5 + hT * 13.5) * scale;
-          mb.addSphere(cx + Math.cos(ang) * r, by, cz + Math.sin(ang) * r, 0.52 * scale, 0.52 * scale, 0.52 * scale, 5, 6, bulbCols[i % bulbCols.length], TexId.EMISSIVE_GLOW, 0);
-        }
-      }
-    } else if (variant === 1) {
-      addPineTree3D(mb, cx - 3.4 * scale, baseY, cz + 1.5 * scale, 0, 0.74 * scale, festiveLights);
-      addPineTree3D(mb, cx + 3.2 * scale, baseY, cz - 1.2 * scale, 2, 0.88 * scale, false);
-    } else if (variant === 2) {
-      mb.addCylinder(cx, baseY, cz, 2.1 * scale, 1.3 * scale, 7.5 * scale, 8, rgb(84, 52, 30), TexId.WOOD_GRAIN, 0.6);
-      mb.addCone(cx, baseY + 3.8 * scale, cz, 8 * scale, 11.5 * scale, 10, rgb(32, 102, 74), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 9.8 * scale, cz, 6.2 * scale, 10.5 * scale, 10, rgb(46, 124, 92), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 15.5 * scale, cz, 4.4 * scale, 9 * scale, 9, rgb(60, 144, 108), TexId.PINE_FOLIAGE, 0.7);
-      mb.addCone(cx, baseY + 20.2 * scale, cz, 2.8 * scale, 5.2 * scale, 8, rgb(244, 250, 255), TexId.SNOW, 0.55);
-    } else if (variant === 3) {
-      mb.addCylinder(cx, baseY, cz, 2.3 * scale, 1.8 * scale, 9 * scale, 8, rgb(132, 70, 38), TexId.WOOD_GRAIN, 0.65);
-      mb.addOrientedBox(cx + 0.6 * scale, baseY + 13.5 * scale, cz, 2.8 * scale, 11 * scale, 2.8 * scale, 0.2, 0.14, rgb(156, 84, 44), TexId.WOOD_GRAIN, 0.6);
-      mb.addSphere(cx - 2.4 * scale, baseY + 18.5 * scale, cz + 0.8 * scale, 6.4 * scale, 3.8 * scale, 6.4 * scale, 6, 9, rgb(34, 98, 52), TexId.PINE_FOLIAGE, 0.7);
-      mb.addSphere(cx + 2.8 * scale, baseY + 20.5 * scale, cz - 1 * scale, 6 * scale, 3.6 * scale, 6 * scale, 6, 9, rgb(46, 118, 64), TexId.PINE_FOLIAGE, 0.7);
-      mb.addSphere(cx + 0.2 * scale, baseY + 22.8 * scale, cz, 5.6 * scale, 2.5 * scale, 5.6 * scale, 6, 9, rgb(246, 250, 255), TexId.SNOW, 0.55);
-    } else {
-      mb.addCylinder(cx, baseY, cz, 1.9 * scale, 1.2 * scale, 16 * scale, 8, rgb(244, 242, 238), TexId.BIRCH_BARK, 0.65);
-      mb.addOrientedBox(cx - 2.6 * scale, baseY + 13.5 * scale, cz + 0.6 * scale, 1.1 * scale, 7.5 * scale, 1.1 * scale, 0.3, 0.52, rgb(238, 235, 230), TexId.BIRCH_BARK, 0.5);
-      mb.addOrientedBox(cx + 2.6 * scale, baseY + 14.2 * scale, cz - 0.6 * scale, 1.1 * scale, 7 * scale, 1.1 * scale, -0.4, -0.48, rgb(238, 235, 230), TexId.BIRCH_BARK, 0.5);
-      mb.addSphere(cx - 2.2 * scale, baseY + 17.2 * scale, cz + 0.6 * scale, 4.4 * scale, 3.2 * scale, 4.4 * scale, 6, 9, rgb(232, 242, 252), TexId.SNOW, 0.6);
-      mb.addSphere(cx + 2.2 * scale, baseY + 18 * scale, cz - 0.6 * scale, 4.2 * scale, 3 * scale, 4.2 * scale, 6, 9, rgb(236, 245, 255), TexId.SNOW, 0.6);
-      mb.addSphere(cx, baseY + 19.6 * scale, cz, 4.8 * scale, 3.4 * scale, 4.8 * scale, 6, 9, rgb(246, 250, 255), TexId.SNOW, 0.6);
-    }
-  }
-  function addFairyLightGarland3D(mb, x0, y0, z0, x1, y1, z1, count, sag = 1.6) {
-    const palette = [
-      rgb(255, 224, 118),
-      rgb(255, 86, 72),
-      rgb(92, 245, 148),
-      rgb(255, 198, 78),
-      rgb(112, 206, 255)
-    ];
-    for (let i = 0; i <= count; i++) {
-      const t = i / Math.max(1, count);
-      const x = x0 + (x1 - x0) * t;
-      const z = z0 + (z1 - z0) * t;
-      const drop = Math.sin(t * Math.PI) * sag;
-      const y = y0 + (y1 - y0) * t - drop;
-      mb.addSphere(x, y, z, 0.55, 0.65, 0.55, 5, 6, palette[i % palette.length], TexId.EMISSIVE_GLOW, 0);
-    }
-  }
-  function addIcicleRow3D(mb, x0, y0, z0, x1, y1, z1, count) {
-    for (let i = 0; i < count; i++) {
-      const t = (i + 0.5) / count;
-      const x = x0 + (x1 - x0) * t;
-      const y = y0 + (y1 - y0) * t;
-      const z = z0 + (z1 - z0) * t;
-      const len = 1.8 + i * 7 % 5 * 0.45;
-      mb.addCone(x, y - len, z, 0.42, len, 5, rgb(216, 240, 255), TexId.ICE_CRYSTAL, 0);
-    }
-  }
-  function addOutsideHorizonRing3D(mb, map) {
-    const ts = map.tileSize;
-    const minPlayX = 0;
-    const maxPlayX = map.cols * ts;
-    const minPlayZ = 0;
-    const maxPlayZ = map.rows * ts;
-    const skirtMinX = -480;
-    const skirtMaxX = 992;
-    const skirtMinZ = -480;
-    const skirtMaxZ = 928;
-    const step = 32;
-    const skirtHeight = (x, z) => {
-      const base = getTerrainHeight(
-        Math.max(minPlayX, Math.min(maxPlayX, x)),
-        Math.max(minPlayZ, Math.min(maxPlayZ, z)),
-        "level-outside"
-      );
-      const dx = Math.max(0, minPlayX - x, x - maxPlayX);
-      const dz = Math.max(0, minPlayZ - z, z - maxPlayZ);
-      const distOut = Math.hypot(dx, dz);
-      if (distOut <= 1) return base;
-      const ridge = Math.pow(Math.min(1, distOut / 380), 1.35) * 42;
-      const wave = Math.sin(x * 0.015) * Math.cos(z * 0.014) * 7.5;
-      return base + ridge + wave;
-    };
-    for (let z = skirtMinZ; z < skirtMaxZ; z += step) {
-      for (let x = skirtMinX; x < skirtMaxX; x += step) {
-        const cx = x + step * 0.5;
-        const cz = z + step * 0.5;
-        if (cx > minPlayX && cx < maxPlayX && cz > minPlayZ && cz < maxPlayZ) {
-          continue;
-        }
-        const x1 = x + step;
-        const z1 = z + step;
-        const y00 = skirtHeight(x, z);
-        const y10 = skirtHeight(x1, z);
-        const y11 = skirtHeight(x1, z1);
-        const y01 = skirtHeight(x, z1);
-        const u0 = (x - skirtMinX) / step * 0.5;
-        const u1 = u0 + 0.5;
-        const v0 = (z - skirtMinZ) / step * 0.5;
-        const v1 = v0 + 0.5;
-        const c = rgb(228, 238, 254);
-        mb.pushVertex(x, y00, z, 0, 1, 0, u0, v0, c, TexId.SNOW, 0);
-        mb.pushVertex(x, y01, z1, 0, 1, 0, u0, v1, c, TexId.SNOW, 0);
-        mb.pushVertex(x1, y11, z1, 0, 1, 0, u1, v1, c, TexId.SNOW, 0);
-        mb.pushVertex(x, y00, z, 0, 1, 0, u0, v0, c, TexId.SNOW, 0);
-        mb.pushVertex(x1, y11, z1, 0, 1, 0, u1, v1, c, TexId.SNOW, 0);
-        mb.pushVertex(x1, y10, z, 0, 1, 0, u1, v0, c, TexId.SNOW, 0);
-      }
-    }
-    const addMountainMassif = (mx, mz, rad, h, seed) => {
-      const by = skirtHeight(mx, mz) - 14;
-      const subCount = 3;
-      for (let k = 0; k < subCount; k++) {
-        const ang = seed * 1.7 + k * 2.1;
-        const offR = k === 0 ? 0 : rad * (0.36 + k % 2 * 0.14);
-        const px = mx + Math.cos(ang) * offR;
-        const pz = mz + Math.sin(ang) * offR * 0.65;
-        const sRad = k === 0 ? rad : rad * (0.68 - k * 0.1);
-        const sH = k === 0 ? h : h * (0.72 - k * 0.12);
-        const segs = 11 + (seed + k) % 3;
-        mb.addCone(px, by, pz, sRad, sH, segs, rgb(66, 78, 104), TexId.STONE_FLOOR, 0);
-        mb.addCone(px, by + sH * 0.45, pz, sRad * 0.56, sH * 0.56, segs, rgb(232, 242, 255), TexId.SNOW, 0);
-      }
-    };
-    const massifs = [
-      [-280, -290, 175, 165],
-      [-60, -340, 185, 195],
-      [160, -360, 195, 170],
-      // Lower pass behind Villa so Giant Moon shines between peaks!
-      [390, -330, 190, 210],
-      [640, -270, 185, 175],
-      [840, -140, 175, 150],
-      [-330, -40, 165, 145],
-      [-340, 210, 165, 130],
-      [-310, 460, 160, 120],
-      [850, 90, 165, 145],
-      [840, 330, 165, 130]
-    ];
-    massifs.forEach(([mx, mz, rad, h], idx) => addMountainMassif(mx, mz, rad, h, idx + 1));
-    for (let i = 0; i < 24; i++) {
-      const ang = -Math.PI * 0.92 + i / 23 * (Math.PI * 1.84);
-      const rx = 256 + Math.sin(ang) * 335;
-      const rz = 210 - Math.cos(ang) * 305;
-      if (rx > -16 && rx < 528 && rz > -16 && rz < 464) continue;
-      const fy = skirtHeight(rx, rz);
-      const scale = 1.2 + i % 3 * 0.3;
-      mb.addCone(rx, fy, rz, 10 * scale, 28 * scale, 7, rgb(24, 72, 48), TexId.PINE_FOLIAGE, 0);
-      mb.addCone(rx, fy + 16 * scale, rz, 5 * scale, 13 * scale, 7, rgb(240, 248, 255), TexId.SNOW, 0);
-    }
-  }
-  function addThujaTree3D(mb, cx, baseY, cz) {
-    mb.addSphere(cx, baseY + 0.3, cz, 3.2, 1, 3.2, 5, 8, rgb(242, 248, 255), TexId.SNOW, 0.3);
-    mb.addCylinder(cx, baseY, cz, 1.5, 1, 4.5, 8, rgb(88, 56, 32), TexId.WOOD_GRAIN, 0.55);
-    mb.addCone(cx, baseY + 3, cz, 5.4, 9.5, 9, rgb(36, 114, 60), TexId.PINE_FOLIAGE, 0.65);
-    mb.addCone(cx, baseY + 8.5, cz, 4.4, 9, 9, rgb(44, 130, 70), TexId.PINE_FOLIAGE, 0.65);
-    mb.addCone(cx, baseY + 14, cz, 3.1, 7.2, 8, rgb(54, 144, 80), TexId.PINE_FOLIAGE, 0.65);
-    mb.addCone(cx, baseY + 17.5, cz, 2, 4.5, 8, rgb(244, 250, 255), TexId.SNOW, 0.5);
-  }
-  function addHedgeTile3D(mb, cx, baseY, cz) {
-    mb.addBeveledBox(cx, baseY, cz, 15.6, 8.8, 15.6, 1.8, rgb(38, 114, 58), TexId.PINE_FOLIAGE, 0.65);
-    mb.addBeveledBox(cx, baseY + 7.6, cz, 16, 2.4, 16, 1, rgb(244, 250, 255), TexId.SNOW, 0.45);
-  }
-  function addGraniteCliff3D(mb, cx, baseY, cz, seed) {
-    const h = 15 + seed % 5 * 3;
-    const rx = 10.5 + seed % 3 * 1.5;
-    mb.addCylinder(cx, baseY - 2, cz, rx, rx * 0.72, h, 10, rgb(108, 116, 128), TexId.STONE_FLOOR, 0.75);
-    mb.addSphere(cx, baseY + h - 2, cz, rx * 0.7, 2.8, rx * 0.7, 8, 12, rgb(244, 250, 255), TexId.SNOW, 0.55);
-  }
-  function addWindowWithShutters3D(mb, cx, cy, cz, w, h, shutterColor) {
-    mb.addBox(cx, cy - 0.8, cz + 0.3, w + 2.4, 1.2, 2.2, rgb(238, 240, 246), TexId.SOLID, 0.4);
-    mb.addBox(cx, cy + 0.2, cz, w, h, 1.4, rgb(255, 232, 142), TexId.WINDOW_GLOW, 0.45);
-    const sw = Math.max(2.6, w * 0.22);
-    mb.addBox(cx - w * 0.5 - sw * 0.55, cy + 0.2, cz + 0.2, sw, h, 1.2, shutterColor, TexId.WOOD_GRAIN, 0.45);
-    mb.addBox(cx + w * 0.5 + sw * 0.55, cy + 0.2, cz + 0.2, sw, h, 1.2, shutterColor, TexId.WOOD_GRAIN, 0.45);
-    mb.addBox(cx, cy + h + 0.2, cz + 0.3, w + 2, 1, 1.8, rgb(246, 250, 255), TexId.SNOW, 0.3);
-  }
-  function addRudolphCorpse3D(mb) {
-    const rx = ROOF_RUDOLPH_BOUNDS.x + ROOF_RUDOLPH_BOUNDS.width * 0.5;
-    const rz = ROOF_RUDOLPH_BOUNDS.y + ROOF_RUDOLPH_BOUNDS.height * 0.5;
-    const roofSlope = Math.atan2(16, 60);
-    const ry = getMainHouseRoofElevation(rx, rz);
-    const bloodDark = rgb(104, 8, 16);
-    const bloodBright = rgb(148, 14, 24);
-    const puddleParts = [
-      [0, 0.4, 15, 11.5, bloodDark],
-      [-2.5, -1.2, 8.5, 6.5, bloodBright],
-      [3.2, 1.8, 7.5, 6, bloodDark],
-      [-4.5, 2.5, 6.2, 4.8, bloodBright],
-      [4.8, -2, 5.4, 4.4, bloodDark]
-    ];
-    for (const [dx, dz, lenZ, widthX, col] of puddleParts) {
-      const px = rx + dx;
-      const pz = rz + dz;
-      const py = getMainHouseRoofElevation(px, pz) + 0.14;
-      mb.addOrientedBox(px, py, pz, lenZ, 0.28, widthX, Math.PI * 0.5, roofSlope, col, TexId.SOLID, 0);
-    }
-    const fur = rgb(138, 84, 46);
-    const belly = rgb(212, 182, 140);
-    const hoof = rgb(28, 24, 22);
-    const antler = rgb(218, 190, 136);
-    mb.addSphere(rx + 1.5, ry + 2, rz, 5.2, 2, 3, 10, 12, fur, TexId.FABRIC, 0.65);
-    mb.addSphere(rx + 0.8, ry + 1.8, rz + 0.9, 3.4, 1.5, 1.9, 8, 10, belly, TexId.FABRIC, 0.35);
-    mb.addSphere(rx + 6.9, ry + 2.1, rz - 0.3, 1.2, 0.85, 0.95, 6, 8, belly, TexId.SNOW, 0.35);
-    const legs = [
-      [-1.4, 3.2, 0.3, 0.3],
-      [0.2, 3.8, -0.2, 0.25],
-      [4, 3, 0.25, 0.32],
-      [5.4, 2.4, -0.35, 0.22]
-    ];
-    for (const [dx, dz, yawOff, legPitch] of legs) {
-      const lx = rx + dx;
-      const lz = rz + dz;
-      const ly = getMainHouseRoofElevation(lx, lz);
-      mb.addOrientedBox(lx, ly + 0.95, lz, 1, 1, 4.2, yawOff, legPitch, fur, TexId.FABRIC, 0.45);
-      mb.addSphere(lx, ly + 0.5, lz + 2, 0.72, 0.62, 0.72, 6, 8, hoof, TexId.SOLID, 0.35);
-    }
-    const hx = rx - 4.6;
-    const hz = rz + 0.4;
-    const hy = getMainHouseRoofElevation(hx, hz);
-    mb.addSphere(hx + 2, hy + 1.75, hz - 0.2, 2.2, 1.4, 1.6, 8, 10, fur, TexId.FABRIC, 0.5);
-    mb.addSphere(hx, hy + 1.85, hz, 2.35, 1.65, 2.1, 8, 12, fur, TexId.FABRIC, 0.6);
-    mb.addSphere(hx - 2.1, hy + 1.55, hz + 0.15, 1.65, 1.15, 1.25, 6, 8, belly, TexId.FABRIC, 0.45);
-    mb.addSphere(hx - 3.65, hy + 1.6, hz + 0.15, 1.05, 1.05, 1.05, 8, 10, rgb(255, 22, 24), TexId.SOLID, 0.45);
-    mb.addBox(hx - 0.8, hy + 3.05, hz + 0.95, 1.2, 0.28, 0.28, rgb(20, 16, 18), TexId.SOLID, 0);
-    for (const sideZ of [-1, 1]) {
-      const az = hz - 1.2 + sideZ * 1.1;
-      const ay = getMainHouseRoofElevation(hx + 0.6, az) + 1.85;
-      mb.addOrientedBox(hx + 1, ay, az, 3.8, 0.55, 0.55, sideZ * 0.45, 0.2, antler, TexId.WOOD_GRAIN, 0.35);
-      mb.addOrientedBox(hx + 2.1, ay + 0.45, az + sideZ * 0.8, 1.8, 0.42, 0.42, sideZ * 1.1, 0.35, antler, TexId.WOOD_GRAIN, 0.3);
-    }
-    const kx = rx - 0.4;
-    const kz = rz - 0.1;
-    const ky = getMainHouseRoofElevation(kx, kz);
-    mb.addSphere(kx, ky + 3.5, kz, 1.7, 0.45, 1.7, 6, 8, rgb(172, 12, 20), TexId.SOLID, 0);
-    mb.addOrientedBox(kx + 0.15, ky + 4.9, kz, 0.45, 3.8, 1.2, 0.3, 0.26, rgb(220, 228, 240), TexId.SOLID, 0.45);
-    mb.addOrientedBox(kx - 0.35, ky + 6.7, kz, 0.85, 0.6, 2.7, 0.3, 0.26, rgb(218, 174, 62), TexId.SOLID, 0.35);
-    mb.addOrientedBox(kx - 0.9, ky + 8.3, kz, 0.95, 3, 0.95, 0.3, 0.26, rgb(42, 28, 22), TexId.WOOD_GRAIN, 0.45);
-  }
-  function buildOutsideStaticMesh(map) {
-    const mb = new MeshBuilder();
-    const ts = map.tileSize;
-    const step = 4;
-    const gridCols = Math.floor(map.cols * ts / step);
-    const gridRows = Math.floor(map.rows * ts / step);
-    for (let gz = 0; gz < gridRows; gz++) {
-      for (let gx = 0; gx < gridCols; gx++) {
-        const x0 = gx * step;
-        const z0 = gz * step;
-        const x1 = x0 + step;
-        const z1 = z0 + step;
-        const tileCol = Math.min(map.cols - 1, Math.floor((x0 + step * 0.5) / ts));
-        const tileRow = Math.min(map.rows - 1, Math.floor((z0 + step * 0.5) / ts));
-        const tile = map.tiles[tileRow][tileCol];
-        let color = rgb(240, 246, 255);
-        let texId = TexId.SNOW;
-        let yOffset = 0;
-        if (tile === 2 /* Road */ || tile === 14 /* ElectricCar */ || tile === 15 /* Motorcycle */) {
-          color = rgb(168, 176, 190);
-          texId = TexId.GRAVEL;
-          yOffset = -0.28;
-        }
-        const y00 = getTerrainHeight(x0, z0, "level-outside") + yOffset;
-        const y10 = getTerrainHeight(x1, z0, "level-outside") + yOffset;
-        const y11 = getTerrainHeight(x1, z1, "level-outside") + yOffset;
-        const y01 = getTerrainHeight(x0, z1, "level-outside") + yOffset;
-        const n00 = getTerrainNormal(x0, z0, "level-outside");
-        const n10 = getTerrainNormal(x1, z0, "level-outside");
-        const n11 = getTerrainNormal(x1, z1, "level-outside");
-        const n01 = getTerrainNormal(x0, z1, "level-outside");
-        const u0 = gx % 4 * 0.25;
-        const u1 = u0 + 0.25;
-        const v0 = gz % 4 * 0.25;
-        const v1 = v0 + 0.25;
-        mb.pushVertex(x0, y00, z0, n00.x, n00.y, n00.z, u0, v0, color, texId, 0);
-        mb.pushVertex(x0, y01, z1, n01.x, n01.y, n01.z, u0, v1, color, texId, 0);
-        mb.pushVertex(x1, y11, z1, n11.x, n11.y, n11.z, u1, v1, color, texId, 0);
-        mb.pushVertex(x0, y00, z0, n00.x, n00.y, n00.z, u0, v0, color, texId, 0);
-        mb.pushVertex(x1, y11, z1, n11.x, n11.y, n11.z, u1, v1, color, texId, 0);
-        mb.pushVertex(x1, y10, z0, n10.x, n10.y, n10.z, u1, v0, color, texId, 0);
-      }
-    }
-    addOutsideHorizonRing3D(mb, map);
-    for (let r = 0; r < map.rows; r++) {
-      for (let c = 0; c < map.cols; c++) {
-        const tile = map.tiles[r][c];
-        const cx = c * ts + ts * 0.5;
-        const cz = r * ts + ts * 0.5;
-        const baseY = getTerrainHeight(cx, cz, "level-outside");
-        const seed = (c * 31 + r * 17) % 10;
-        if (tile === 1 /* Tree */) {
-          if (r <= 2 && c <= 3) {
-            addGraniteCliff3D(mb, cx, baseY, cz, seed);
-          }
-          const variant = seed < 3 ? 0 : seed < 5 ? 1 : seed < 7 ? 2 : seed < 9 ? 3 : 4;
-          const festive = r >= 9 && r <= 20 && seed % 2 === 0;
-          addPineTree3D(mb, cx, baseY, cz, variant, 1, festive);
-        } else if (tile === 3 /* Thuja */) {
-          addThujaTree3D(mb, cx, baseY, cz);
-        } else if (tile === 4 /* Hedge */) {
-          addHedgeTile3D(mb, cx, baseY, cz);
-        }
-      }
-    }
-    {
-      const x0 = 4 * ts;
-      const x1 = 17 * ts;
-      const z0 = 3 * ts;
-      const z1 = 10 * ts;
-      const cx = (x0 + x1) * 0.5;
-      const cz = (z0 + z1) * 0.5;
-      const w = x1 - x0;
-      const d = z1 - z0;
-      const baseY = getTerrainHeight(5 * ts, 9 * ts, "level-outside");
-      mb.addBeveledBox(cx, baseY - 4, cz, w + 4, 6.2, d + 4, 0.8, rgb(122, 126, 138), TexId.STONE_FLOOR, 0.8);
-      const wallH = MAIN_HOUSE_WALL_HEIGHT;
-      mb.addBox(cx, baseY + 2, cz, w, wallH, d, rgb(246, 222, 166), TexId.HOUSE_SIDING, 0.9);
-      mb.addBox(cx, baseY + 18, cz, w + 1.6, 1.6, d + 1.6, rgb(248, 248, 252), TexId.SOLID, 0.45);
-      mb.addBox(cx, baseY + wallH + 0.5, cz, w + 2, 1.8, d + 2, rgb(248, 248, 252), TexId.SOLID, 0.45);
-      for (const [tx, tz] of [
-        [x0, z0],
-        [x1, z0],
-        [x0, z1],
-        [x1, z1]
-      ]) {
-        mb.addBox(tx, baseY + 2, tz, 4.4, wallH + 0.5, 4.4, rgb(248, 248, 252), TexId.SOLID, 0.55);
-      }
-      const roofBaseY = baseY + 2 + wallH;
-      mb.addGableRoof(
-        cx,
-        roofBaseY,
-        cz,
-        w + 8,
-        16,
-        d + 8,
-        true,
-        rgb(62, 74, 94),
-        rgb(238, 212, 152),
-        TexId.ROOF_SLATE,
-        0.9,
-        true
-      );
-      const roofWalkY = baseY + MAIN_HOUSE_ROOF_WALK_HEIGHT;
-      const chimX = ROOF_CHIMNEY_BOUNDS.x + ROOF_CHIMNEY_BOUNDS.width * 0.5;
-      const chimZ = ROOF_CHIMNEY_BOUNDS.y + ROOF_CHIMNEY_BOUNDS.height * 0.5;
-      mb.addBox(chimX, roofWalkY, chimZ, 16, 17, 16, rgb(188, 62, 48), TexId.BRICK_RED, 0.8);
-      mb.addBeveledBox(chimX, roofWalkY + 17, chimZ, 18.5, 2.8, 18.5, 0.6, rgb(245, 250, 255), TexId.SNOW, 0.55);
-      mb.addBox(chimX, roofWalkY + 19.3, chimZ, 11, 1.2, 11, rgb(24, 20, 24), TexId.SOLID, 0);
-      mb.addCylinder(chimX - 3, roofWalkY + 19.3, chimZ, 2, 1.8, 3.2, 10, rgb(164, 68, 44), TexId.SOLID, 0.45);
-      mb.addCylinder(chimX + 3, roofWalkY + 19.3, chimZ, 2, 1.8, 3.2, 10, rgb(164, 68, 44), TexId.SOLID, 0.45);
-      addRudolphCorpse3D(mb);
-      const greenShutter = rgb(44, 108, 68);
-      for (const winCol of [5.5, 14.5]) {
-        const wx = (winCol + 0.5) * ts;
-        addWindowWithShutters3D(mb, wx, baseY + 7.5, z1 + 0.3, 18, 9.5, greenShutter);
-        addWindowWithShutters3D(mb, wx, baseY + 21.5, z1 + 0.3, 18, 9.5, greenShutter);
-      }
-      mb.addBeveledBox(168, baseY, z1 + 5.5, 50, 4.2, 13, 0.6, rgb(164, 114, 68), TexId.WOOD_FLOOR, 0.65);
-      mb.addBeveledBox(168, baseY, z1 + 13.5, 22, 2.2, 4.5, 0.4, rgb(148, 152, 162), TexId.STONE_FLOOR, 0.5);
-      for (const colX of [146, 158, 178, 190]) {
-        mb.addCylinder(colX, baseY + 4.2, z1 + 10.5, 1.6, 1.3, 20, 12, rgb(248, 248, 252), TexId.SOLID, 0.5);
-        mb.addBox(colX, baseY + 4.2, z1 + 10.5, 3.8, 1.8, 3.8, rgb(238, 240, 246), TexId.SOLID, 0.4);
-      }
-      mb.addBox(152, baseY + 8.5, z1 + 10.5, 12, 1.2, 1.4, rgb(248, 248, 252), TexId.SOLID, 0.4);
-      mb.addBox(184, baseY + 8.5, z1 + 10.5, 12, 1.2, 1.4, rgb(248, 248, 252), TexId.SOLID, 0.4);
-      mb.addGableRoof(168, baseY + 24, z1 + 5.5, 54, 7.5, 15, false, rgb(62, 74, 94), rgb(246, 222, 166), TexId.ROOF_SLATE, 0.7, false);
-      mb.addBox(168, baseY + 4.2, z1 + 0.4, 28, 19.2, 1.4, rgb(248, 248, 252), TexId.SOLID, 0.5);
-      mb.addBeveledBox(168 - 6.4, baseY + 4.2, z1 + 0.8, 12, 17.8, 1.6, 0.45, rgb(124, 64, 34), TexId.WOOD_GRAIN, 0.6);
-      mb.addBeveledBox(168 + 6.4, baseY + 4.2, z1 + 0.8, 12, 17.8, 1.6, 0.45, rgb(124, 64, 34), TexId.WOOD_GRAIN, 0.6);
-      mb.addBox(168, baseY + 4.2, z1 + 1, 0.7, 17.8, 1.7, rgb(52, 28, 16), TexId.SOLID, 0.2);
-      mb.addSphere(168 - 1.9, baseY + 12.2, z1 + 1.9, 0.7, 1.1, 0.6, 4, 6, rgb(242, 200, 74), TexId.METAL_BRUSHED, 0.3);
-      mb.addSphere(168 + 1.9, baseY + 12.2, z1 + 1.9, 0.7, 1.1, 0.6, 4, 6, rgb(242, 200, 74), TexId.METAL_BRUSHED, 0.3);
-      addFairyLightGarland3D(mb, x0 - 2, baseY + wallH + 1.2, z1 + 4.4, x1 + 2, baseY + wallH + 1.2, z1 + 4.4, 24, 1.4);
-      addIcicleRow3D(mb, x0, baseY + wallH + 1.2, z1 + 4.2, x1, baseY + wallH + 1.2, z1 + 4.2, 22);
-      addFairyLightGarland3D(mb, 142, baseY + 23.6, z1 + 12.5, 194, baseY + 23.6, z1 + 12.5, 10, 0.9);
-      for (const lx of [146, 190]) {
-        mb.addCylinder(lx, baseY + 17.6, z1 + 11.4, 1.4, 0.6, 1.2, 8, rgb(212, 168, 62), TexId.METAL_BRUSHED, 0.3);
-        mb.addSphere(lx, baseY + 16.4, z1 + 11.4, 1.2, 1.5, 1.2, 6, 8, rgb(255, 224, 120), TexId.EMISSIVE_GLOW, 0);
-      }
-      const doorX = 13.5 * ts;
-      mb.addBox(doorX, baseY + 2, z1 + 0.4, 15, 19.5, 1.4, rgb(248, 248, 252), TexId.SOLID, 0.5);
-      mb.addBeveledBox(doorX, baseY + 2, z1 + 0.8, 12.5, 18, 1.6, 0.5, rgb(124, 64, 34), TexId.WOOD_GRAIN, 0.6);
-      mb.addTorus(doorX, baseY + 13.5, z1 + 2, 2.6, 0.95, 14, 8, "z", rgb(34, 128, 54), TexId.PINE_FOLIAGE, 0.4);
-      mb.addSphere(doorX, baseY + 15.8, z1 + 2.4, 1.1, 0.8, 0.7, 6, 8, rgb(224, 36, 42), TexId.SOLID, 0.3);
-      mb.addSphere(doorX - 9.5, baseY + 14.5, z1 + 1.6, 1.3, 1.8, 1.3, 6, 8, rgb(255, 228, 120), TexId.EMISSIVE_GLOW, 0.35);
-      mb.addSphere(doorX + 9.5, baseY + 14.5, z1 + 1.6, 1.3, 1.8, 1.3, 6, 8, rgb(255, 228, 120), TexId.EMISSIVE_GLOW, 0.35);
-    }
-    for (const [stugaCol, wallColor, gableColor] of [
-      [21, rgb(172, 106, 58), rgb(156, 94, 48)],
-      [27, rgb(164, 98, 52), rgb(148, 88, 44)]
-    ]) {
-      const cx = stugaCol * ts;
-      const cz = 7 * ts;
-      const w = 4 * ts;
-      const d = 4 * ts;
-      const baseY = getTerrainHeight(cx, cz, "level-outside");
-      mb.addBeveledBox(cx, baseY - 3, cz, w + 3, 4.2, d + 3, 0.6, rgb(118, 122, 132), TexId.STONE_FLOOR, 0.7);
-      mb.addBox(cx, baseY + 1, cz, w, 20, d, wallColor, TexId.LOG_WALL, 0.85);
-      for (const [kx, kz] of [
-        [cx - w * 0.5, cz - d * 0.5],
-        [cx + w * 0.5, cz - d * 0.5],
-        [cx - w * 0.5, cz + d * 0.5],
-        [cx + w * 0.5, cz + d * 0.5]
-      ]) {
-        mb.addBox(kx, baseY + 1, kz, 5.2, 20.2, 5.2, gableColor, TexId.LOG_WALL, 0.6);
-      }
-      mb.addGableRoof(cx, baseY + 21, cz, w + 7, 12, d + 7, true, rgb(58, 68, 86), gableColor, TexId.ROOF_SLATE, 0.85, true);
-      addFairyLightGarland3D(mb, cx - w * 0.5, baseY + 20.8, cz + d * 0.5 + 3.6, cx + w * 0.5, baseY + 20.8, cz + d * 0.5 + 3.6, 10, 1);
-      addIcicleRow3D(mb, cx - w * 0.5, baseY + 20.8, cz + d * 0.5 + 3.4, cx + w * 0.5, baseY + 20.8, cz + d * 0.5 + 3.4, 8);
-      mb.addBox(cx + 12, baseY + 26, cz - 8, 7, 9, 7, rgb(182, 60, 46), TexId.BRICK_RED, 0.6);
-      mb.addBox(cx + 12, baseY + 34.5, cz - 8, 8.2, 1.5, 8.2, rgb(245, 250, 255), TexId.SNOW, 0.4);
-      mb.addBeveledBox(cx - 11, baseY + 1, cz + d * 0.5 + 0.5, 10.5, 15.5, 1.6, 0.4, rgb(112, 62, 32), TexId.WOOD_GRAIN, 0.55);
-      mb.addBeveledBox(cx - 11, baseY, cz + d * 0.5 + 3.5, 13, 2, 5.5, 0.4, rgb(138, 142, 152), TexId.STONE_FLOOR, 0.45);
-      addWindowWithShutters3D(mb, cx + 11, baseY + 7, cz + d * 0.5 + 0.3, 12, 8.5, rgb(186, 44, 42));
-    }
-    {
-      const cx = 27.5 * ts;
-      const cz = 18 * ts;
-      const w = 5 * ts;
-      const d = 4 * ts;
-      const baseY = getTerrainHeight(cx, cz, "level-outside");
-      mb.addBeveledBox(cx, baseY - 2, cz, w + 2, 3.2, d + 2, 0.5, rgb(114, 118, 126), TexId.STONE_FLOOR, 0.7);
-      mb.addBox(cx, baseY + 1, cz, w, 18.5, d, rgb(238, 240, 246), TexId.HOUSE_SIDING, 0.85);
-      mb.addGableRoof(cx, baseY + 19.5, cz, w + 6, 10.5, d + 6, true, rgb(64, 72, 86), rgb(224, 228, 236), TexId.ROOF_SLATE, 0.85, true);
-      const doorZ = cz + d * 0.5 + 0.5;
-      mb.addBox(cx, baseY + 1, doorZ, 26, 15.5, 1.4, rgb(214, 38, 38), TexId.WOOD_GRAIN, 0.65);
-      mb.addBox(cx, baseY + 1, doorZ + 0.3, 1.4, 15.5, 1.2, rgb(245, 245, 250), TexId.SOLID, 0.35);
-      mb.addOrientedBox(cx - 6.5, baseY + 8.5, doorZ + 0.4, 1.1, 14, 1, 0, 0.62, rgb(245, 245, 250), TexId.SOLID, 0.3);
-      mb.addOrientedBox(cx + 6.5, baseY + 8.5, doorZ + 0.4, 1.1, 14, 1, 0, -0.62, rgb(245, 245, 250), TexId.SOLID, 0.3);
-    }
-    {
-      const cx = 5 * ts;
-      const cz = 23.5 * ts;
-      const w = 6 * ts;
-      const d = 5 * ts;
-      const baseY = getTerrainHeight(cx, cz, "level-outside");
-      mb.addBeveledBox(cx, baseY - 2, cz, w + 2, 3.2, d + 2, 0.5, rgb(118, 122, 130), TexId.STONE_FLOOR, 0.7);
-      mb.addBox(cx, baseY + 1, cz, w, 20.5, d, rgb(64, 122, 196), TexId.BLUE_SIDING, 0.85);
-      mb.addGableRoof(cx, baseY + 21.5, cz, w + 6, 11.5, d + 6, true, rgb(54, 64, 82), rgb(58, 108, 176), TexId.ROOF_SLATE, 0.85, true);
-      mb.addBeveledBox(cx - 20, baseY + 1, cz + d * 0.5 + 0.5, 32, 15.5, 1.5, 0.4, rgb(234, 240, 248), TexId.HOUSE_SIDING, 0.55);
-      mb.addBeveledBox(cx + 20, baseY + 1, cz + d * 0.5 + 0.5, 32, 15.5, 1.5, 0.4, rgb(234, 240, 248), TexId.HOUSE_SIDING, 0.55);
-      const wbY = getTerrainHeight(128, 358, "level-outside");
-      mb.addBeveledBox(129, wbY + 7.5, 358, 3.4, 7.2, 5.6, 0.5, rgb(38, 44, 54), TexId.METAL_BRUSHED, 0.55);
-      mb.addTorus(130.9, wbY + 11.5, 358, 1.2, 0.35, 10, 6, "x", rgb(64, 248, 136), TexId.EMISSIVE_GLOW, 0.25);
-    }
-    {
-      const carX = 18.5 * ts;
-      const carZ = 22 * ts;
-      const baseY = getTerrainHeight(carX, carZ, "level-outside");
-      mb.addShadowDisc(carX, baseY, carZ, 24, 13, 0.38);
-      for (const [wx, wz] of [
-        [-14, -9.8],
-        [14, -9.8],
-        [-14, 9.8],
-        [14, 9.8]
-      ]) {
-        mb.addTorus(carX + wx, baseY + 3.6, carZ + wz, 2.6, 1.2, 14, 8, "z", rgb(26, 28, 34), TexId.SOLID, 0.5);
-        mb.addCylinder(carX + wx, baseY + 2.2, carZ + wz, 1.8, 1.8, 2.8, 10, rgb(222, 228, 238), TexId.METAL_BRUSHED, 0.35);
-      }
-      mb.addBeveledBox(carX, baseY + 2.4, carZ, 45, 6.8, 21, 1.4, rgb(38, 134, 156), TexId.METAL_BRUSHED, 0.75);
-      mb.addBeveledBox(carX, baseY + 2, carZ, 47, 2.8, 20, 0.8, rgb(28, 36, 46), TexId.SOLID, 0.55);
-      mb.addBeveledBox(carX - 1.5, baseY + 8.6, carZ, 26, 5.8, 17.5, 1.6, rgb(36, 58, 86), TexId.ICE_CRYSTAL, 0.7);
-      mb.addBeveledBox(carX - 1.5, baseY + 13.6, carZ, 21, 1.4, 15.5, 0.5, rgb(44, 148, 170), TexId.METAL_BRUSHED, 0.55);
-      mb.addBeveledBox(carX - 1.5, baseY + 14.6, carZ, 19, 1.3, 14, 0.5, rgb(244, 250, 255), TexId.SNOW, 0.4);
-      mb.addSphere(carX - 9, baseY + 9.2, carZ - 10.2, 1.2, 0.9, 1.5, 6, 8, rgb(38, 134, 156), TexId.METAL_BRUSHED, 0.4);
-      mb.addSphere(carX - 9, baseY + 9.2, carZ + 10.2, 1.2, 0.9, 1.5, 6, 8, rgb(38, 134, 156), TexId.METAL_BRUSHED, 0.4);
-      mb.addBox(carX - 22.8, baseY + 5.8, carZ, 1, 1.6, 17, rgb(255, 248, 200), TexId.EMISSIVE_GLOW, 0.3);
-      mb.addBox(carX + 22.8, baseY + 6, carZ, 1, 1.6, 17, rgb(238, 38, 48), TexId.EMISSIVE_GLOW, 0.3);
-      for (let segX = 132; segX < 272; segX += 10) {
-        const cy = getTerrainHeight(segX, 358, "level-outside");
-        mb.addBeveledBox(segX + 5, cy + 0.4, 358, 10.5, 1.4, 1.6, 0.4, rgb(26, 30, 38), TexId.SOLID, 0.4);
-      }
-      const hx = DAMAGED_WIRE_HAZARD.x + DAMAGED_WIRE_HAZARD.width * 0.5;
-      const hz = DAMAGED_WIRE_HAZARD.y + DAMAGED_WIRE_HAZARD.height * 0.5;
-      const hy = getTerrainHeight(hx, hz, "level-outside");
-      mb.addBeveledBox(hx, hy + 0.6, hz, 8.5, 2, 3, 0.5, rgb(242, 138, 42), TexId.SOLID, 0.5);
-    }
-    {
-      const px = 8 * ts;
-      const pz = 15 * ts;
-      const baseY = getTerrainHeight(px, pz, "level-outside");
-      mb.addShadowDisc(px, baseY, pz, 15, 14, 0.3);
-      mb.addBox(px - 8, baseY, pz, 2, 5.8, 11, rgb(122, 76, 38), TexId.WOOD_GRAIN, 0.55);
-      mb.addBox(px + 8, baseY, pz, 2, 5.8, 11, rgb(122, 76, 38), TexId.WOOD_GRAIN, 0.55);
-      mb.addBeveledBox(px, baseY + 5.2, pz, 23, 1.4, 14.5, 0.4, rgb(152, 98, 50), TexId.WOOD_GRAIN, 0.65);
-      mb.addBeveledBox(px, baseY + 6.4, pz, 21, 1.1, 13, 0.4, rgb(244, 250, 255), TexId.SNOW, 0.4);
-      mb.addCylinder(px, baseY + 1, pz, 0.8, 0.8, 17, 8, rgb(92, 62, 36), TexId.WOOD_GRAIN, 0.45);
-      mb.addCone(px, baseY + 9.5, pz, 3.6, 9.5, 10, rgb(198, 52, 48), TexId.FABRIC, 0.55);
-      mb.addBeveledBox(px, baseY + 2.4, pz - 10.5, 21, 1.2, 4.2, 0.3, rgb(142, 90, 44), TexId.WOOD_GRAIN, 0.55);
-      mb.addBeveledBox(px, baseY + 2.4, pz + 10.5, 21, 1.2, 4.2, 0.3, rgb(142, 90, 44), TexId.WOOD_GRAIN, 0.55);
-    }
-    return mb;
-  }
-  function tileKey(col, row) {
-    return `${col},${row}`;
-  }
-  function addStandardWallTile3D(mb, cx, cz, ts, wallHeight, trimAdjacentWidth = 0, hasWallX = false, hasWallZ = false, blackened = false) {
-    const wainscotH = 10.6;
-    const trimW = hasWallX ? Math.max(4, ts - trimAdjacentWidth) : Math.max(4, ts + 0.3 - trimAdjacentWidth);
-    const trimDBase = hasWallZ ? ts : ts + 0.35;
-    const trimDRail = hasWallZ ? ts : ts + 0.45;
-    const crownW = hasWallX ? trimW : trimW + 0.1;
-    if (blackened) {
-      mb.addBox(cx, 0, cz, ts + 0.1, wallHeight, ts + 0.1, rgb(18, 18, 22), TexId.SOLID, 0.35);
-      return;
-    }
-    mb.addBox(cx, 0, cz, trimW, 1.8, trimDBase, rgb(110, 72, 42), TexId.WOOD_GRAIN, 0.35);
-    mb.addBox(cx, 1.8, cz, ts, wainscotH - 1.8, ts, rgb(228, 220, 206), TexId.WOOD_GRAIN, 0.45);
-    if (!hasWallZ) {
-      mb.addBox(cx, 3, cz, ts * 0.72, 6.2, ts + 0.28, rgb(242, 236, 224), TexId.SOLID, 0.25);
-    }
-    if (!hasWallX) {
-      mb.addBox(cx, 3, cz, ts + 0.28, 6.2, ts * 0.72, rgb(242, 236, 224), TexId.SOLID, 0.25);
-    }
-    mb.addBox(cx, 10.6, cz, trimW, 1.2, trimDRail, rgb(146, 98, 56), TexId.WOOD_GRAIN, 0.35);
-    const midStart = 11.8;
-    const midTop = wallHeight - 1.8;
-    const midHeight = Math.max(4, midTop - midStart);
-    const lowerTierH = midHeight * 0.5;
-    const upperTierH = midHeight - lowerTierH;
-    mb.addBox(cx, midStart, cz, ts, lowerTierH, ts, rgb(236, 226, 208), TexId.INTERIOR_WALL, 0.55);
-    mb.addBox(cx, midStart + lowerTierH, cz, ts, upperTierH, ts, rgb(236, 226, 208), TexId.INTERIOR_WALL, 0.55);
-    mb.addBeveledBox(cx, midTop, cz, crownW, 1.8, trimDRail, 0.35, rgb(92, 60, 38), TexId.WOOD_GRAIN, 0.45);
-  }
-  function addWindowWallTile3D(mb, cx, cz, ts, wallHeight, kind, blackened = false) {
-    const sillY = 7.4;
-    const headerY = 25.4;
-    const soot = rgb(20, 20, 26);
-    mb.addBox(cx, 0, cz, ts + 0.25, 1.6, ts + 0.3, blackened ? soot : rgb(110, 72, 42), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.35);
-    mb.addBox(cx, 1.6, cz, ts, sillY - 1.6, ts, blackened ? soot : rgb(228, 220, 206), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
-    mb.addBeveledBox(cx, sillY, cz, ts + 0.2, 1.2, ts + 1.4, 0.3, blackened ? soot : rgb(138, 92, 52), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
-    mb.addBox(cx, headerY, cz, ts, wallHeight - headerY - 1.8, ts, blackened ? soot : rgb(236, 226, 208), blackened ? TexId.SOLID : TexId.INTERIOR_WALL, 0.55);
-    mb.addBeveledBox(cx, wallHeight - 1.8, cz, ts + 0.25, 1.8, ts + 0.45, 0.35, blackened ? soot : rgb(92, 60, 38), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
-    const openH = headerY - (sillY + 1.2);
-    const frameColor = blackened ? soot : rgb(116, 74, 42);
-    const frameTex = blackened ? TexId.SOLID : TexId.WOOD_GRAIN;
-    mb.addBox(cx - ts * 0.45, sillY + 1.2, cz, 1.6, openH, 5.2, frameColor, frameTex, 0.4);
-    mb.addBox(cx + ts * 0.45, sillY + 1.2, cz, 1.6, openH, 5.2, frameColor, frameTex, 0.4);
-    mb.addBox(cx, sillY + 1.2 + openH * 0.55, cz, ts - 1.6, 1.1, 3.6, frameColor, frameTex, 0.3);
-    if (kind !== "window-north-transparent") {
-      mb.addBox(cx, sillY + 1.2, cz, ts - 2.6, openH - 0.2, 2.2, blackened ? rgb(28, 28, 34) : rgb(252, 232, 158), blackened ? TexId.SOLID : TexId.WINDOW_GLOW, 0.35);
-    }
-  }
-  function addDoorWallLintelTile3D(mb, col, row, ts, wallHeight, side, blackened = false) {
-    const cx = col * ts + ts * 0.5;
-    const cz = row * ts + ts * 0.5;
-    const doorHeight = 24.4;
-    const soot = rgb(20, 20, 26);
-    mb.addQuad(
-      [col * ts, 0, (row + 1) * ts],
-      [(col + 1) * ts, 0, (row + 1) * ts],
-      [(col + 1) * ts, 0, row * ts],
-      [col * ts, 0, row * ts],
-      [0, 1, 0],
-      rgb(142, 98, 58),
-      TexId.WOOD_GRAIN,
-      0
-    );
-    const jambX = side === "door-left" ? col * ts + 1.1 : (col + 1) * ts - 1.1;
-    mb.addBox(jambX, 0, cz, 2.2, doorHeight, ts * 0.85, blackened ? soot : rgb(104, 66, 36), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
-    mb.addBeveledBox(cx, doorHeight, cz, ts, 1.4, ts + 0.5, 0.25, blackened ? soot : rgb(104, 66, 36), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
-    const lintelY = doorHeight + 1.4;
-    const lintelH = Math.max(1.5, wallHeight - 1.8 - lintelY);
-    mb.addBox(cx, lintelY, cz, ts, lintelH, ts, blackened ? soot : rgb(236, 226, 208), blackened ? TexId.SOLID : TexId.INTERIOR_WALL, 0.55);
-    mb.addBeveledBox(cx, wallHeight - 1.8, cz, ts + 0.2, 1.8, ts + 0.45, 0.35, blackened ? soot : rgb(92, 60, 38), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
-  }
-  function addDoorwayFrameAndHeader3D(mb, col, row, ts, wallHeight = INDOOR_WALL_HEIGHT) {
-    const cx = col * ts + ts * 0.5;
-    const cz = row * ts + ts * 0.5;
-    const doorHeight = 24.4;
-    mb.addBox(col * ts + 0.9, 0, cz, 1.8, doorHeight, ts * 0.92, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
-    mb.addBox((col + 1) * ts - 0.9, 0, cz, 1.8, doorHeight, ts * 0.92, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
-    mb.addBeveledBox(cx, doorHeight, cz, ts, 1.4, ts + 0.5, 0.25, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
-    const lintelY = doorHeight + 1.4;
-    const lintelH = Math.max(1.5, wallHeight - 1.8 - lintelY);
-    mb.addBox(cx, lintelY, cz, ts, lintelH, ts, rgb(236, 226, 208), TexId.INTERIOR_WALL, 0.55);
-    mb.addBeveledBox(cx, wallHeight - 1.8, cz, ts + 0.2, 1.8, ts + 0.45, 0.35, rgb(92, 60, 38), TexId.WOOD_GRAIN, 0.45);
-  }
-  function addLockedDoubleDoor3D(mb, cx, cz, ts, blackened = false) {
-    const leafW = ts - 2.6;
-    const leafH = 24;
-    const soot = rgb(20, 20, 26);
-    for (const offsetX of [-ts * 0.5 + 0.9, ts * 0.5 - 0.9]) {
-      const lx = cx + offsetX;
-      mb.addBeveledBox(lx, 0, cz, leafW, leafH, 3.8, 0.4, blackened ? soot : rgb(124, 68, 34), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.65);
-      mb.addBox(lx, 2.4, cz, leafW * 0.68, 7.2, 4.4, blackened ? rgb(28, 28, 34) : rgb(146, 86, 46), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.3);
-      mb.addBox(lx, 12.2, cz, leafW * 0.68, 9.2, 4.4, blackened ? rgb(28, 28, 34) : rgb(146, 86, 46), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.3);
-    }
-    for (const dz of [-2.4, 2.4]) {
-      mb.addSphere(cx - 2.4, 11.2, cz + dz, 0.9, 0.9, 0.9, 6, 8, blackened ? rgb(48, 48, 54) : rgb(250, 214, 72), TexId.SOLID, 0.35);
-      mb.addSphere(cx + 2.4, 11.2, cz + dz, 0.9, 0.9, 0.9, 6, 8, blackened ? rgb(48, 48, 54) : rgb(250, 214, 72), TexId.SOLID, 0.35);
-    }
-  }
-  function addCeilingChandelier3D(mb, cx, cz, ceilingY = INDOOR_WALL_HEIGHT) {
-    mb.addCylinder(cx, ceilingY - 1, cz, 2.2, 1, 1, 10, rgb(212, 174, 74), TexId.METAL_BRUSHED, 0.35);
-    mb.addCylinder(cx, ceilingY - 4.2, cz, 0.45, 0.45, 3.4, 8, rgb(196, 158, 66), TexId.METAL_BRUSHED, 0.3);
-    mb.addTorus(cx, ceilingY - 4.3, cz, 3.6, 0.45, 12, 6, "y", rgb(224, 182, 74), TexId.METAL_BRUSHED, 0.35);
-    for (let i = 0; i < 4; i++) {
-      const ang = i * Math.PI / 2;
-      const gx = cx + Math.cos(ang) * 3.6;
-      const gz = cz + Math.sin(ang) * 3.6;
-      mb.addSphere(gx, ceilingY - 4.9, gz, 1.15, 1.3, 1.15, 6, 8, rgb(255, 232, 150), TexId.EMISSIVE_GLOW, 0.25);
-    }
-  }
-  function addIndoorCeiling3D(mb, map, options) {
-    const ts = map.tileSize;
-    const ceilingY = options?.ceilingY ?? INDOOR_WALL_HEIGHT;
-    const skip = options?.skipRect;
-    for (let r = 0; r < map.rows; r++) {
-      for (let c = 0; c < map.cols; c++) {
-        const tile = map.tiles[r][c];
-        if (tile === 20 /* VoidBlack */ || tile === 21 /* InteriorWall */) continue;
-        if (skip && c >= skip.minCol && c <= skip.maxCol && r >= skip.minRow && r <= skip.maxRow) {
-          continue;
-        }
-        mb.addQuad(
-          [c * ts, ceilingY, r * ts],
-          [(c + 1) * ts, ceilingY, r * ts],
-          [(c + 1) * ts, ceilingY, (r + 1) * ts],
-          [c * ts, ceilingY, (r + 1) * ts],
-          [0, -1, 0],
-          rgb(240, 232, 218),
-          TexId.SOLID,
-          0
-        );
-        if (c % 3 === 0) {
-          const bx = c * ts + ts * 0.5;
-          const bz = r * ts + ts * 0.5;
-          mb.addBox(bx, ceilingY - 1.2, bz, 2.2, 1.2, ts, rgb(116, 74, 42), TexId.WOOD_GRAIN, 0.35);
-        }
-      }
-    }
-    if (skip) {
-      const x0 = skip.minCol * ts;
-      const x1 = (skip.maxCol + 1) * ts;
-      const z0 = skip.minRow * ts;
-      const z1 = (skip.maxRow + 1) * ts;
-      const w = x1 - x0;
-      const d = z1 - z0;
-      mb.addBox((x0 + x1) * 0.5, ceilingY - 1.6, z0 + 0.6, w, 1.6, 1.2, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
-      mb.addBox((x0 + x1) * 0.5, ceilingY - 1.6, z1 - 0.6, w, 1.6, 1.2, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
-      mb.addBox(x0 + 0.6, ceilingY - 1.6, (z0 + z1) * 0.5, 1.2, 1.6, d, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
-      mb.addBox(x1 - 0.6, ceilingY - 1.6, (z0 + z1) * 0.5, 1.2, 1.6, d, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
-    }
-    for (const [col, row] of options?.chandeliers ?? []) {
-      addCeilingChandelier3D(mb, col * ts, row * ts, ceilingY);
-    }
-  }
-  function addIndoorTilesAndWalls(mb, map, options) {
-    const ts = map.tileSize;
-    const wallHeight = options?.wallHeight ?? INDOOR_WALL_HEIGHT;
-    const overrides = options?.wallOverrides;
-    const openableSet = /* @__PURE__ */ new Set();
-    for (const [dc, dr] of options?.openableDoorCoords ?? []) {
-      openableSet.add(tileKey(dc, dr));
-      addDoorwayFrameAndHeader3D(mb, dc, dr, ts, wallHeight);
-    }
-    for (let r = 0; r < map.rows; r++) {
-      for (let c = 0; c < map.cols; c++) {
-        const tile = map.tiles[r][c];
-        if (tile === 20 /* VoidBlack */) continue;
-        const cx = c * ts + ts * 0.5;
-        const cz = r * ts + ts * 0.5;
-        const destroyingFloor = options?.destroyingWalls?.get(tileKey(c, r));
-        if (tile === 21 /* InteriorWall */ && destroyingFloor === void 0) {
-          const override = overrides?.get(tileKey(c, r));
-          const blackKey = options?.levelId ? `${options.levelId}:${c},${r}` : `${c},${r}`;
-          const blackened = options?.blackenedKeys?.has(blackKey) === true;
-          if (override === "door-left" || override === "door-right") {
-            addDoorWallLintelTile3D(mb, c, r, ts, wallHeight, override, blackened);
-          } else if (override === "window-south" || override === "window-north" || override === "window-north-transparent") {
-            addWindowWallTile3D(mb, cx, cz, ts, wallHeight, override, blackened);
-          } else {
-            const leftDoor = openableSet.has(tileKey(c - 1, r)) || overrides?.has(tileKey(c - 1, r));
-            const rightDoor = openableSet.has(tileKey(c + 1, r)) || overrides?.has(tileKey(c + 1, r));
-            const trimPullback = leftDoor || rightDoor ? 0.5 : 0;
-            const hasWallX = map.tiles[r]?.[c - 1] === 21 /* InteriorWall */ || map.tiles[r]?.[c + 1] === 21 /* InteriorWall */;
-            const hasWallZ = map.tiles[r - 1]?.[c] === 21 /* InteriorWall */ || map.tiles[r + 1]?.[c] === 21 /* InteriorWall */;
-            addStandardWallTile3D(mb, cx, cz, ts, wallHeight, trimPullback, hasWallX, hasWallZ, blackened);
-          }
-        } else {
-          const floorTileType = destroyingFloor ?? tile;
-          const skipFloor = options?.skipFloorRect;
-          if (skipFloor && c >= skipFloor.minCol && c <= skipFloor.maxCol && r >= skipFloor.minRow && r <= skipFloor.maxRow) {
-            continue;
-          }
-          let floorColor = rgb(198, 146, 92);
-          let floorTex = TexId.WOOD_FLOOR;
-          if (floorTileType === 17 /* StoneTileFloor */) {
-            floorColor = rgb(182, 170, 160);
-            floorTex = TexId.STONE_FLOOR;
-          } else if (floorTileType === 18 /* BathroomTileFloor */) {
-            floorColor = rgb(216, 238, 244);
-            floorTex = TexId.BATHROOM_TILE;
-          } else if (floorTileType === 19 /* StairsFloor */) {
-            floorColor = rgb(168, 116, 68);
-            floorTex = TexId.WOOD_GRAIN;
-          }
-          mb.addQuad(
-            [c * ts, 0, (r + 1) * ts],
-            [(c + 1) * ts, 0, (r + 1) * ts],
-            [(c + 1) * ts, 0, r * ts],
-            [c * ts, 0, r * ts],
-            [0, 1, 0],
-            floorColor,
-            floorTex,
-            0
-          );
-        }
-      }
-    }
-  }
-  function addTuftedCouch3D(mb, cx, cz, w, d, facing, fabricColor, pillowColor) {
-    mb.addShadowDisc(cx, 0, cz, w * 0.54, d * 0.54, 0.32);
-    const darkFabric = darkenColor(fabricColor, 0.84);
-    mb.addBeveledBox(cx, 0.6, cz, w, 4.8, d, 0.9, fabricColor, TexId.FABRIC, 0.65);
-    if (facing === "east") {
-      mb.addBeveledBox(cx - w * 0.34, 4.8, cz, w * 0.32, 7.7, d, 1, darkFabric, TexId.FABRIC, 0.65);
-      mb.addTorus(cx + 1, 5.5, cz - d * 0.44, 2, 1.2, 10, 8, "x", darkFabric, TexId.FABRIC, 0.5);
-      mb.addTorus(cx + 1, 5.5, cz + d * 0.44, 2, 1.2, 10, 8, "x", darkFabric, TexId.FABRIC, 0.5);
-      mb.addSphere(cx + 0.5, 6.2, cz - d * 0.25, 1.8, 2.2, 3, 8, 10, pillowColor, TexId.FABRIC, 0.45);
-      mb.addSphere(cx + 0.5, 6.2, cz + d * 0.25, 1.8, 2.2, 3, 8, 10, pillowColor, TexId.FABRIC, 0.45);
-    } else {
-      mb.addBeveledBox(cx, 4.8, cz - d * 0.34, w, 7.7, d * 0.32, 1, darkFabric, TexId.FABRIC, 0.65);
-      mb.addTorus(cx - w * 0.44, 5.5, cz + 1, 2, 1.2, 10, 8, "z", darkFabric, TexId.FABRIC, 0.5);
-      mb.addTorus(cx + w * 0.44, 5.5, cz + 1, 2, 1.2, 10, 8, "z", darkFabric, TexId.FABRIC, 0.5);
-      mb.addSphere(cx - w * 0.26, 6.2, cz + 0.5, 3.2, 2.2, 1.8, 8, 10, pillowColor, TexId.FABRIC, 0.45);
-      mb.addSphere(cx + w * 0.26, 6.2, cz + 0.5, 3.2, 2.2, 1.8, 8, 10, pillowColor, TexId.FABRIC, 0.45);
-    }
-  }
-  function buildDestroyingWallLookup(levelId, state) {
-    if (!state || state.destroyingWalls.length === 0) return void 0;
-    const out = /* @__PURE__ */ new Map();
-    for (const w of state.destroyingWalls) {
-      if (w.levelId === levelId) {
-        out.set(tileKey(w.col, w.row), w.replacementTile);
-      }
-    }
-    return out;
-  }
-  function buildBasementStaticMesh(map, state) {
-    const mb = new MeshBuilder();
-    const ts = map.tileSize;
-    const wallOverrides = /* @__PURE__ */ new Map([
-      // Spa double doorway flanking jamb pullback hints (cols 15..16, row 12)
-      [tileKey(15, 12), "door-left"],
-      [tileKey(16, 12), "door-right"],
-      // Locked Front Door (cols 15..16, row 20)
-      [tileKey(15, 20), "door-left"],
-      [tileKey(16, 20), "door-right"],
-      // Extra Big South Windows (row 20, cols 7..12)
-      [tileKey(7, 20), "window-south"],
-      [tileKey(8, 20), "window-south"],
-      [tileKey(9, 20), "window-south"],
-      [tileKey(10, 20), "window-south"],
-      [tileKey(11, 20), "window-south"],
-      [tileKey(12, 20), "window-south"]
-    ]);
-    addIndoorTilesAndWalls(mb, map, {
-      wallHeight: INDOOR_WALL_HEIGHT,
-      wallOverrides,
-      openableDoorCoords: [[20, 12]],
-      // Bathroom door
-      blackenedKeys: state?.blackenedWalls,
-      destroyingWalls: buildDestroyingWallLookup("level-basement", state),
-      levelId: "level-basement"
-    });
-    addDoorWallLintelTile3D(mb, 15, 12, ts, INDOOR_WALL_HEIGHT, "door-left");
-    addDoorWallLintelTile3D(mb, 16, 12, ts, INDOOR_WALL_HEIGHT, "door-right");
-    addIndoorCeiling3D(mb, map, {
-      skipRect: { minCol: 18, maxCol: 21, minRow: 15, maxRow: 18 },
-      chandeliers: [
-        [9.5, 9.5],
-        [9.5, 16.5],
-        [16, 16],
-        [16, 8.5],
-        // Expanded Spa Room chandelier
-        [20.5, 9.5]
-      ]
-    });
-    {
-      const sx = 16 * ts;
-      const sz = 5.65 * ts;
-      mb.addBeveledBox(sx, 0, sz, 3.1 * ts, 5.4, 15, 0.75, rgb(244, 248, 252), TexId.SOLID, 0.7);
-      mb.addBeveledBox(sx, 5, sz, 3.25 * ts, 0.8, 16.4, 0.35, rgb(252, 254, 255), TexId.SOLID, 0.45);
-      mb.addBox(sx, 4.45, sz, 2.75 * ts, 0.6, 12.2, rgb(56, 174, 232), TexId.WINDOW_GLOW, 0.25);
-      mb.addCylinder(sx, 5.4, sz - 7.1, 0.55, 0.55, 2.2, 8, rgb(210, 218, 228), TexId.SOLID, 0.3);
-      mb.addBox(sx, 7.2, sz - 6.2, 0.75, 0.65, 2.1, rgb(210, 218, 228), TexId.SOLID, 0.25);
-    }
-    {
-      const bx = 10 * ts;
-      const bz = 7.55 * ts;
-      mb.addBox(bx, 0, bz, 6 * ts, 1.5, 13.5, rgb(88, 52, 26), TexId.WOOD_GRAIN, 0.45);
-      mb.addBeveledBox(bx, 1.5, bz, 6 * ts, 12.5, 12.8, 0.5, rgb(128, 78, 40), TexId.BOOKSHELF, 0.65);
-      mb.addBeveledBox(bx, 14, bz, 6 * ts + 1.5, 1.2, 14.2, 0.35, rgb(98, 58, 28), TexId.WOOD_GRAIN, 0.45);
-      mb.addBeveledBox(bx, 15.2, bz, 6 * ts, 12.2, 12.2, 0.5, rgb(128, 78, 40), TexId.BOOKSHELF, 0.65);
-      mb.addBeveledBox(bx, 27.4, bz, 6 * ts + 2, 1.6, 14, 0.4, rgb(92, 54, 26), TexId.WOOD_GRAIN, 0.5);
-      mb.addSphere(8.2 * ts, 16.8, bz + 4.5, 1.8, 1.8, 1.8, 8, 12, rgb(76, 158, 198), TexId.SOLID, 0.4);
-      mb.addOrientedBox(12.2 * ts, 11.5, bz + 7.2, 1.1, 22, 1.2, 0, -0.14, rgb(156, 102, 54), TexId.WOOD_GRAIN, 0.4);
-    }
-    mb.addBeveledBox(12.5 * ts, 0, 9 * ts, 14, 14.5, 2 * ts, 0.7, rgb(148, 92, 48), TexId.LOG_WALL, 0.65);
-    for (let i = 0; i < 4; i++) {
-      mb.addCylinder(12.5 * ts, 14.5, 8.3 * ts + i * 6.5, 2.2, 2.2, 2.5, 10, rgb(238, 234, 226), TexId.BIRCH_BARK, 0.4);
-    }
-    addTuftedCouch3D(mb, 7.55 * ts, 10.5 * ts, 15, 3 * ts - 2, "east", rgb(172, 154, 134), rgb(186, 56, 56));
-    {
-      const fx = 12 * ts;
-      const fz = 12 * ts;
-      mb.addBeveledBox(fx, 0, fz, 2 * ts + 1.5, 2, 2 * ts + 2.5, 0.4, rgb(118, 122, 132), TexId.STONE_FLOOR, 0.55);
-      mb.addBox(fx, 2, fz, 2 * ts, 14.2, 2 * ts, rgb(186, 62, 48), TexId.BRICK_RED, 0.7);
-      mb.addBeveledBox(fx, 16.2, fz, 2 * ts + 4, 2.2, 2 * ts + 4, 0.5, rgb(108, 68, 38), TexId.WOOD_GRAIN, 0.6);
-      mb.addTorus(11 * ts - 0.5, 15.8, fz, 6.5, 1.2, 12, 8, "x", rgb(36, 124, 54), TexId.PINE_FOLIAGE, 0.4);
-      for (let g2 = -2; g2 <= 2; g2++) {
-        mb.addSphere(11 * ts - 1.5, 15.6 - Math.abs(g2) * 0.6, fz + g2 * 2.8, 0.48, 0.48, 0.48, 5, 6, g2 % 2 === 0 ? rgb(255, 86, 76) : rgb(255, 220, 104), TexId.EMISSIVE_GLOW, 0);
-      }
-      mb.addCylinder(11 * ts + 1, 18.4, fz - 10, 0.8, 0.8, 3.2, 8, rgb(248, 214, 92), TexId.SOLID, 0.3);
-      mb.addCylinder(11 * ts + 1, 18.4, fz + 10, 0.8, 0.8, 3.2, 8, rgb(248, 214, 92), TexId.SOLID, 0.3);
-      mb.addBox(fx + 2, 18.4, fz, 2 * ts - 4, 11.8, 2 * ts - 4, rgb(186, 62, 48), TexId.BRICK_RED, 0.65);
-      mb.addBox(11 * ts + 1.2, 20.6, fz, 1.8, 7.2, 14, rgb(212, 174, 72), TexId.METAL_BRUSHED, 0.35);
-      mb.addBox(11 * ts + 0.9, 21.4, fz, 1.6, 5.6, 11.2, rgb(196, 224, 242), TexId.ICE_CRYSTAL, 0.25);
-      mb.addBeveledBox(fx + 2, 30.2, fz, 2 * ts - 2, 1.8, 2 * ts - 2, 0.35, rgb(118, 122, 132), TexId.STONE_FLOOR, 0.45);
-      mb.addBox(11 * ts - 0.4, 2, fz, 1.6, 10.5, 17, rgb(24, 18, 18), TexId.SOLID, 0);
-      mb.addSphere(11.3 * ts, 2.8, fz, 2.5, 1.4, 6.5, 6, 10, rgb(255, 102, 28), TexId.EMISSIVE_GLOW, 0.3);
-      mb.addSphere(11 * ts + 1, 22, fz - 10, 0.5, 0.9, 0.5, 5, 6, rgb(255, 220, 96), TexId.EMISSIVE_GLOW, 0);
-      mb.addSphere(11 * ts + 1, 22, fz + 10, 0.5, 0.9, 0.5, 5, 6, rgb(255, 220, 96), TexId.EMISSIVE_GLOW, 0);
-    }
-    addTuftedCouch3D(mb, 9.5 * ts, 14.5 * ts, 3 * ts - 2, 15, "south", rgb(172, 154, 134), rgb(64, 128, 178));
-    {
-      const cx = 9 * ts;
-      const cz = 17.5 * ts;
-      mb.addShadowDisc(cx, 0, cz, 14, 11, 0.32);
-      mb.addCylinder(cx, 0, cz, 5.5, 2.2, 1.6, 12, rgb(112, 68, 36), TexId.WOOD_GRAIN, 0.5);
-      mb.addCylinder(cx, 1.6, cz, 2.2, 2.2, 4.4, 12, rgb(112, 68, 36), TexId.WOOD_GRAIN, 0.5);
-      mb.addBeveledBox(cx, 5.8, cz, 22, 1.2, 16, 0.4, rgb(134, 82, 44), TexId.WOOD_GRAIN, 0.65);
-      mb.addBox(cx, 6.9, cz, 13.5, 0.5, 13.5, rgb(245, 236, 212), TexId.CHESSBOARD, 0.35);
-      for (let p = -4; p <= 4; p += 2.6) {
-        mb.addCone(cx + p, 7.4, cz - 4.2, 0.85, 2.6, 8, rgb(248, 216, 92), TexId.SOLID, 0.3);
-        mb.addCone(cx + p, 7.4, cz + 4.2, 0.85, 2.6, 8, rgb(76, 82, 96), TexId.SOLID, 0.3);
-      }
-    }
-    {
-      const rackX = 14.08 * ts;
-      const rackZ = 18 * ts;
-      const wood = rgb(118, 72, 38);
-      const chrome = rgb(214, 222, 234);
-      mb.addBeveledBox(rackX + 0.5, 19.2, rackZ, 1.4, 2.4, 26, 0.25, wood, TexId.WOOD_GRAIN, 0.5);
-      mb.addBeveledBox(rackX + 2.2, 21.6, rackZ, 4.6, 0.9, 26, 0.25, wood, TexId.WOOD_GRAIN, 0.45);
-      for (const bz of [rackZ - 9.5, rackZ + 9.5]) {
-        mb.addOrientedBox(rackX + 1.8, 20.1, bz, 3.2, 0.7, 0.7, 0, -0.7, rgb(48, 52, 62), TexId.SOLID, 0.3);
-      }
-      const coatConfigs = [
-        { z: rackZ - 7.8, coat: rgb(182, 44, 46), accent: rgb(238, 232, 222) },
-        { z: rackZ, coat: rgb(42, 68, 114), accent: rgb(196, 172, 118) },
-        { z: rackZ + 7.8, coat: null, accent: wood }
-        // empty visible triangular hanger
-      ];
-      for (const cfg of coatConfigs) {
-        mb.addCylinder(rackX + 1.4, 19.6, cfg.z, 0.35, 0.45, 1.4, 8, chrome, TexId.SOLID, 0.3);
-        mb.addTorus(rackX + 2.4, 18.9, cfg.z, 0.65, 0.18, 8, 6, "x", chrome, TexId.SOLID, 0.25);
-        mb.addOrientedBox(rackX + 2.5, 17.5, cfg.z - 1.6, 0.55, 0.65, 3.8, Math.PI * 0.5, 0.42, wood, TexId.WOOD_GRAIN, 0.35);
-        mb.addOrientedBox(rackX + 2.5, 17.5, cfg.z + 1.6, 0.55, 0.65, 3.8, Math.PI * 0.5, -0.42, wood, TexId.WOOD_GRAIN, 0.35);
-        mb.addBox(rackX + 2.5, 16.5, cfg.z, 0.5, 0.5, 6.2, wood, TexId.WOOD_GRAIN, 0.3);
-        if (cfg.coat) {
-          mb.addBeveledBox(rackX + 2.7, 8.2, cfg.z, 2.2, 9.2, 5.2, 0.45, cfg.coat, TexId.FABRIC, 0.55);
-          mb.addOrientedBox(rackX + 2.7, 12.2, cfg.z - 2.6, 1.5, 6.8, 1.5, Math.PI * 0.5, 0.14, cfg.coat, TexId.FABRIC, 0.45);
-          mb.addOrientedBox(rackX + 2.7, 12.2, cfg.z + 2.6, 1.5, 6.8, 1.5, Math.PI * 0.5, -0.14, cfg.coat, TexId.FABRIC, 0.45);
-          mb.addBox(rackX + 3.7, 15.6, cfg.z, 0.5, 2.2, 2.4, cfg.accent, TexId.FABRIC, 0.3);
-        }
-      }
-      const tx = 14.55 * ts;
-      const tz = 17.28 * ts;
-      mb.addShadowDisc(tx, 0, tz, 4.2, 4.2, 0.26);
-      for (let i = 0; i < 4; i++) {
-        const a = i * Math.PI / 2 + Math.PI / 4;
-        mb.addOrientedBox(
-          tx + Math.cos(a) * 1.9,
-          1.2,
-          tz + Math.sin(a) * 1.9,
-          3.6,
-          1.1,
-          0.95,
-          a,
-          0.48,
-          wood,
-          TexId.WOOD_GRAIN,
-          0.45
-        );
-        mb.addOrientedBox(
-          tx + Math.cos(a) * 1.5,
-          17.8,
-          tz + Math.sin(a) * 1.5,
-          2.8,
-          0.65,
-          0.65,
-          a,
-          -0.55,
-          wood,
-          TexId.WOOD_GRAIN,
-          0.35
-        );
-        mb.addSphere(tx + Math.cos(a) * 2.7, 18.8, tz + Math.sin(a) * 2.7, 0.45, 0.45, 0.45, 6, 6, chrome, TexId.SOLID, 0.25);
-      }
-      mb.addCylinder(tx, 1.2, tz, 0.95, 0.65, 17.8, 10, wood, TexId.WOOD_GRAIN, 0.55);
-      mb.addCylinder(tx, 19.2, tz, 3.1, 3.1, 0.45, 12, rgb(38, 40, 48), TexId.FABRIC, 0.45);
-      mb.addCylinder(tx, 19.65, tz, 1.95, 1.7, 2.1, 12, rgb(44, 46, 56), TexId.FABRIC, 0.45);
-      mb.addCylinder(tx, 19.75, tz, 2.02, 2.02, 0.5, 12, rgb(168, 42, 44), TexId.SOLID, 0.25);
-    }
-    const frontDoorBlackened = state?.blackenedWalls.has("level-basement:15,20") || state?.blackenedWalls.has("level-basement:16,20") || false;
-    addLockedDoubleDoor3D(mb, 16 * ts, 20.5 * ts, ts, frontDoorBlackened);
-    for (let s = 0; s < 12; s++) {
-      const sx = 18 * ts + s * 5.2 + 2.6;
-      const sh = (s + 1) * 1.95;
-      mb.addBeveledBox(sx, 0, 17 * ts, 5.4, sh, 4 * ts - 4, 0.3, rgb(168, 116, 68), TexId.WOOD_GRAIN, 0.5);
-      mb.addCylinder(sx, sh, 18.8 * ts, 0.55, 0.45, 6.2, 8, rgb(242, 238, 230), TexId.SOLID, 0.3);
-    }
-    mb.addOrientedBox(20 * ts, 18.2, 18.8 * ts, 4.1 * ts, 1.3, 1.5, 0, 0.34, rgb(112, 68, 36), TexId.WOOD_GRAIN, 0.5);
-    mb.addBeveledBox(19.5 * ts, 0, 10 * ts, 13.5, 7.8, 23, 0.6, rgb(242, 246, 252), TexId.SOLID, 0.65);
-    mb.addTorus(19.6 * ts, 8, 10 * ts, 3.8, 0.9, 12, 8, "y", rgb(252, 254, 255), TexId.SOLID, 0.4);
-    mb.addCylinder(19.2 * ts, 8, 10 * ts, 0.5, 0.5, 2.6, 8, rgb(210, 220, 232), TexId.SOLID, 0.3);
-    mb.addBeveledBox(19.06 * ts, 11.2, 10 * ts, 1.4, 11.2, 17, 0.3, rgb(112, 72, 40), TexId.WOOD_GRAIN, 0.4);
-    mb.addBox(19.1 * ts, 12.2, 10 * ts, 1.4, 9.2, 14.5, rgb(206, 232, 248), TexId.WINDOW_GLOW, 0.25);
-    mb.addBox(19.12 * ts, 23.4, 10 * ts, 2, 1.4, 12, rgb(255, 236, 152), TexId.SOLID, 0.3);
-    mb.addBeveledBox(21.75 * ts, 4.5, 9.5 * ts, 5.2, 6.8, 9.5, 0.7, rgb(246, 250, 255), TexId.SOLID, 0.65);
-    mb.addCylinder(21.3 * ts, 0, 9.5 * ts, 3.6, 4.8, 5.2, 12, rgb(246, 250, 255), TexId.SOLID, 0.65);
-    mb.addTorus(21.3 * ts, 5.3, 9.5 * ts, 3.8, 1, 12, 8, "y", rgb(252, 254, 255), TexId.SOLID, 0.45);
-    return mb;
-  }
-  function buildUpstairsStaticMesh(map, state) {
-    const mb = new MeshBuilder();
-    const ts = map.tileSize;
-    const wallOverrides = /* @__PURE__ */ new Map([
-      // Kitchen north windows (row 4, cols 9..14) — transparent between mullions so Rosanna Santa cutscene is visible outside
-      [tileKey(9, 4), "window-north-transparent"],
-      [tileKey(10, 4), "window-north-transparent"],
-      [tileKey(11, 4), "window-north-transparent"],
-      [tileKey(12, 4), "window-north-transparent"],
-      [tileKey(13, 4), "window-north-transparent"],
-      [tileKey(14, 4), "window-north-transparent"],
-      // Bedroom north window (row 4, cols 24..25)
-      [tileKey(24, 4), "window-north"],
-      [tileKey(25, 4), "window-north"],
-      // Office south window (row 18, cols 21..23)
-      [tileKey(21, 18), "window-south"],
-      [tileKey(22, 18), "window-south"],
-      [tileKey(23, 18), "window-south"],
-      // Table room south windows (row 21, cols 10..13)
-      [tileKey(10, 21), "window-south"],
-      [tileKey(11, 21), "window-south"],
-      [tileKey(12, 21), "window-south"],
-      [tileKey(13, 21), "window-south"]
-    ]);
-    addIndoorTilesAndWalls(mb, map, {
-      wallHeight: INDOOR_WALL_HEIGHT,
-      wallOverrides,
-      openableDoorCoords: [
-        [18, 10],
-        // Shower door
-        [24, 10],
-        // Bedroom door
-        [21, 13],
-        // Office door
-        [11, 15]
-        // Table Room door
-      ],
-      // Leave stairwell steps (cols 15..18, rows 14..17) open below y=0 so descending stairs are clearly visible
-      skipFloorRect: { minCol: 15, maxCol: 18, minRow: 14, maxRow: 17 },
-      blackenedKeys: state?.blackenedWalls,
-      destroyingWalls: buildDestroyingWallLookup("level-upstairs", state),
-      levelId: "level-upstairs"
-    });
-    addIndoorCeiling3D(mb, map, {
-      skipRect: { minCol: 15, maxCol: 18, minRow: 14, maxRow: 18 },
-      chandeliers: [
-        [5, 7.5],
-        [11.5, 7],
-        [5.5, 14],
-        [12, 18],
-        [25, 7],
-        [22, 16.5]
-      ]
-    });
-    for (let c = 7; c <= 16; c++) {
-      mb.addQuad(
-        [c * ts, -1, 3.8 * ts],
-        [(c + 1) * ts, -1, 3.8 * ts],
-        [(c + 1) * ts, -1, 1.2 * ts],
-        [c * ts, -1, 1.2 * ts],
-        [0, 1, 0],
-        rgb(228, 240, 252),
-        TexId.SNOW,
-        0
-      );
-    }
-    mb.addCone(8.2 * ts, -1, 1.8 * ts, 7.5, 22, 10, rgb(32, 82, 50), TexId.PINE_FOLIAGE, 0.55);
-    mb.addCone(14.5 * ts, -1, 1.8 * ts, 8, 24, 10, rgb(36, 90, 54), TexId.PINE_FOLIAGE, 0.55);
-    mb.addBeveledBox(2.5 * ts, 0, 7 * ts, 14.5, 8.8, 2 * ts, 0.6, rgb(134, 82, 42), TexId.WOOD_GRAIN, 0.65);
-    mb.addBeveledBox(2.45 * ts, 8.8, 7 * ts, 13.5, 1.2, 2 * ts + 0.5, 0.3, rgb(112, 68, 36), TexId.WOOD_GRAIN, 0.45);
-    mb.addBeveledBox(2.35 * ts, 10, 7 * ts, 10.5, 14.5, 2 * ts - 2, 0.5, rgb(148, 94, 50), TexId.BOOKSHELF, 0.65);
-    mb.addBeveledBox(2.35 * ts, 24.5, 7 * ts, 11.8, 1.8, 2 * ts - 0.5, 0.4, rgb(104, 62, 32), TexId.WOOD_GRAIN, 0.5);
-    {
-      const tx = 5 * ts;
-      const tz = 8 * ts;
-      mb.addShadowDisc(tx, 0, tz, 17, 32, 0.34);
-      mb.addBeveledBox(tx, 0, tz, 2 * ts - 2, 6.8, 4 * ts - 4, 0.7, rgb(148, 92, 48), TexId.WOOD_GRAIN, 0.75);
-      mb.addBeveledBox(tx, 6.7, tz, 12, 0.5, 4 * ts - 8, 0.2, rgb(250, 246, 242), TexId.FABRIC, 0.35);
-      mb.addCylinder(tx, 7.2, tz, 2, 0.7, 4.5, 10, rgb(250, 214, 78), TexId.METAL_BRUSHED, 0.4);
-      mb.addSphere(tx, 12.2, tz, 0.75, 1.4, 0.75, 6, 8, rgb(255, 208, 72), TexId.EMISSIVE_GLOW, 0.2);
-      for (const rowOff of [-18, 0, 18]) {
-        mb.addCylinder(tx - 8, 7.1, tz + rowOff, 3.2, 3.4, 0.5, 12, rgb(250, 252, 255), TexId.SOLID, 0.3);
-        mb.addCylinder(tx + 8, 7.1, tz + rowOff, 3.2, 3.4, 0.5, 12, rgb(250, 252, 255), TexId.SOLID, 0.3);
-        mb.addBeveledBox(tx - 15.5, 0, tz + rowOff, 4.5, 4.5, 6.5, 0.4, rgb(124, 74, 38), TexId.WOOD_GRAIN, 0.5);
-        mb.addBeveledBox(tx - 17.2, 4.5, tz + rowOff, 1.4, 5.5, 6.5, 0.3, rgb(112, 66, 32), TexId.WOOD_GRAIN, 0.5);
-        mb.addBeveledBox(tx + 15.5, 0, tz + rowOff, 4.5, 4.5, 6.5, 0.4, rgb(124, 74, 38), TexId.WOOD_GRAIN, 0.5);
-        mb.addBeveledBox(tx + 17.2, 4.5, tz + rowOff, 1.4, 5.5, 6.5, 0.3, rgb(112, 66, 32), TexId.WOOD_GRAIN, 0.5);
-      }
-    }
-    {
-      const ix = 11 * ts;
-      const iz = 7 * ts;
-      mb.addShadowDisc(ix, 0, iz, 17, 17, 0.32);
-      mb.addBeveledBox(ix, 0, iz, 2 * ts - 2, 8, 2 * ts - 2, 0.5, rgb(236, 232, 224), TexId.SOLID, 0.7);
-      mb.addBeveledBox(ix, 7.8, iz, 2 * ts + 1, 1.6, 2 * ts + 1, 0.5, rgb(168, 114, 66), TexId.WOOD_GRAIN, 0.6);
-      mb.addCylinder(ix, 9.4, iz, 3.2, 4.6, 1.8, 12, rgb(248, 250, 255), TexId.SOLID, 0.4);
-      mb.addSphere(ix - 1.2, 11.2, iz, 1.5, 1.4, 1.5, 6, 8, rgb(220, 42, 42), TexId.SOLID, 0.3);
-      mb.addSphere(ix + 1.4, 11.2, iz + 0.8, 1.4, 1.4, 1.4, 6, 8, rgb(245, 148, 38), TexId.SOLID, 0.3);
-      mb.addBeveledBox(15.5 * ts, 0, 7 * ts, 14.5, 8.6, 4 * ts - 2, 0.6, rgb(228, 232, 238), TexId.SOLID, 0.7);
-      mb.addBox(15.5 * ts, 8.6, 6 * ts, 11, 0.4, 18, rgb(32, 36, 44), TexId.SOLID, 0.35);
-      mb.addTorus(15.5 * ts, 8.9, 5.7 * ts, 2.2, 0.35, 10, 6, "y", rgb(238, 64, 48), TexId.SOLID, 0.2);
-      mb.addTorus(15.5 * ts, 8.9, 6.4 * ts, 2.2, 0.35, 10, 6, "y", rgb(238, 64, 48), TexId.SOLID, 0.2);
-      mb.addCylinder(15.8 * ts, 8.6, 8 * ts, 0.5, 0.5, 3.2, 8, rgb(210, 220, 232), TexId.SOLID, 0.3);
-      mb.addBox(15.92 * ts, 8.8, 7 * ts, 1.4, 9.2, 4 * ts - 2, rgb(228, 240, 246), TexId.BATHROOM_TILE, 0.3);
-      mb.addBeveledBox(15.5 * ts, 18.2, 6 * ts, 12.5, 2.8, 18, 0.4, rgb(186, 196, 212), TexId.SOLID, 0.45);
-      mb.addBox(15.7 * ts, 21, 6 * ts, 7.2, 11, 8.5, rgb(174, 184, 200), TexId.SOLID, 0.4);
-      mb.addBeveledBox(15.65 * ts, 18.2, 8 * ts, 10.5, 10.8, 2 * ts - 2, 0.4, rgb(164, 112, 66), TexId.WOOD_GRAIN, 0.55);
-      mb.addBeveledBox(11 * ts, 0, 10.5 * ts, 2 * ts - 2, 9.5, 14, 0.6, rgb(142, 42, 46), TexId.WOOD_GRAIN, 0.7);
-      mb.addBeveledBox(11 * ts, 9.4, 10.3 * ts, 18, 2.2, 8, 0.4, rgb(242, 198, 72), TexId.SOLID, 0.5);
-      mb.addCylinder(10.4 * ts, 9.5, 10.6 * ts, 1.1, 1.1, 4, 10, rgb(255, 232, 128), TexId.SOLID, 0.35);
-      mb.addCylinder(11.6 * ts, 9.5, 10.6 * ts, 1.1, 1.1, 4, 10, rgb(255, 232, 128), TexId.SOLID, 0.35);
-    }
-    addTuftedCouch3D(mb, 5.5 * ts, 11.5 * ts, 3 * ts - 2, 15, "south", rgb(214, 84, 58), rgb(248, 206, 68));
-    mb.addShadowDisc(2.5 * ts, 0, 12.5 * ts, 8.5, 8.5, 0.3);
-    mb.addBeveledBox(2.5 * ts, 0.5, 12.5 * ts, 14.5, 5.2, 14.5, 0.9, rgb(236, 178, 52), TexId.FABRIC, 0.65);
-    mb.addBeveledBox(2.1 * ts, 5.2, 12.5 * ts, 4.2, 7.3, 14.5, 0.8, rgb(214, 156, 38), TexId.FABRIC, 0.65);
-    mb.addShadowDisc(7.5 * ts, 0, 13.5 * ts, 8.5, 8.5, 0.3);
-    mb.addBeveledBox(7.5 * ts, 0.5, 13.5 * ts, 14.5, 5.2, 14.5, 0.9, rgb(68, 156, 124), TexId.FABRIC, 0.65);
-    mb.addBeveledBox(7.9 * ts, 5.2, 13.5 * ts, 4.2, 7.3, 14.5, 0.8, rgb(52, 134, 104), TexId.FABRIC, 0.65);
-    {
-      const tx = 3 * ts;
-      const tz = 15.5 * ts;
-      mb.addShadowDisc(tx, 0, tz, 16, 16, 0.38);
-      mb.addCylinder(tx, 0.2, tz, 14.2, 13.5, 0.9, 16, rgb(198, 36, 42), TexId.VELVET_FUR, 0.4);
-      mb.addTorus(tx, 0.6, tz, 13.8, 0.6, 16, 8, "y", rgb(250, 212, 72), TexId.METAL_BRUSHED, 0.3);
-      mb.addCylinder(tx, 0.9, tz, 3, 2, 8, 12, rgb(96, 58, 32), TexId.WOOD_GRAIN, 0.6);
-      mb.addCone(tx, 5, tz, 13.5, 9.2, 16, rgb(24, 104, 46), TexId.PINE_FOLIAGE, 0.75);
-      mb.addCone(tx, 10, tz, 11.4, 8.5, 16, rgb(32, 122, 54), TexId.PINE_FOLIAGE, 0.75);
-      mb.addCone(tx, 14.6, tz, 9, 7.8, 16, rgb(40, 138, 64), TexId.PINE_FOLIAGE, 0.75);
-      mb.addCone(tx, 19, tz, 6.6, 7, 16, rgb(48, 154, 72), TexId.PINE_FOLIAGE, 0.75);
-      mb.addCone(tx, 22.8, tz, 4.2, 5.8, 16, rgb(58, 168, 82), TexId.PINE_FOLIAGE, 0.75);
-      const ornamentPalette = [
-        rgb(255, 76, 72),
-        rgb(255, 224, 84),
-        rgb(78, 178, 255),
-        rgb(248, 108, 226),
-        rgb(92, 248, 148)
-      ];
-      for (let i = 0; i < 24; i++) {
-        const ang = i / 24 * Math.PI * 2 * 2.5;
-        const tNorm = i / 24;
-        const rad = 12 * (1 - tNorm * 0.7);
-        const oy = 6.2 + tNorm * 17.5;
-        const isLit = i % 2 === 0;
-        mb.addSphere(
-          tx + Math.cos(ang) * rad,
-          oy,
-          tz + Math.sin(ang) * rad,
-          isLit ? 1.15 : 1.45,
-          isLit ? 1.15 : 1.45,
-          isLit ? 1.15 : 1.45,
-          8,
-          10,
-          ornamentPalette[i % ornamentPalette.length],
-          isLit ? TexId.EMISSIVE_GLOW : TexId.METAL_BRUSHED,
-          isLit ? 0.1 : 0.38
-        );
-      }
-      mb.addSphere(tx, 28.8, tz, 2.6, 2.6, 1.4, 8, 12, rgb(255, 236, 98), TexId.EMISSIVE_GLOW, 0.45);
-      mb.addOrientedBox(tx, 28.8, tz, 5.2, 5.2, 1.4, 0, Math.PI * 0.25, rgb(255, 244, 124), TexId.EMISSIVE_GLOW, 0.4);
-      mb.addTorus(tx, 28.8, tz, 3.6, 0.4, 14, 6, "z", rgb(255, 245, 140), TexId.EMISSIVE_GLOW, 0.25);
-      for (const [gx, gz, gw, gh, gc] of [
-        [tx - 8.5, tz + 8, 6.2, 5.2, rgb(222, 42, 48)],
-        [tx + 7.5, tz + 8.2, 5.6, 4.6, rgb(48, 128, 218)],
-        [tx - 1.5, tz + 10.2, 5, 4.2, rgb(52, 168, 86)],
-        [tx + 8.8, tz - 5.5, 5.2, 4.4, rgb(168, 64, 196)]
-      ]) {
-        mb.addBeveledBox(gx, 0.8, gz, gw, gh, gw, 0.5, gc, TexId.GIFT_WRAP, 0.55);
-        mb.addTorus(gx, 0.8 + gh + 0.5, gz, 1.3, 0.45, 8, 6, "x", rgb(255, 218, 72), TexId.SOLID, 0.35);
-        mb.addTorus(gx, 0.8 + gh + 0.5, gz, 1.3, 0.45, 8, 6, "z", rgb(255, 218, 72), TexId.SOLID, 0.35);
-      }
-    }
-    mb.addShadowDisc(12 * ts, 0, 18 * ts, 16, 16, 0.32);
-    mb.addBeveledBox(12 * ts, 0, 18 * ts, 2 * ts - 2, 6.8, 2 * ts - 2, 0.6, rgb(148, 92, 48), TexId.WOOD_GRAIN, 0.7);
-    mb.addBeveledBox(17.5 * ts, 0, 8 * ts, 13.5, 7.8, 22, 0.6, rgb(242, 246, 252), TexId.SOLID, 0.65);
-    mb.addBeveledBox(17.04 * ts, 11.2, 8 * ts, 1.4, 11.2, 17, 0.3, rgb(112, 72, 40), TexId.WOOD_GRAIN, 0.4);
-    mb.addBox(17.08 * ts, 12.2, 8 * ts, 1.4, 9.2, 14.5, rgb(206, 232, 248), TexId.WINDOW_GLOW, 0.25);
-    mb.addBox(17.12 * ts, 23.4, 8 * ts, 2, 1.4, 12, rgb(255, 236, 152), TexId.SOLID, 0.3);
-    mb.addCylinder(19.5 * ts, 0, 8.5 * ts, 3.8, 4.8, 5.4, 12, rgb(246, 250, 255), TexId.SOLID, 0.65);
-    mb.addTorus(19.5 * ts, 5.4, 8.5 * ts, 3.8, 1, 12, 8, "y", rgb(252, 254, 255), TexId.SOLID, 0.45);
-    {
-      const stairX0 = 15 * ts;
-      const stairX1 = 19 * ts;
-      const stairCx = (stairX0 + stairX1) * 0.5;
-      const stairW = stairX1 - stairX0;
-      const stairZ0 = 14 * ts;
-      const stairZ1 = 18 * ts;
-      const numSteps = 12;
-      const stepD = (stairZ1 - stairZ0) / numSteps;
-      const stepDrop = 1.65;
-      const stairWellDepth = numSteps * stepDrop + 4;
-      mb.addBox(stairX0 + 0.4, -stairWellDepth, (stairZ0 + stairZ1) * 0.5, 0.8, stairWellDepth, stairZ1 - stairZ0, rgb(228, 220, 206), TexId.WOOD_GRAIN, 0.4);
-      mb.addBox(stairX1 - 0.4, -stairWellDepth, (stairZ0 + stairZ1) * 0.5, 0.8, stairWellDepth, stairZ1 - stairZ0, rgb(228, 220, 206), TexId.WOOD_GRAIN, 0.4);
-      mb.addBox(stairCx, -stairWellDepth, stairZ1 - 0.4, stairW, stairWellDepth, 0.8, rgb(186, 178, 166), TexId.INTERIOR_WALL, 0.4);
-      for (let s = 0; s < numSteps; s++) {
-        const treadTopY = -(s + 1) * stepDrop;
-        const treadCz = stairZ0 + (s + 0.5) * stepD;
-        mb.addBox(stairCx, -stairWellDepth, treadCz, stairW - 1.2, Math.max(0.5, treadTopY + stairWellDepth - 0.8), stepD + 0.2, rgb(236, 228, 214), TexId.WOOD_GRAIN, 0.35);
-        mb.addBeveledBox(stairCx, treadTopY - 1, treadCz, stairW - 1, 1, stepD + 0.6, 0.2, rgb(168, 116, 68), TexId.WOOD_GRAIN, 0.5);
-      }
-      for (const sideX of [15.2 * ts, 18.8 * ts]) {
-        mb.addCylinder(sideX, 0, stairZ0, 0.75, 0.75, 7.6, 8, rgb(112, 68, 36), TexId.WOOD_GRAIN, 0.4);
-        mb.addSphere(sideX, 7.8, stairZ0, 0.95, 0.95, 0.95, 6, 8, rgb(134, 82, 44), TexId.WOOD_GRAIN, 0.3);
-        for (let p = 1; p <= 5; p++) {
-          const pt = p / 5;
-          const postZ = stairZ0 + pt * (stairZ1 - stairZ0 - 4);
-          const stepY = -pt * numSteps * stepDrop;
-          mb.addCylinder(sideX, stepY, postZ, 0.45, 0.45, 7, 8, rgb(242, 238, 230), TexId.SOLID, 0.3);
-        }
-        mb.addOrientedBox(
-          sideX,
-          7 - numSteps * stepDrop * 0.5,
-          (stairZ0 + stairZ1 - 4) * 0.5,
-          3.95 * ts,
-          1,
-          1.2,
-          Math.PI * 0.5,
-          -0.31,
-          rgb(134, 82, 44),
-          TexId.WOOD_GRAIN,
-          0.45
-        );
-      }
-    }
-    {
-      const bx = 27 * ts;
-      const bz = 7 * ts;
-      mb.addShadowDisc(bx, 0, bz, 17, 17, 0.34);
-      mb.addBeveledBox(bx, 0, bz, 2 * ts - 2, 4.8, 2 * ts - 2, 0.6, rgb(128, 78, 38), TexId.WOOD_GRAIN, 0.7);
-      mb.addBeveledBox(bx, 4.8, bz - ts + 2.5, 2 * ts - 2, 8.4, 3.2, 0.6, rgb(112, 66, 32), TexId.WOOD_GRAIN, 0.65);
-      mb.addBeveledBox(bx, 4.6, bz, 2 * ts - 4, 2, 2 * ts - 4, 0.6, rgb(248, 248, 252), TexId.FABRIC, 0.45);
-      mb.addBeveledBox(bx, 5.2, bz + 2.5, 2 * ts - 3.5, 2.2, 2 * ts - 9, 0.7, rgb(198, 48, 56), TexId.FABRIC, 0.55);
-      mb.addSphere(bx - 6.5, 7.2, bz - 8.5, 5.2, 1.8, 3.2, 8, 10, rgb(252, 252, 255), TexId.FABRIC, 0.45);
-      mb.addSphere(bx + 6.5, 7.2, bz - 8.5, 5.2, 1.8, 3.2, 8, 10, rgb(252, 252, 255), TexId.FABRIC, 0.45);
-    }
-    {
-      const ox = 21.5 * ts;
-      const oz = 16.5 * ts;
-      mb.addShadowDisc(ox, 0, oz, 22, 16, 0.32);
-      mb.addBeveledBox(ox, 0, oz, 3 * ts - 4, 6.8, 2 * ts - 2, 0.6, rgb(142, 90, 48), TexId.WOOD_GRAIN, 0.7);
-      mb.addCylinder(ox, 6.8, oz - 4, 2.6, 0.8, 2.2, 10, rgb(52, 58, 70), TexId.SOLID, 0.4);
-      mb.addBeveledBox(ox, 8.6, oz - 4, 14, 7.5, 1.8, 0.35, rgb(36, 40, 50), TexId.WINDOW_GLOW, 0.55);
-      mb.addBeveledBox(ox, 6.8, oz + 3, 9, 0.6, 3.6, 0.2, rgb(48, 54, 66), TexId.SOLID, 0.35);
-      mb.addCylinder(ox, 0, oz + 14, 4.2, 1, 4.2, 10, rgb(44, 48, 58), TexId.SOLID, 0.45);
-      mb.addBeveledBox(ox, 4, oz + 14, 8.5, 1.6, 8.5, 0.5, rgb(58, 66, 82), TexId.FABRIC, 0.55);
-      mb.addBeveledBox(ox, 5.4, oz + 17.5, 8, 6.5, 2, 0.5, rgb(52, 60, 76), TexId.FABRIC, 0.55);
-    }
-    return mb;
-  }
-  function buildPeopleStaticMesh(map) {
-    const mb = new MeshBuilder();
-    addIndoorTilesAndWalls(mb, map, { wallHeight: INDOOR_WALL_HEIGHT });
-    addIndoorCeiling3D(mb, map, {
-      chandeliers: [
-        [10, 13],
-        [20, 13]
-      ]
-    });
-    return mb;
-  }
-  var staticMeshCache = /* @__PURE__ */ new Map();
-  function getStaticLevelMesh(levelId, map, state) {
-    const version = state?.mapVersion ?? 0;
-    const cached = staticMeshCache.get(levelId);
-    if (cached && cached.version === version && cached.map === map) {
-      return cached.mesh;
-    }
-    let builder;
-    if (levelId === "level-outside") {
-      builder = buildOutsideStaticMesh(map);
-    } else if (levelId === "level-basement") {
-      builder = buildBasementStaticMesh(map, state);
-    } else if (levelId === "level-upstairs") {
-      builder = buildUpstairsStaticMesh(map, state);
-    } else {
-      builder = buildPeopleStaticMesh(map);
-    }
-    const mesh = builder.build();
-    staticMeshCache.set(levelId, { version, map, mesh });
-    return mesh;
-  }
-  function addKatanaGeometry3D(mb, hx, hy, hz, dirX, dirY, dirZ, upGX, upGY, upGZ, yaw, pitch, scale = 1) {
-    const wrapDark = rgb(24, 24, 32);
-    const goldGuard = rgb(232, 186, 62);
-    const steelBlade = rgb(224, 234, 246);
-    const steelEdge = rgb(248, 252, 255);
-    mb.addOrientedBox(
-      hx - dirX * 1.4 * scale,
-      hy - dirY * 1.4 * scale,
-      hz - dirZ * 1.4 * scale,
-      3.6 * scale,
-      0.75 * scale,
-      0.75 * scale,
-      yaw,
-      pitch,
-      wrapDark,
-      TexId.SOLID,
-      0.35 * scale
-    );
-    mb.addOrientedBox(
-      hx + dirX * 0.65 * scale,
-      hy + dirY * 0.65 * scale,
-      hz + dirZ * 0.65 * scale,
-      0.45 * scale,
-      2.1 * scale,
-      2.1 * scale,
-      yaw,
-      pitch,
-      goldGuard,
-      TexId.METAL_BRUSHED,
-      0.35 * scale
-    );
-    mb.addOrientedBox(
-      hx + dirX * 6.8 * scale + upGX * 0.15 * scale,
-      hy + dirY * 6.8 * scale + upGY * 0.15 * scale,
-      hz + dirZ * 6.8 * scale + upGZ * 0.15 * scale,
-      11.8 * scale,
-      0.95 * scale,
-      0.32 * scale,
-      yaw,
-      pitch,
-      steelBlade,
-      TexId.METAL_BRUSHED,
-      0.4 * scale
-    );
-    mb.addOrientedBox(
-      hx + dirX * 13.4 * scale + upGX * 0.25 * scale,
-      hy + dirY * 13.4 * scale + upGY * 0.25 * scale,
-      hz + dirZ * 13.4 * scale + upGZ * 0.25 * scale,
-      2.2 * scale,
-      0.65 * scale,
-      0.26 * scale,
-      yaw,
-      pitch - 0.12,
-      steelEdge,
-      TexId.METAL_BRUSHED,
-      0.3 * scale
-    );
-  }
-  function addUziGeometry3D(mb, hx, hy, hz, dirX, dirY, dirZ, upGX, upGY, upGZ, yaw, gunPitch, scale = 1, alpha = 1) {
-    const gunDark = rgb(32, 36, 46, alpha);
-    const gunSteel = rgb(64, 72, 88, alpha);
-    const gunBarrel = rgb(20, 24, 32, alpha);
-    mb.addOrientedBox(
-      hx + dirX * 1.1 * scale + upGX * 1.35 * scale,
-      hy + dirY * 1.1 * scale + upGY * 1.35 * scale,
-      hz + dirZ * 1.1 * scale + upGZ * 1.35 * scale,
-      4.6 * scale,
-      1.6 * scale,
-      1.15 * scale,
-      yaw,
-      gunPitch,
-      gunDark,
-      TexId.METAL_BRUSHED,
-      0.45 * scale
-    );
-    mb.addOrientedBox(
-      hx + dirX * 1 * scale + upGX * 2.25 * scale,
-      hy + dirY * 1 * scale + upGY * 2.25 * scale,
-      hz + dirZ * 1 * scale + upGZ * 2.25 * scale,
-      3.2 * scale,
-      0.55 * scale,
-      0.9 * scale,
-      yaw,
-      gunPitch,
-      gunSteel,
-      TexId.METAL_BRUSHED,
-      0.3 * scale
-    );
-    mb.addOrientedBox(
-      hx + dirX * 4.3 * scale + upGX * 1.5 * scale,
-      hy + dirY * 4.3 * scale + upGY * 1.5 * scale,
-      hz + dirZ * 4.3 * scale + upGZ * 1.5 * scale,
-      2.6 * scale,
-      0.65 * scale,
-      0.65 * scale,
-      yaw,
-      gunPitch,
-      gunBarrel,
-      TexId.METAL_BRUSHED,
-      0.35 * scale
-    );
-    mb.addOrientedBox(
-      hx + dirX * 0.2 * scale - upGX * 0.55 * scale,
-      hy + dirY * 0.2 * scale - upGY * 0.55 * scale,
-      hz + dirZ * 0.2 * scale - upGZ * 0.55 * scale,
-      1.1 * scale,
-      2.6 * scale,
-      0.85 * scale,
-      yaw,
-      gunPitch,
-      gunDark,
-      TexId.SOLID,
-      0.35 * scale
-    );
-    mb.addOrientedBox(
-      hx + dirX * 0.2 * scale - upGX * 2.1 * scale,
-      hy + dirY * 0.2 * scale - upGY * 2.1 * scale,
-      hz + dirZ * 0.2 * scale - upGZ * 2.1 * scale,
-      0.85 * scale,
-      1.5 * scale,
-      0.7 * scale,
-      yaw,
-      gunPitch,
-      gunSteel,
-      TexId.SOLID,
-      0.3 * scale
-    );
-  }
-  function addFlamethrowerGeometry3D(mb, hx, hy, hz, dirX, dirY, dirZ, upGX, upGY, upGZ, rx, rz, yaw, gunPitch, scale = 1) {
-    const barrelDark = rgb(44, 48, 56);
-    const tankRed = rgb(212, 46, 36);
-    const brass = rgb(228, 178, 62);
-    const nozzleDark = rgb(28, 30, 36);
-    mb.addOrientedBox(
-      hx + dirX * 2.5 * scale + upGX * 1.2 * scale,
-      hy + dirY * 2.5 * scale + upGY * 1.2 * scale,
-      hz + dirZ * 2.5 * scale + upGZ * 1.2 * scale,
-      7.8 * scale,
-      1.7 * scale,
-      1.5 * scale,
-      yaw,
-      gunPitch,
-      barrelDark,
-      TexId.SOLID,
-      0.45 * scale
-    );
-    mb.addOrientedBox(
-      hx + dirX * 1.4 * scale - upGX * 0.8 * scale + rx * 0.9 * scale,
-      hy + dirY * 1.4 * scale - upGY * 0.8 * scale,
-      hz + dirZ * 1.4 * scale - upGZ * 0.8 * scale + rz * 0.9 * scale,
-      4.6 * scale,
-      2.1 * scale,
-      1.9 * scale,
-      yaw,
-      gunPitch,
-      tankRed,
-      TexId.SOLID,
-      0.45 * scale
-    );
-    mb.addOrientedBox(
-      hx - dirX * 0.2 * scale - upGX * 0.5 * scale,
-      hy - dirY * 0.2 * scale - upGY * 0.5 * scale,
-      hz - dirZ * 0.2 * scale - upGZ * 0.5 * scale,
-      1.3 * scale,
-      2.6 * scale,
-      1 * scale,
-      yaw,
-      gunPitch,
-      nozzleDark,
-      TexId.SOLID,
-      0.35 * scale
-    );
-    mb.addOrientedBox(
-      hx + dirX * 5.6 * scale + upGX * 1.2 * scale,
-      hy + dirY * 5.6 * scale + upGY * 1.2 * scale,
-      hz + dirZ * 5.6 * scale + upGZ * 1.2 * scale,
-      1.2 * scale,
-      2 * scale,
-      1.8 * scale,
-      yaw,
-      gunPitch,
-      brass,
-      TexId.METAL_BRUSHED,
-      0.35 * scale
-    );
-    mb.addOrientedBox(
-      hx + dirX * 7.2 * scale + upGX * 1.2 * scale,
-      hy + dirY * 7.2 * scale + upGY * 1.2 * scale,
-      hz + dirZ * 7.2 * scale + upGZ * 1.2 * scale,
-      2.2 * scale,
-      1.25 * scale,
-      1.25 * scale,
-      yaw,
-      gunPitch,
-      nozzleDark,
-      TexId.METAL_BRUSHED,
-      0.35 * scale
-    );
-    mb.addSphere(
-      hx + dirX * 8.6 * scale + upGX * 1.45 * scale,
-      hy + dirY * 8.6 * scale + upGY * 1.45 * scale,
-      hz + dirZ * 8.6 * scale + upGZ * 1.45 * scale,
-      0.7 * scale,
-      0.7 * scale,
-      0.7 * scale,
-      6,
-      6,
-      rgb(255, 168, 48),
-      TexId.EMISSIVE_GLOW,
-      0
-    );
-  }
+
+  // src/rendering/models/weapons/bazooka.ts
   function addBazookaGeometry3D(mb, cx, shoulderY, cz, fx, fz, rx, rz, yaw, scale = 1) {
     const tubeOlive = rgb(72, 92, 54);
     const muzzleDark = rgb(36, 42, 48);
@@ -12457,40 +11197,226 @@
       0.3 * scale
     );
   }
-  function addBurningFireEffect3D(translucentMb, pointLights, cx, baseY, cz, t, scale = 1, addLight = true) {
-    for (let i = 0; i < 6; i++) {
-      const ang = t * 5.2 + i * (Math.PI * 2 / 6);
-      const orbitR = (1.6 + i % 2 * 1.3) * scale;
-      const fx = cx + Math.cos(ang) * orbitR;
-      const fz = cz + Math.sin(ang) * orbitR;
-      const flicker = Math.sin(t * 15 + i * 1.9) * 1.8 * scale;
-      const flameH = Math.max(2.5, (5.8 + flicker) * scale);
-      const flameBaseY = baseY + (0.8 + i % 3 * 2.2) * scale;
-      translucentMb.addCone(
-        fx,
-        flameBaseY,
-        fz,
-        1.9 * scale,
-        flameH,
-        8,
-        i % 2 === 0 ? rgb(255, 128, 28, 0.92) : rgb(255, 224, 68, 0.92),
-        TexId.EMISSIVE_GLOW,
-        0
-      );
-    }
-    if (addLight) {
-      pointLights.push({
-        x: cx,
-        y: baseY + 8 * scale,
-        z: cz,
-        r: 1,
-        g: 0.56,
-        b: 0.16,
-        radius: 75 * scale,
-        intensity: 0.9 + Math.sin(t * 16) * 0.18
-      });
-    }
+
+  // src/rendering/models/weapons/flamethrower.ts
+  function addFlamethrowerGeometry3D(mb, hx, hy, hz, dirX, dirY, dirZ, upGX, upGY, upGZ, rx, rz, yaw, gunPitch, scale = 1) {
+    const barrelDark = rgb(44, 48, 56);
+    const tankRed = rgb(212, 46, 36);
+    const brass = rgb(228, 178, 62);
+    const nozzleDark = rgb(28, 30, 36);
+    mb.addOrientedBox(
+      hx + dirX * 2.5 * scale + upGX * 1.2 * scale,
+      hy + dirY * 2.5 * scale + upGY * 1.2 * scale,
+      hz + dirZ * 2.5 * scale + upGZ * 1.2 * scale,
+      7.8 * scale,
+      1.7 * scale,
+      1.5 * scale,
+      yaw,
+      gunPitch,
+      barrelDark,
+      TexId.SOLID,
+      0.45 * scale
+    );
+    mb.addOrientedBox(
+      hx + dirX * 1.4 * scale - upGX * 0.8 * scale + rx * 0.9 * scale,
+      hy + dirY * 1.4 * scale - upGY * 0.8 * scale,
+      hz + dirZ * 1.4 * scale - upGZ * 0.8 * scale + rz * 0.9 * scale,
+      4.6 * scale,
+      2.1 * scale,
+      1.9 * scale,
+      yaw,
+      gunPitch,
+      tankRed,
+      TexId.SOLID,
+      0.45 * scale
+    );
+    mb.addOrientedBox(
+      hx - dirX * 0.2 * scale - upGX * 0.5 * scale,
+      hy - dirY * 0.2 * scale - upGY * 0.5 * scale,
+      hz - dirZ * 0.2 * scale - upGZ * 0.5 * scale,
+      1.3 * scale,
+      2.6 * scale,
+      1 * scale,
+      yaw,
+      gunPitch,
+      nozzleDark,
+      TexId.SOLID,
+      0.35 * scale
+    );
+    mb.addOrientedBox(
+      hx + dirX * 5.6 * scale + upGX * 1.2 * scale,
+      hy + dirY * 5.6 * scale + upGY * 1.2 * scale,
+      hz + dirZ * 5.6 * scale + upGZ * 1.2 * scale,
+      1.2 * scale,
+      2 * scale,
+      1.8 * scale,
+      yaw,
+      gunPitch,
+      brass,
+      TexId.METAL_BRUSHED,
+      0.35 * scale
+    );
+    mb.addOrientedBox(
+      hx + dirX * 7.2 * scale + upGX * 1.2 * scale,
+      hy + dirY * 7.2 * scale + upGY * 1.2 * scale,
+      hz + dirZ * 7.2 * scale + upGZ * 1.2 * scale,
+      2.2 * scale,
+      1.25 * scale,
+      1.25 * scale,
+      yaw,
+      gunPitch,
+      nozzleDark,
+      TexId.METAL_BRUSHED,
+      0.35 * scale
+    );
+    mb.addSphere(
+      hx + dirX * 8.6 * scale + upGX * 1.45 * scale,
+      hy + dirY * 8.6 * scale + upGY * 1.45 * scale,
+      hz + dirZ * 8.6 * scale + upGZ * 1.45 * scale,
+      0.7 * scale,
+      0.7 * scale,
+      0.7 * scale,
+      6,
+      6,
+      rgb(255, 168, 48),
+      TexId.EMISSIVE_GLOW,
+      0
+    );
   }
+
+  // src/rendering/models/weapons/katana.ts
+  function addKatanaGeometry3D(mb, hx, hy, hz, dirX, dirY, dirZ, upGX, upGY, upGZ, yaw, pitch, scale = 1) {
+    const wrapDark = rgb(24, 24, 32);
+    const goldGuard = rgb(232, 186, 62);
+    const steelBlade = rgb(224, 234, 246);
+    const steelEdge = rgb(248, 252, 255);
+    mb.addOrientedBox(
+      hx - dirX * 1.4 * scale,
+      hy - dirY * 1.4 * scale,
+      hz - dirZ * 1.4 * scale,
+      3.6 * scale,
+      0.75 * scale,
+      0.75 * scale,
+      yaw,
+      pitch,
+      wrapDark,
+      TexId.SOLID,
+      0.35 * scale
+    );
+    mb.addOrientedBox(
+      hx + dirX * 0.65 * scale,
+      hy + dirY * 0.65 * scale,
+      hz + dirZ * 0.65 * scale,
+      0.45 * scale,
+      2.1 * scale,
+      2.1 * scale,
+      yaw,
+      pitch,
+      goldGuard,
+      TexId.METAL_BRUSHED,
+      0.35 * scale
+    );
+    mb.addOrientedBox(
+      hx + dirX * 6.8 * scale + upGX * 0.15 * scale,
+      hy + dirY * 6.8 * scale + upGY * 0.15 * scale,
+      hz + dirZ * 6.8 * scale + upGZ * 0.15 * scale,
+      11.8 * scale,
+      0.95 * scale,
+      0.32 * scale,
+      yaw,
+      pitch,
+      steelBlade,
+      TexId.METAL_BRUSHED,
+      0.4 * scale
+    );
+    mb.addOrientedBox(
+      hx + dirX * 13.4 * scale + upGX * 0.25 * scale,
+      hy + dirY * 13.4 * scale + upGY * 0.25 * scale,
+      hz + dirZ * 13.4 * scale + upGZ * 0.25 * scale,
+      2.2 * scale,
+      0.65 * scale,
+      0.26 * scale,
+      yaw,
+      pitch - 0.12,
+      steelEdge,
+      TexId.METAL_BRUSHED,
+      0.3 * scale
+    );
+  }
+
+  // src/rendering/models/weapons/uzi.ts
+  function addUziGeometry3D(mb, hx, hy, hz, dirX, dirY, dirZ, upGX, upGY, upGZ, yaw, gunPitch, scale = 1, alpha = 1) {
+    const gunDark = rgb(32, 36, 46, alpha);
+    const gunSteel = rgb(64, 72, 88, alpha);
+    const gunBarrel = rgb(20, 24, 32, alpha);
+    mb.addOrientedBox(
+      hx + dirX * 1.1 * scale + upGX * 1.35 * scale,
+      hy + dirY * 1.1 * scale + upGY * 1.35 * scale,
+      hz + dirZ * 1.1 * scale + upGZ * 1.35 * scale,
+      4.6 * scale,
+      1.6 * scale,
+      1.15 * scale,
+      yaw,
+      gunPitch,
+      gunDark,
+      TexId.METAL_BRUSHED,
+      0.45 * scale
+    );
+    mb.addOrientedBox(
+      hx + dirX * 1 * scale + upGX * 2.25 * scale,
+      hy + dirY * 1 * scale + upGY * 2.25 * scale,
+      hz + dirZ * 1 * scale + upGZ * 2.25 * scale,
+      3.2 * scale,
+      0.55 * scale,
+      0.9 * scale,
+      yaw,
+      gunPitch,
+      gunSteel,
+      TexId.METAL_BRUSHED,
+      0.3 * scale
+    );
+    mb.addOrientedBox(
+      hx + dirX * 4.3 * scale + upGX * 1.5 * scale,
+      hy + dirY * 4.3 * scale + upGY * 1.5 * scale,
+      hz + dirZ * 4.3 * scale + upGZ * 1.5 * scale,
+      2.6 * scale,
+      0.65 * scale,
+      0.65 * scale,
+      yaw,
+      gunPitch,
+      gunBarrel,
+      TexId.METAL_BRUSHED,
+      0.35 * scale
+    );
+    mb.addOrientedBox(
+      hx + dirX * 0.2 * scale - upGX * 0.55 * scale,
+      hy + dirY * 0.2 * scale - upGY * 0.55 * scale,
+      hz + dirZ * 0.2 * scale - upGZ * 0.55 * scale,
+      1.1 * scale,
+      2.6 * scale,
+      0.85 * scale,
+      yaw,
+      gunPitch,
+      gunDark,
+      TexId.SOLID,
+      0.35 * scale
+    );
+    mb.addOrientedBox(
+      hx + dirX * 0.2 * scale - upGX * 2.1 * scale,
+      hy + dirY * 0.2 * scale - upGY * 2.1 * scale,
+      hz + dirZ * 0.2 * scale - upGZ * 2.1 * scale,
+      0.85 * scale,
+      1.5 * scale,
+      0.7 * scale,
+      yaw,
+      gunPitch,
+      gunSteel,
+      TexId.SOLID,
+      0.3 * scale
+    );
+  }
+
+  // src/rendering/models/entities/humanoid.ts
   function addHumanoid3D(mb, cx, baseY, cz, yaw, walkPhase, isMoving, style, isSanta = false, carryingLadder = false, translucentMb, shadowGroundY = baseY) {
     if (translucentMb) {
       translucentMb.addShadowDisc(cx, shadowGroundY, cz, 5.6, 5.6, 0.36);
@@ -13038,24 +11964,1219 @@
       mb.addOrientedBox(cx - fx * 3.3, y0 + 8.5, cz - fz * 3.3, 1.4, 12.5, 5.4, yaw, 0.2, rgb(168, 112, 58), TexId.WOOD_GRAIN, 0.6);
     }
   }
-  function addWoodenLadder3D(mb, cx, baseY, cz, height, standingVertical) {
-    const wood = rgb(176, 118, 62);
-    if (standingVertical) {
-      mb.addCylinder(cx - 2.7, baseY, cz, 0.85, 0.8, height, 10, wood, TexId.WOOD_GRAIN, 0.6);
-      mb.addCylinder(cx + 2.7, baseY, cz, 0.85, 0.8, height, 10, wood, TexId.WOOD_GRAIN, 0.6);
-      const rungs = 8;
-      for (let i = 0; i < rungs; i++) {
-        const ry = baseY + 3 + i / (rungs - 1) * (height - 5);
-        mb.addBeveledBox(cx, ry, cz, 6, 1, 1.1, 0.25, wood, TexId.WOOD_GRAIN, 0.5);
+
+  // src/rendering/models/indoor/bookshelf.ts
+  function addLibraryBookshelfAndWoodRack3D(mb, ts) {
+    const bx = 10 * ts;
+    const bz = 7.55 * ts;
+    mb.addBox(bx, 0, bz, 6 * ts, 1.5, 13.5, rgb(88, 52, 26), TexId.WOOD_GRAIN, 0.45);
+    mb.addBeveledBox(bx, 1.5, bz, 6 * ts, 12.5, 12.8, 0.5, rgb(128, 78, 40), TexId.BOOKSHELF, 0.65);
+    mb.addBeveledBox(bx, 14, bz, 6 * ts + 1.5, 1.2, 14.2, 0.35, rgb(98, 58, 28), TexId.WOOD_GRAIN, 0.45);
+    mb.addBeveledBox(bx, 15.2, bz, 6 * ts, 12.2, 12.2, 0.5, rgb(128, 78, 40), TexId.BOOKSHELF, 0.65);
+    mb.addBeveledBox(bx, 27.4, bz, 6 * ts + 2, 1.6, 14, 0.4, rgb(92, 54, 26), TexId.WOOD_GRAIN, 0.5);
+    mb.addSphere(8.2 * ts, 16.8, bz + 4.5, 1.8, 1.8, 1.8, 8, 12, rgb(76, 158, 198), TexId.SOLID, 0.4);
+    mb.addOrientedBox(12.2 * ts, 11.5, bz + 7.2, 1.1, 22, 1.2, 0, -0.14, rgb(156, 102, 54), TexId.WOOD_GRAIN, 0.4);
+    mb.addBeveledBox(12.5 * ts, 0, 9 * ts, 14, 14.5, 2 * ts, 0.7, rgb(148, 92, 48), TexId.LOG_WALL, 0.65);
+    for (let i = 0; i < 4; i++) {
+      mb.addCylinder(12.5 * ts, 14.5, 8.3 * ts + i * 6.5, 2.2, 2.2, 2.5, 10, rgb(238, 234, 226), TexId.BIRCH_BARK, 0.4);
+    }
+  }
+
+  // src/rendering/models/indoor/chessTable.ts
+  function addChessTable3D(mb, ts) {
+    const cx = 9 * ts;
+    const cz = 17.5 * ts;
+    mb.addShadowDisc(cx, 0, cz, 14, 11, 0.32);
+    mb.addCylinder(cx, 0, cz, 5.5, 2.2, 1.6, 12, rgb(112, 68, 36), TexId.WOOD_GRAIN, 0.5);
+    mb.addCylinder(cx, 1.6, cz, 2.2, 2.2, 4.4, 12, rgb(112, 68, 36), TexId.WOOD_GRAIN, 0.5);
+    mb.addBeveledBox(cx, 5.8, cz, 22, 1.2, 16, 0.4, rgb(134, 82, 44), TexId.WOOD_GRAIN, 0.65);
+    mb.addBox(cx, 6.9, cz, 13.5, 0.5, 13.5, rgb(245, 236, 212), TexId.CHESSBOARD, 0.35);
+    for (let p = -4; p <= 4; p += 2.6) {
+      mb.addCone(cx + p, 7.4, cz - 4.2, 0.85, 2.6, 8, rgb(248, 216, 92), TexId.SOLID, 0.3);
+      mb.addCone(cx + p, 7.4, cz + 4.2, 0.85, 2.6, 8, rgb(76, 82, 96), TexId.SOLID, 0.3);
+    }
+  }
+
+  // src/rendering/models/indoor/coatRack.ts
+  function addHallwayCoatRack3D(mb, ts) {
+    const rackX = 14.08 * ts;
+    const rackZ = 18 * ts;
+    const wood = rgb(118, 72, 38);
+    const chrome = rgb(214, 222, 234);
+    mb.addBeveledBox(rackX + 0.5, 19.2, rackZ, 1.4, 2.4, 26, 0.25, wood, TexId.WOOD_GRAIN, 0.5);
+    mb.addBeveledBox(rackX + 2.2, 21.6, rackZ, 4.6, 0.9, 26, 0.25, wood, TexId.WOOD_GRAIN, 0.45);
+    for (const bz of [rackZ - 9.5, rackZ + 9.5]) {
+      mb.addOrientedBox(rackX + 1.8, 20.1, bz, 3.2, 0.7, 0.7, 0, -0.7, rgb(48, 52, 62), TexId.SOLID, 0.3);
+    }
+    const coatConfigs = [
+      { z: rackZ - 7.8, coat: rgb(182, 44, 46), accent: rgb(238, 232, 222) },
+      { z: rackZ, coat: rgb(42, 68, 114), accent: rgb(196, 172, 118) },
+      { z: rackZ + 7.8, coat: null, accent: wood }
+      // empty visible triangular hanger
+    ];
+    for (const cfg of coatConfigs) {
+      mb.addCylinder(rackX + 1.4, 19.6, cfg.z, 0.35, 0.45, 1.4, 8, chrome, TexId.SOLID, 0.3);
+      mb.addTorus(rackX + 2.4, 18.9, cfg.z, 0.65, 0.18, 8, 6, "x", chrome, TexId.SOLID, 0.25);
+      mb.addOrientedBox(rackX + 2.5, 17.5, cfg.z - 1.6, 0.55, 0.65, 3.8, Math.PI * 0.5, 0.42, wood, TexId.WOOD_GRAIN, 0.35);
+      mb.addOrientedBox(rackX + 2.5, 17.5, cfg.z + 1.6, 0.55, 0.65, 3.8, Math.PI * 0.5, -0.42, wood, TexId.WOOD_GRAIN, 0.35);
+      mb.addBox(rackX + 2.5, 16.5, cfg.z, 0.5, 0.5, 6.2, wood, TexId.WOOD_GRAIN, 0.3);
+      if (cfg.coat) {
+        mb.addBeveledBox(rackX + 2.7, 8.2, cfg.z, 2.2, 9.2, 5.2, 0.45, cfg.coat, TexId.FABRIC, 0.55);
+        mb.addOrientedBox(rackX + 2.7, 12.2, cfg.z - 2.6, 1.5, 6.8, 1.5, Math.PI * 0.5, 0.14, cfg.coat, TexId.FABRIC, 0.45);
+        mb.addOrientedBox(rackX + 2.7, 12.2, cfg.z + 2.6, 1.5, 6.8, 1.5, Math.PI * 0.5, -0.14, cfg.coat, TexId.FABRIC, 0.45);
+        mb.addBox(rackX + 3.7, 15.6, cfg.z, 0.5, 2.2, 2.4, cfg.accent, TexId.FABRIC, 0.3);
       }
-    } else {
-      mb.addBeveledBox(cx, baseY + 0.6, cz - 2.6, 24, 1.5, 1.4, 0.3, wood, TexId.WOOD_GRAIN, 0.6);
-      mb.addBeveledBox(cx, baseY + 0.6, cz + 2.6, 24, 1.5, 1.4, 0.3, wood, TexId.WOOD_GRAIN, 0.6);
-      for (let i = -9; i <= 9; i += 3.6) {
-        mb.addBeveledBox(cx + i, baseY + 0.8, cz, 1.2, 1.3, 5.8, 0.25, wood, TexId.WOOD_GRAIN, 0.5);
+    }
+    const tx = 14.55 * ts;
+    const tz = 17.28 * ts;
+    mb.addShadowDisc(tx, 0, tz, 4.2, 4.2, 0.26);
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      mb.addOrientedBox(
+        tx + Math.cos(a) * 1.9,
+        1.2,
+        tz + Math.sin(a) * 1.9,
+        3.6,
+        1.1,
+        0.95,
+        a,
+        0.48,
+        wood,
+        TexId.WOOD_GRAIN,
+        0.45
+      );
+      mb.addOrientedBox(
+        tx + Math.cos(a) * 1.5,
+        17.8,
+        tz + Math.sin(a) * 1.5,
+        2.8,
+        0.65,
+        0.65,
+        a,
+        -0.55,
+        wood,
+        TexId.WOOD_GRAIN,
+        0.35
+      );
+      mb.addSphere(tx + Math.cos(a) * 2.7, 18.8, tz + Math.sin(a) * 2.7, 0.45, 0.45, 0.45, 6, 6, chrome, TexId.SOLID, 0.25);
+    }
+    mb.addCylinder(tx, 1.2, tz, 0.95, 0.65, 17.8, 10, wood, TexId.WOOD_GRAIN, 0.55);
+    mb.addCylinder(tx, 19.2, tz, 3.1, 3.1, 0.45, 12, rgb(38, 40, 48), TexId.FABRIC, 0.45);
+    mb.addCylinder(tx, 19.65, tz, 1.95, 1.7, 2.1, 12, rgb(44, 46, 56), TexId.FABRIC, 0.45);
+    mb.addCylinder(tx, 19.75, tz, 2.02, 2.02, 0.5, 12, rgb(168, 42, 44), TexId.SOLID, 0.25);
+  }
+
+  // src/rendering/models/indoor/doorsAndFog.ts
+  function addDoorAndFog3D(opaqueMb, door) {
+    const b = door.bounds;
+    const cx = b.x + b.width * 0.5;
+    const cz = b.y + b.height * 0.5;
+    const leafW = b.width - 2.4;
+    const leafH = 24;
+    const leafD = 3.6;
+    opaqueMb.addBeveledBox(cx, 0, cz, leafW, leafH, leafD, 0.4, rgb(132, 78, 40), TexId.WOOD_GRAIN, 0.7);
+    opaqueMb.addBox(cx, 2.4, cz, leafW * 0.68, 7.4, leafD + 0.6, rgb(156, 96, 52), TexId.WOOD_GRAIN, 0.35);
+    opaqueMb.addBox(cx, 12.4, cz, leafW * 0.68, 9.2, leafD + 0.6, rgb(156, 96, 52), TexId.WOOD_GRAIN, 0.35);
+    for (const dz of [-leafD * 0.5 - 0.6, leafD * 0.5 + 0.6]) {
+      opaqueMb.addSphere(cx + leafW * 0.32, 11.2, cz + dz, 0.9, 0.9, 0.9, 6, 8, rgb(250, 214, 72), TexId.SOLID, 0.35);
+    }
+    for (const hr of door.hiddenRegions) {
+      opaqueMb.addBox(
+        hr.x + hr.width * 0.5,
+        0.2,
+        hr.y + hr.height * 0.5,
+        hr.width,
+        INDOOR_WALL_HEIGHT + 0.4,
+        hr.height,
+        rgb(12, 14, 22),
+        TexId.SOLID,
+        0
+      );
+    }
+  }
+  function addOpenedDoor3D(opaqueMb, door) {
+    const b = door.bounds;
+    const leafW = b.width - 2.4;
+    const leafH = 24;
+    const leafD = 3.6;
+    const hx = b.x + 1.2;
+    const hz = b.y + b.height * 0.5;
+    const ease = 1 - Math.pow(1 - Math.max(0, Math.min(1, door.progress)), 3);
+    const angle = door.swingDirection * ease * (Math.PI * 0.48);
+    const ux = Math.cos(angle);
+    const uz = Math.sin(angle);
+    const nx = -uz;
+    const nz = ux;
+    const cx = hx + ux * leafW * 0.5;
+    const cz = hz + uz * leafW * 0.5;
+    opaqueMb.addOrientedBox(cx, leafH * 0.5, cz, leafW, leafH, leafD, angle, 0, rgb(132, 78, 40), TexId.WOOD_GRAIN, 0.7);
+    opaqueMb.addOrientedBox(cx, 2.4 + 3.7, cz, leafW * 0.68, 7.4, leafD + 0.6, angle, 0, rgb(156, 96, 52), TexId.WOOD_GRAIN, 0.35);
+    opaqueMb.addOrientedBox(cx, 12.4 + 4.6, cz, leafW * 0.68, 9.2, leafD + 0.6, angle, 0, rgb(156, 96, 52), TexId.WOOD_GRAIN, 0.35);
+    const knobDist = leafW * 0.32;
+    const kx = cx + ux * knobDist;
+    const kz = cz + uz * knobDist;
+    for (const side of [-1, 1]) {
+      const off = side * (leafD * 0.5 + 0.6);
+      opaqueMb.addSphere(kx + nx * off, 11.2, kz + nz * off, 0.9, 0.9, 0.9, 6, 8, rgb(250, 214, 72), TexId.SOLID, 0.35);
+    }
+  }
+
+  // src/rendering/models/indoor/fireplace.ts
+  function addBasementFireplace3D(mb, ts) {
+    const fx = 12 * ts;
+    const fz = 12 * ts;
+    mb.addBeveledBox(fx, 0, fz, 2 * ts + 1.5, 2, 2 * ts + 2.5, 0.4, rgb(118, 122, 132), TexId.STONE_FLOOR, 0.55);
+    mb.addBox(fx, 2, fz, 2 * ts, 14.2, 2 * ts, rgb(186, 62, 48), TexId.BRICK_RED, 0.7);
+    mb.addBeveledBox(fx, 16.2, fz, 2 * ts + 4, 2.2, 2 * ts + 4, 0.5, rgb(108, 68, 38), TexId.WOOD_GRAIN, 0.6);
+    mb.addTorus(11 * ts - 0.5, 15.8, fz, 6.5, 1.2, 12, 8, "x", rgb(36, 124, 54), TexId.PINE_FOLIAGE, 0.4);
+    for (let g2 = -2; g2 <= 2; g2++) {
+      mb.addSphere(11 * ts - 1.5, 15.6 - Math.abs(g2) * 0.6, fz + g2 * 2.8, 0.48, 0.48, 0.48, 5, 6, g2 % 2 === 0 ? rgb(255, 86, 76) : rgb(255, 220, 104), TexId.EMISSIVE_GLOW, 0);
+    }
+    mb.addCylinder(11 * ts + 1, 18.4, fz - 10, 0.8, 0.8, 3.2, 8, rgb(248, 214, 92), TexId.SOLID, 0.3);
+    mb.addCylinder(11 * ts + 1, 18.4, fz + 10, 0.8, 0.8, 3.2, 8, rgb(248, 214, 92), TexId.SOLID, 0.3);
+    mb.addBox(fx + 2, 18.4, fz, 2 * ts - 4, 11.8, 2 * ts - 4, rgb(186, 62, 48), TexId.BRICK_RED, 0.65);
+    mb.addBox(11 * ts + 1.2, 20.6, fz, 1.8, 7.2, 14, rgb(212, 174, 72), TexId.METAL_BRUSHED, 0.35);
+    mb.addBox(11 * ts + 0.9, 21.4, fz, 1.6, 5.6, 11.2, rgb(196, 224, 242), TexId.ICE_CRYSTAL, 0.25);
+    mb.addBeveledBox(fx + 2, 30.2, fz, 2 * ts - 2, 1.8, 2 * ts - 2, 0.35, rgb(118, 122, 132), TexId.STONE_FLOOR, 0.45);
+    mb.addBox(11 * ts - 0.4, 2, fz, 1.6, 10.5, 17, rgb(24, 18, 18), TexId.SOLID, 0);
+    mb.addSphere(11.3 * ts, 2.8, fz, 2.5, 1.4, 6.5, 6, 10, rgb(255, 102, 28), TexId.EMISSIVE_GLOW, 0.3);
+    mb.addSphere(11 * ts + 1, 22, fz - 10, 0.5, 0.9, 0.5, 5, 6, rgb(255, 220, 96), TexId.EMISSIVE_GLOW, 0);
+    mb.addSphere(11 * ts + 1, 22, fz + 10, 0.5, 0.9, 0.5, 5, 6, rgb(255, 220, 96), TexId.EMISSIVE_GLOW, 0);
+  }
+
+  // src/rendering/models/indoor/indoorArchitecture.ts
+  function tileKey(col, row) {
+    return `${col},${row}`;
+  }
+  function addStandardWallTile3D(mb, cx, cz, ts, wallHeight, trimAdjacentWidth = 0, hasWallX = false, hasWallZ = false, blackened = false) {
+    const wainscotH = 10.6;
+    const trimW = hasWallX ? Math.max(4, ts - trimAdjacentWidth) : Math.max(4, ts + 0.3 - trimAdjacentWidth);
+    const trimDBase = hasWallZ ? ts : ts + 0.35;
+    const trimDRail = hasWallZ ? ts : ts + 0.45;
+    const crownW = hasWallX ? trimW : trimW + 0.1;
+    if (blackened) {
+      mb.addBox(cx, 0, cz, ts + 0.1, wallHeight, ts + 0.1, rgb(18, 18, 22), TexId.SOLID, 0.35);
+      return;
+    }
+    mb.addBox(cx, 0, cz, trimW, 1.8, trimDBase, rgb(110, 72, 42), TexId.WOOD_GRAIN, 0.35);
+    mb.addBox(cx, 1.8, cz, ts, wainscotH - 1.8, ts, rgb(228, 220, 206), TexId.WOOD_GRAIN, 0.45);
+    if (!hasWallZ) {
+      mb.addBox(cx, 3, cz, ts * 0.72, 6.2, ts + 0.28, rgb(242, 236, 224), TexId.SOLID, 0.25);
+    }
+    if (!hasWallX) {
+      mb.addBox(cx, 3, cz, ts + 0.28, 6.2, ts * 0.72, rgb(242, 236, 224), TexId.SOLID, 0.25);
+    }
+    mb.addBox(cx, 10.6, cz, trimW, 1.2, trimDRail, rgb(146, 98, 56), TexId.WOOD_GRAIN, 0.35);
+    const midStart = 11.8;
+    const midTop = wallHeight - 1.8;
+    const midHeight = Math.max(4, midTop - midStart);
+    const lowerTierH = midHeight * 0.5;
+    const upperTierH = midHeight - lowerTierH;
+    mb.addBox(cx, midStart, cz, ts, lowerTierH, ts, rgb(236, 226, 208), TexId.INTERIOR_WALL, 0.55);
+    mb.addBox(cx, midStart + lowerTierH, cz, ts, upperTierH, ts, rgb(236, 226, 208), TexId.INTERIOR_WALL, 0.55);
+    mb.addBeveledBox(cx, midTop, cz, crownW, 1.8, trimDRail, 0.35, rgb(92, 60, 38), TexId.WOOD_GRAIN, 0.45);
+  }
+  function addWindowWallTile3D(mb, cx, cz, ts, wallHeight, kind, blackened = false) {
+    const sillY = 7.4;
+    const headerY = 25.4;
+    const soot = rgb(20, 20, 26);
+    mb.addBox(cx, 0, cz, ts + 0.25, 1.6, ts + 0.3, blackened ? soot : rgb(110, 72, 42), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.35);
+    mb.addBox(cx, 1.6, cz, ts, sillY - 1.6, ts, blackened ? soot : rgb(228, 220, 206), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
+    mb.addBeveledBox(cx, sillY, cz, ts + 0.2, 1.2, ts + 1.4, 0.3, blackened ? soot : rgb(138, 92, 52), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
+    mb.addBox(cx, headerY, cz, ts, wallHeight - headerY - 1.8, ts, blackened ? soot : rgb(236, 226, 208), blackened ? TexId.SOLID : TexId.INTERIOR_WALL, 0.55);
+    mb.addBeveledBox(cx, wallHeight - 1.8, cz, ts + 0.25, 1.8, ts + 0.45, 0.35, blackened ? soot : rgb(92, 60, 38), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
+    const openH = headerY - (sillY + 1.2);
+    const frameColor = blackened ? soot : rgb(116, 74, 42);
+    const frameTex = blackened ? TexId.SOLID : TexId.WOOD_GRAIN;
+    mb.addBox(cx - ts * 0.45, sillY + 1.2, cz, 1.6, openH, 5.2, frameColor, frameTex, 0.4);
+    mb.addBox(cx + ts * 0.45, sillY + 1.2, cz, 1.6, openH, 5.2, frameColor, frameTex, 0.4);
+    mb.addBox(cx, sillY + 1.2 + openH * 0.55, cz, ts - 1.6, 1.1, 3.6, frameColor, frameTex, 0.3);
+    if (kind !== "window-north-transparent") {
+      mb.addBox(cx, sillY + 1.2, cz, ts - 2.6, openH - 0.2, 2.2, blackened ? rgb(28, 28, 34) : rgb(252, 232, 158), blackened ? TexId.SOLID : TexId.WINDOW_GLOW, 0.35);
+    }
+  }
+  function addDoorWallLintelTile3D(mb, col, row, ts, wallHeight, side, blackened = false) {
+    const cx = col * ts + ts * 0.5;
+    const cz = row * ts + ts * 0.5;
+    const doorHeight = 24.4;
+    const soot = rgb(20, 20, 26);
+    mb.addQuad(
+      [col * ts, 0, (row + 1) * ts],
+      [(col + 1) * ts, 0, (row + 1) * ts],
+      [(col + 1) * ts, 0, row * ts],
+      [col * ts, 0, row * ts],
+      [0, 1, 0],
+      rgb(142, 98, 58),
+      TexId.WOOD_GRAIN,
+      0
+    );
+    const jambX = side === "door-left" ? col * ts + 1.1 : (col + 1) * ts - 1.1;
+    mb.addBox(jambX, 0, cz, 2.2, doorHeight, ts * 0.85, blackened ? soot : rgb(104, 66, 36), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
+    mb.addBeveledBox(cx, doorHeight, cz, ts, 1.4, ts + 0.5, 0.25, blackened ? soot : rgb(104, 66, 36), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
+    const lintelY = doorHeight + 1.4;
+    const lintelH = Math.max(1.5, wallHeight - 1.8 - lintelY);
+    mb.addBox(cx, lintelY, cz, ts, lintelH, ts, blackened ? soot : rgb(236, 226, 208), blackened ? TexId.SOLID : TexId.INTERIOR_WALL, 0.55);
+    mb.addBeveledBox(cx, wallHeight - 1.8, cz, ts + 0.2, 1.8, ts + 0.45, 0.35, blackened ? soot : rgb(92, 60, 38), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.45);
+  }
+  function addDoorwayFrameAndHeader3D(mb, col, row, ts, wallHeight = INDOOR_WALL_HEIGHT) {
+    const cx = col * ts + ts * 0.5;
+    const cz = row * ts + ts * 0.5;
+    const doorHeight = 24.4;
+    mb.addBox(col * ts + 0.9, 0, cz, 1.8, doorHeight, ts * 0.92, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
+    mb.addBox((col + 1) * ts - 0.9, 0, cz, 1.8, doorHeight, ts * 0.92, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
+    mb.addBeveledBox(cx, doorHeight, cz, ts, 1.4, ts + 0.5, 0.25, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
+    const lintelY = doorHeight + 1.4;
+    const lintelH = Math.max(1.5, wallHeight - 1.8 - lintelY);
+    mb.addBox(cx, lintelY, cz, ts, lintelH, ts, rgb(236, 226, 208), TexId.INTERIOR_WALL, 0.55);
+    mb.addBeveledBox(cx, wallHeight - 1.8, cz, ts + 0.2, 1.8, ts + 0.45, 0.35, rgb(92, 60, 38), TexId.WOOD_GRAIN, 0.45);
+  }
+  function addLockedDoubleDoor3D(mb, cx, cz, ts, blackened = false) {
+    const leafW = ts - 2.6;
+    const leafH = 24;
+    const soot = rgb(20, 20, 26);
+    for (const offsetX of [-ts * 0.5 + 0.9, ts * 0.5 - 0.9]) {
+      const lx = cx + offsetX;
+      mb.addBeveledBox(lx, 0, cz, leafW, leafH, 3.8, 0.4, blackened ? soot : rgb(124, 68, 34), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.65);
+      mb.addBox(lx, 2.4, cz, leafW * 0.68, 7.2, 4.4, blackened ? rgb(28, 28, 34) : rgb(146, 86, 46), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.3);
+      mb.addBox(lx, 12.2, cz, leafW * 0.68, 9.2, 4.4, blackened ? rgb(28, 28, 34) : rgb(146, 86, 46), blackened ? TexId.SOLID : TexId.WOOD_GRAIN, 0.3);
+    }
+    for (const dz of [-2.4, 2.4]) {
+      mb.addSphere(cx - 2.4, 11.2, cz + dz, 0.9, 0.9, 0.9, 6, 8, blackened ? rgb(48, 48, 54) : rgb(250, 214, 72), TexId.SOLID, 0.35);
+      mb.addSphere(cx + 2.4, 11.2, cz + dz, 0.9, 0.9, 0.9, 6, 8, blackened ? rgb(48, 48, 54) : rgb(250, 214, 72), TexId.SOLID, 0.35);
+    }
+  }
+  function addCeilingChandelier3D(mb, cx, cz, ceilingY = INDOOR_WALL_HEIGHT) {
+    mb.addCylinder(cx, ceilingY - 1, cz, 2.2, 1, 1, 10, rgb(212, 174, 74), TexId.METAL_BRUSHED, 0.35);
+    mb.addCylinder(cx, ceilingY - 4.2, cz, 0.45, 0.45, 3.4, 8, rgb(196, 158, 66), TexId.METAL_BRUSHED, 0.3);
+    mb.addTorus(cx, ceilingY - 4.3, cz, 3.6, 0.45, 12, 6, "y", rgb(224, 182, 74), TexId.METAL_BRUSHED, 0.35);
+    for (let i = 0; i < 4; i++) {
+      const ang = i * Math.PI / 2;
+      const gx = cx + Math.cos(ang) * 3.6;
+      const gz = cz + Math.sin(ang) * 3.6;
+      mb.addSphere(gx, ceilingY - 4.9, gz, 1.15, 1.3, 1.15, 6, 8, rgb(255, 232, 150), TexId.EMISSIVE_GLOW, 0.25);
+    }
+  }
+  function addIndoorCeiling3D(mb, map, options) {
+    const ts = map.tileSize;
+    const ceilingY = options?.ceilingY ?? INDOOR_WALL_HEIGHT;
+    const skip = options?.skipRect;
+    for (let r = 0; r < map.rows; r++) {
+      for (let c = 0; c < map.cols; c++) {
+        const tile = map.tiles[r][c];
+        if (tile === 20 /* VoidBlack */ || tile === 21 /* InteriorWall */) continue;
+        if (skip && c >= skip.minCol && c <= skip.maxCol && r >= skip.minRow && r <= skip.maxRow) {
+          continue;
+        }
+        mb.addQuad(
+          [c * ts, ceilingY, r * ts],
+          [(c + 1) * ts, ceilingY, r * ts],
+          [(c + 1) * ts, ceilingY, (r + 1) * ts],
+          [c * ts, ceilingY, (r + 1) * ts],
+          [0, -1, 0],
+          rgb(240, 232, 218),
+          TexId.SOLID,
+          0
+        );
+        if (c % 3 === 0) {
+          const bx = c * ts + ts * 0.5;
+          const bz = r * ts + ts * 0.5;
+          mb.addBox(bx, ceilingY - 1.2, bz, 2.2, 1.2, ts, rgb(116, 74, 42), TexId.WOOD_GRAIN, 0.35);
+        }
+      }
+    }
+    if (skip) {
+      const x0 = skip.minCol * ts;
+      const x1 = (skip.maxCol + 1) * ts;
+      const z0 = skip.minRow * ts;
+      const z1 = (skip.maxRow + 1) * ts;
+      const w = x1 - x0;
+      const d = z1 - z0;
+      mb.addBox((x0 + x1) * 0.5, ceilingY - 1.6, z0 + 0.6, w, 1.6, 1.2, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
+      mb.addBox((x0 + x1) * 0.5, ceilingY - 1.6, z1 - 0.6, w, 1.6, 1.2, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
+      mb.addBox(x0 + 0.6, ceilingY - 1.6, (z0 + z1) * 0.5, 1.2, 1.6, d, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
+      mb.addBox(x1 - 0.6, ceilingY - 1.6, (z0 + z1) * 0.5, 1.2, 1.6, d, rgb(104, 66, 36), TexId.WOOD_GRAIN, 0.45);
+    }
+    for (const [col, row] of options?.chandeliers ?? []) {
+      addCeilingChandelier3D(mb, col * ts, row * ts, ceilingY);
+    }
+  }
+  function addIndoorTilesAndWalls(mb, map, options) {
+    const ts = map.tileSize;
+    const wallHeight = options?.wallHeight ?? INDOOR_WALL_HEIGHT;
+    const overrides = options?.wallOverrides;
+    const openableSet = /* @__PURE__ */ new Set();
+    for (const [dc, dr] of options?.openableDoorCoords ?? []) {
+      openableSet.add(tileKey(dc, dr));
+      addDoorwayFrameAndHeader3D(mb, dc, dr, ts, wallHeight);
+    }
+    for (let r = 0; r < map.rows; r++) {
+      for (let c = 0; c < map.cols; c++) {
+        const tile = map.tiles[r][c];
+        if (tile === 20 /* VoidBlack */) continue;
+        const cx = c * ts + ts * 0.5;
+        const cz = r * ts + ts * 0.5;
+        const destroyingFloor = options?.destroyingWalls?.get(tileKey(c, r));
+        if (tile === 21 /* InteriorWall */ && destroyingFloor === void 0) {
+          const override = overrides?.get(tileKey(c, r));
+          const blackKey = options?.levelId ? `${options.levelId}:${c},${r}` : `${c},${r}`;
+          const blackened = options?.blackenedKeys?.has(blackKey) === true;
+          if (override === "door-left" || override === "door-right") {
+            addDoorWallLintelTile3D(mb, c, r, ts, wallHeight, override, blackened);
+          } else if (override === "window-south" || override === "window-north" || override === "window-north-transparent") {
+            addWindowWallTile3D(mb, cx, cz, ts, wallHeight, override, blackened);
+          } else {
+            const leftDoor = openableSet.has(tileKey(c - 1, r)) || overrides?.has(tileKey(c - 1, r));
+            const rightDoor = openableSet.has(tileKey(c + 1, r)) || overrides?.has(tileKey(c + 1, r));
+            const trimPullback = leftDoor || rightDoor ? 0.5 : 0;
+            const hasWallX = map.tiles[r]?.[c - 1] === 21 /* InteriorWall */ || map.tiles[r]?.[c + 1] === 21 /* InteriorWall */;
+            const hasWallZ = map.tiles[r - 1]?.[c] === 21 /* InteriorWall */ || map.tiles[r + 1]?.[c] === 21 /* InteriorWall */;
+            addStandardWallTile3D(mb, cx, cz, ts, wallHeight, trimPullback, hasWallX, hasWallZ, blackened);
+          }
+        } else {
+          const floorTileType = destroyingFloor ?? tile;
+          const skipFloor = options?.skipFloorRect;
+          if (skipFloor && c >= skipFloor.minCol && c <= skipFloor.maxCol && r >= skipFloor.minRow && r <= skipFloor.maxRow) {
+            continue;
+          }
+          let floorColor = rgb(198, 146, 92);
+          let floorTex = TexId.WOOD_FLOOR;
+          if (floorTileType === 17 /* StoneTileFloor */) {
+            floorColor = rgb(182, 170, 160);
+            floorTex = TexId.STONE_FLOOR;
+          } else if (floorTileType === 18 /* BathroomTileFloor */) {
+            floorColor = rgb(216, 238, 244);
+            floorTex = TexId.BATHROOM_TILE;
+          } else if (floorTileType === 19 /* StairsFloor */) {
+            floorColor = rgb(168, 116, 68);
+            floorTex = TexId.WOOD_GRAIN;
+          }
+          mb.addQuad(
+            [c * ts, 0, (r + 1) * ts],
+            [(c + 1) * ts, 0, (r + 1) * ts],
+            [(c + 1) * ts, 0, r * ts],
+            [c * ts, 0, r * ts],
+            [0, 1, 0],
+            floorColor,
+            floorTex,
+            0
+          );
+        }
       }
     }
   }
+  function buildDestroyingWallLookup(levelId, state) {
+    if (!state || state.destroyingWalls.length === 0) return void 0;
+    const out = /* @__PURE__ */ new Map();
+    for (const w of state.destroyingWalls) {
+      if (w.levelId === levelId) {
+        out.set(tileKey(w.col, w.row), w.replacementTile);
+      }
+    }
+    return out;
+  }
+
+  // src/rendering/models/indoor/spaAndBathroom.ts
+  function addBasementSpaTub3D(mb, ts) {
+    const sx = 16 * ts;
+    const sz = 5.65 * ts;
+    mb.addBeveledBox(sx, 0, sz, 3.1 * ts, 5.4, 15, 0.75, rgb(244, 248, 252), TexId.SOLID, 0.7);
+    mb.addBeveledBox(sx, 5, sz, 3.25 * ts, 0.8, 16.4, 0.35, rgb(252, 254, 255), TexId.SOLID, 0.45);
+    mb.addBox(sx, 4.45, sz, 2.75 * ts, 0.6, 12.2, rgb(56, 174, 232), TexId.WINDOW_GLOW, 0.25);
+    mb.addCylinder(sx, 5.4, sz - 7.1, 0.55, 0.55, 2.2, 8, rgb(210, 218, 228), TexId.SOLID, 0.3);
+    mb.addBox(sx, 7.2, sz - 6.2, 0.75, 0.65, 2.1, rgb(210, 218, 228), TexId.SOLID, 0.25);
+  }
+  function addBasementBathroom3D(mb, ts) {
+    mb.addBeveledBox(19.5 * ts, 0, 10 * ts, 13.5, 7.8, 23, 0.6, rgb(242, 246, 252), TexId.SOLID, 0.65);
+    mb.addTorus(19.6 * ts, 8, 10 * ts, 3.8, 0.9, 12, 8, "y", rgb(252, 254, 255), TexId.SOLID, 0.4);
+    mb.addCylinder(19.2 * ts, 8, 10 * ts, 0.5, 0.5, 2.6, 8, rgb(210, 220, 232), TexId.SOLID, 0.3);
+    mb.addBeveledBox(19.06 * ts, 11.2, 10 * ts, 1.4, 11.2, 17, 0.3, rgb(112, 72, 40), TexId.WOOD_GRAIN, 0.4);
+    mb.addBox(19.1 * ts, 12.2, 10 * ts, 1.4, 9.2, 14.5, rgb(206, 232, 248), TexId.WINDOW_GLOW, 0.25);
+    mb.addBox(19.12 * ts, 23.4, 10 * ts, 2, 1.4, 12, rgb(255, 236, 152), TexId.SOLID, 0.3);
+    mb.addBeveledBox(21.75 * ts, 4.5, 9.5 * ts, 5.2, 6.8, 9.5, 0.7, rgb(246, 250, 255), TexId.SOLID, 0.65);
+    mb.addCylinder(21.3 * ts, 0, 9.5 * ts, 3.6, 4.8, 5.2, 12, rgb(246, 250, 255), TexId.SOLID, 0.65);
+    mb.addTorus(21.3 * ts, 5.3, 9.5 * ts, 3.8, 1, 12, 8, "y", rgb(252, 254, 255), TexId.SOLID, 0.45);
+  }
+  function addUpstairsShowerRoom3D(mb, ts) {
+    mb.addBeveledBox(17.5 * ts, 0, 8 * ts, 13.5, 7.8, 22, 0.6, rgb(242, 246, 252), TexId.SOLID, 0.65);
+    mb.addBeveledBox(17.04 * ts, 11.2, 8 * ts, 1.4, 11.2, 17, 0.3, rgb(112, 72, 40), TexId.WOOD_GRAIN, 0.4);
+    mb.addBox(17.08 * ts, 12.2, 8 * ts, 1.4, 9.2, 14.5, rgb(206, 232, 248), TexId.WINDOW_GLOW, 0.25);
+    mb.addBox(17.12 * ts, 23.4, 8 * ts, 2, 1.4, 12, rgb(255, 236, 152), TexId.SOLID, 0.3);
+    mb.addCylinder(19.5 * ts, 0, 8.5 * ts, 3.8, 4.8, 5.4, 12, rgb(246, 250, 255), TexId.SOLID, 0.65);
+    mb.addTorus(19.5 * ts, 5.4, 8.5 * ts, 3.8, 1, 12, 8, "y", rgb(252, 254, 255), TexId.SOLID, 0.45);
+  }
+
+  // src/rendering/models/indoor/stairs.ts
+  function addBasementStaircase3D(mb, ts) {
+    for (let s = 0; s < 12; s++) {
+      const sx = 18 * ts + s * 5.2 + 2.6;
+      const sh = (s + 1) * 1.95;
+      mb.addBeveledBox(sx, 0, 17 * ts, 5.4, sh, 4 * ts - 4, 0.3, rgb(168, 116, 68), TexId.WOOD_GRAIN, 0.5);
+      mb.addCylinder(sx, sh, 18.8 * ts, 0.55, 0.45, 6.2, 8, rgb(242, 238, 230), TexId.SOLID, 0.3);
+    }
+    mb.addOrientedBox(20 * ts, 18.2, 18.8 * ts, 4.1 * ts, 1.3, 1.5, 0, 0.34, rgb(112, 68, 36), TexId.WOOD_GRAIN, 0.5);
+  }
+  function addUpstairsStaircase3D(mb, ts) {
+    const stairX0 = 15 * ts;
+    const stairX1 = 19 * ts;
+    const stairCx = (stairX0 + stairX1) * 0.5;
+    const stairW = stairX1 - stairX0;
+    const stairZ0 = 14 * ts;
+    const stairZ1 = 18 * ts;
+    const numSteps = 12;
+    const stepD = (stairZ1 - stairZ0) / numSteps;
+    const stepDrop = 1.65;
+    const stairWellDepth = numSteps * stepDrop + 4;
+    mb.addBox(stairX0 + 0.4, -stairWellDepth, (stairZ0 + stairZ1) * 0.5, 0.8, stairWellDepth, stairZ1 - stairZ0, rgb(228, 220, 206), TexId.WOOD_GRAIN, 0.4);
+    mb.addBox(stairX1 - 0.4, -stairWellDepth, (stairZ0 + stairZ1) * 0.5, 0.8, stairWellDepth, stairZ1 - stairZ0, rgb(228, 220, 206), TexId.WOOD_GRAIN, 0.4);
+    mb.addBox(stairCx, -stairWellDepth, stairZ1 - 0.4, stairW, stairWellDepth, 0.8, rgb(186, 178, 166), TexId.INTERIOR_WALL, 0.4);
+    for (let s = 0; s < numSteps; s++) {
+      const treadTopY = -(s + 1) * stepDrop;
+      const treadCz = stairZ0 + (s + 0.5) * stepD;
+      mb.addBox(stairCx, -stairWellDepth, treadCz, stairW - 1.2, Math.max(0.5, treadTopY + stairWellDepth - 0.8), stepD + 0.2, rgb(236, 228, 214), TexId.WOOD_GRAIN, 0.35);
+      mb.addBeveledBox(stairCx, treadTopY - 1, treadCz, stairW - 1, 1, stepD + 0.6, 0.2, rgb(168, 116, 68), TexId.WOOD_GRAIN, 0.5);
+    }
+    for (const sideX of [15.2 * ts, 18.8 * ts]) {
+      mb.addCylinder(sideX, 0, stairZ0, 0.75, 0.75, 7.6, 8, rgb(112, 68, 36), TexId.WOOD_GRAIN, 0.4);
+      mb.addSphere(sideX, 7.8, stairZ0, 0.95, 0.95, 0.95, 6, 8, rgb(134, 82, 44), TexId.WOOD_GRAIN, 0.3);
+      for (let p = 1; p <= 5; p++) {
+        const pt = p / 5;
+        const postZ = stairZ0 + pt * (stairZ1 - stairZ0 - 4);
+        const stepY = -pt * numSteps * stepDrop;
+        mb.addCylinder(sideX, stepY, postZ, 0.45, 0.45, 7, 8, rgb(242, 238, 230), TexId.SOLID, 0.3);
+      }
+      mb.addOrientedBox(
+        sideX,
+        7 - numSteps * stepDrop * 0.5,
+        (stairZ0 + stairZ1 - 4) * 0.5,
+        3.95 * ts,
+        1,
+        1.2,
+        Math.PI * 0.5,
+        -0.31,
+        rgb(134, 82, 44),
+        TexId.WOOD_GRAIN,
+        0.45
+      );
+    }
+  }
+
+  // src/rendering/models/indoor/tuftedCouch.ts
+  function addTuftedCouch3D(mb, cx, cz, w, d, facing, fabricColor, pillowColor) {
+    mb.addShadowDisc(cx, 0, cz, w * 0.54, d * 0.54, 0.32);
+    const darkFabric = darkenColor(fabricColor, 0.84);
+    mb.addBeveledBox(cx, 0.6, cz, w, 4.8, d, 0.9, fabricColor, TexId.FABRIC, 0.65);
+    if (facing === "east") {
+      mb.addBeveledBox(cx - w * 0.34, 4.8, cz, w * 0.32, 7.7, d, 1, darkFabric, TexId.FABRIC, 0.65);
+      mb.addTorus(cx + 1, 5.5, cz - d * 0.44, 2, 1.2, 10, 8, "x", darkFabric, TexId.FABRIC, 0.5);
+      mb.addTorus(cx + 1, 5.5, cz + d * 0.44, 2, 1.2, 10, 8, "x", darkFabric, TexId.FABRIC, 0.5);
+      mb.addSphere(cx + 0.5, 6.2, cz - d * 0.25, 1.8, 2.2, 3, 8, 10, pillowColor, TexId.FABRIC, 0.45);
+      mb.addSphere(cx + 0.5, 6.2, cz + d * 0.25, 1.8, 2.2, 3, 8, 10, pillowColor, TexId.FABRIC, 0.45);
+    } else {
+      mb.addBeveledBox(cx, 4.8, cz - d * 0.34, w, 7.7, d * 0.32, 1, darkFabric, TexId.FABRIC, 0.65);
+      mb.addTorus(cx - w * 0.44, 5.5, cz + 1, 2, 1.2, 10, 8, "z", darkFabric, TexId.FABRIC, 0.5);
+      mb.addTorus(cx + w * 0.44, 5.5, cz + 1, 2, 1.2, 10, 8, "z", darkFabric, TexId.FABRIC, 0.5);
+      mb.addSphere(cx - w * 0.26, 6.2, cz + 0.5, 3.2, 2.2, 1.8, 8, 10, pillowColor, TexId.FABRIC, 0.45);
+      mb.addSphere(cx + w * 0.26, 6.2, cz + 0.5, 3.2, 2.2, 1.8, 8, 10, pillowColor, TexId.FABRIC, 0.45);
+    }
+  }
+
+  // src/rendering/models/pickups/landmine.ts
+  function addLandmine3D(opaque, translucent, pointLights, mineX, mineZ, mineState, mineTimer, elapsedTime) {
+    if (mineState === "exploded") return;
+    translucent.addShadowDisc(mineX, 0, mineZ, 5, 5, 0.25);
+    opaque.addCylinder(mineX, 0, mineZ, 4.4, 4.7, 1.35, 12, rgb(66, 76, 56), TexId.SOLID, 0.55);
+    opaque.addCylinder(mineX, 1.35, mineZ, 2.7, 2.7, 0.5, 10, rgb(96, 104, 86), TexId.SOLID, 0.35);
+    const isBlinking = mineState === "blinking";
+    const fuseProgress = isBlinking ? 1 - Math.max(0, Math.min(1, mineTimer / BASEMENT_MINE_FUSE_SECONDS)) : 0;
+    const ledOn = isBlinking ? Math.sin(elapsedTime * (12 + fuseProgress * 26)) > 0 : Math.sin(elapsedTime * 3.5) > 0.4;
+    opaque.addSphere(
+      mineX,
+      2.15,
+      mineZ,
+      0.85,
+      0.75,
+      0.85,
+      8,
+      8,
+      ledOn ? rgb(255, 36, 36) : rgb(84, 18, 18),
+      TexId.SOLID,
+      0.2
+    );
+    if (isBlinking && ledOn && pointLights.length < 8) {
+      pointLights.push({
+        x: mineX,
+        y: 4,
+        z: mineZ,
+        r: 1,
+        g: 0.18,
+        b: 0.14,
+        radius: 65,
+        intensity: 0.95
+      });
+    }
+  }
+
+  // src/rendering/models/pickups/droppedWeapons.ts
+  function addPresentPickup3D(opaque, translucent, gx, gz, boxColor, ribbonColor) {
+    translucent.addShadowDisc(gx, 0, gz, 5.5, 5.5, 0.3);
+    opaque.addBeveledBox(gx, 0, gz, 8, 7, 8, 0.5, boxColor, TexId.GIFT_WRAP, 0.7);
+    opaque.addTorus(gx, 7.4, gz, 1.8, 0.55, 10, 6, "x", ribbonColor, TexId.SOLID, 0.4);
+    opaque.addTorus(gx, 7.4, gz, 1.8, 0.55, 10, 6, "z", ribbonColor, TexId.SOLID, 0.4);
+  }
+  function addSpaFlamethrowerPickup3D(opaque, translucent, fx, fz, elapsedTime) {
+    const bobY = 3.2 + Math.sin(elapsedTime * 3.4) * 0.85;
+    const spinYaw = elapsedTime * 1.5;
+    const cSpin = Math.cos(spinYaw);
+    const sSpin = Math.sin(spinYaw);
+    translucent.addShadowDisc(fx, 0, fz, 5.5, 5.5, 0.28);
+    translucent.addTorus(fx, 0.35, fz, 4.8, 0.45, 14, 6, "y", rgb(255, 198, 56, 0.72), TexId.SOLID, 0);
+    addFlamethrowerGeometry3D(
+      opaque,
+      fx - cSpin * 3,
+      bobY,
+      fz - sSpin * 3,
+      cSpin,
+      0,
+      sSpin,
+      0,
+      1,
+      0,
+      -sSpin,
+      cSpin,
+      spinYaw,
+      0,
+      1.05
+    );
+  }
+  function addDroppedWeapons3D(opaque, translucent, state, levelId, elapsedTime) {
+    for (const drop of state.droppedUzis) {
+      if (drop.levelId !== levelId) continue;
+      const fade = typeof drop.maxAge === "number" ? Math.max(0, Math.min(1, 1 - (drop.age ?? 0) / drop.maxAge)) : 1;
+      if (fade <= 0.01) continue;
+      const cDrop = Math.cos(drop.yaw);
+      const sDrop = Math.sin(drop.yaw);
+      translucent.addShadowDisc(drop.x, drop.z, drop.y, 3.2, 3.2, 0.28 * fade);
+      addUziGeometry3D(
+        fade < 0.99 ? translucent : opaque,
+        drop.x - cDrop * 1.4,
+        drop.z + 2.2,
+        drop.y - sDrop * 1.4,
+        cDrop,
+        0,
+        sDrop,
+        0,
+        1,
+        0,
+        drop.yaw,
+        0,
+        0.95,
+        fade
+      );
+    }
+    for (const drop of state.droppedFlamethrowers) {
+      if (drop.levelId !== levelId) continue;
+      const bobY = drop.z + 2.8 + Math.sin(elapsedTime * 3.4) * 0.65;
+      const spinYaw = drop.yaw + elapsedTime * 1.4;
+      const cSpin = Math.cos(spinYaw);
+      const sSpin = Math.sin(spinYaw);
+      translucent.addShadowDisc(drop.x, drop.z, drop.y, 5.2, 5.2, 0.28);
+      translucent.addTorus(
+        drop.x,
+        drop.z + 0.35,
+        drop.y,
+        4.8,
+        0.45,
+        14,
+        6,
+        "y",
+        rgb(255, 168, 48, 0.78),
+        TexId.SOLID,
+        0
+      );
+      addFlamethrowerGeometry3D(
+        opaque,
+        drop.x - cSpin * 2.8,
+        bobY,
+        drop.y - sSpin * 2.8,
+        cSpin,
+        0,
+        sSpin,
+        0,
+        1,
+        0,
+        -sSpin,
+        cSpin,
+        spinYaw,
+        0,
+        0.95
+      );
+    }
+    for (const drop of state.droppedKatanas) {
+      if (drop.levelId !== levelId) continue;
+      const cDrop = Math.cos(drop.yaw);
+      const sDrop = Math.sin(drop.yaw);
+      translucent.addShadowDisc(drop.x, drop.z, drop.y, 4.5, 4.5, 0.28);
+      translucent.addTorus(
+        drop.x,
+        drop.z + 0.3,
+        drop.y,
+        5.2,
+        0.45,
+        14,
+        6,
+        "y",
+        rgb(245, 206, 72, 0.78),
+        TexId.SOLID,
+        0
+      );
+      addKatanaGeometry3D(
+        opaque,
+        drop.x - cDrop * 4.5,
+        drop.z + 1.8,
+        drop.y - sDrop * 4.5,
+        cDrop,
+        0,
+        sDrop,
+        0,
+        1,
+        0,
+        drop.yaw,
+        0,
+        0.9
+      );
+    }
+    for (const drop of state.droppedBazookas) {
+      if (drop.levelId !== levelId) continue;
+      const bobY = drop.z + 3 + Math.sin(elapsedTime * 3.4) * 0.65;
+      const spinYaw = drop.yaw + elapsedTime * 1.4;
+      const cSpin = Math.cos(spinYaw);
+      const sSpin = Math.sin(spinYaw);
+      translucent.addShadowDisc(drop.x, drop.z, drop.y, 5.4, 5.4, 0.28);
+      translucent.addTorus(
+        drop.x,
+        drop.z + 0.35,
+        drop.y,
+        5.2,
+        0.45,
+        14,
+        6,
+        "y",
+        rgb(245, 206, 72, 0.82),
+        TexId.SOLID,
+        0
+      );
+      addBazookaGeometry3D(opaque, drop.x, bobY, drop.y, cSpin, sSpin, 0, 0, spinYaw, 0.92);
+    }
+  }
+
+  // src/rendering/models/vfx/fireAndExplosions.ts
+  function addBurningFireEffect3D(translucentMb, pointLights, cx, baseY, cz, t, scale = 1, addLight = true) {
+    for (let i = 0; i < 6; i++) {
+      const ang = t * 5.2 + i * (Math.PI * 2 / 6);
+      const orbitR = (1.6 + i % 2 * 1.3) * scale;
+      const fx = cx + Math.cos(ang) * orbitR;
+      const fz = cz + Math.sin(ang) * orbitR;
+      const flicker = Math.sin(t * 15 + i * 1.9) * 1.8 * scale;
+      const flameH = Math.max(2.5, (5.8 + flicker) * scale);
+      const flameBaseY = baseY + (0.8 + i % 3 * 2.2) * scale;
+      translucentMb.addCone(
+        fx,
+        flameBaseY,
+        fz,
+        1.9 * scale,
+        flameH,
+        8,
+        i % 2 === 0 ? rgb(255, 128, 28, 0.92) : rgb(255, 224, 68, 0.92),
+        TexId.EMISSIVE_GLOW,
+        0
+      );
+    }
+    if (addLight) {
+      pointLights.push({
+        x: cx,
+        y: baseY + 8 * scale,
+        z: cz,
+        r: 1,
+        g: 0.56,
+        b: 0.16,
+        radius: 75 * scale,
+        intensity: 0.9 + Math.sin(t * 16) * 0.18
+      });
+    }
+  }
+
+  // src/rendering/models/pickups/stairsWoodStack.ts
+  function addStairsWoodStacks3D(opaque, translucent, pointLights, tiles, elapsedTime) {
+    let woodFireLights = 0;
+    for (const tile of tiles) {
+      if (tile.burned) continue;
+      const remaining = Math.max(0, STAIRS_WOOD_BURN_DURATION - tile.burnElapsed);
+      const burnRatio = tile.burning ? Math.max(0.18, remaining / STAIRS_WOOD_BURN_DURATION) : 1;
+      const logColor = tile.burning ? rgb(76, 44, 28) : rgb(138, 86, 46);
+      const barkColor = tile.burning ? rgb(52, 28, 18) : rgb(98, 58, 30);
+      const lx = tile.bounds.x + tile.bounds.width * 0.5;
+      const lz = tile.bounds.y + tile.bounds.height * 0.5;
+      const isVertical = tile.row >= 15 && tile.row <= 18;
+      const offX = isVertical ? 2.6 : 0;
+      const offZ = isVertical ? 0 : 2.6;
+      const longX = isVertical ? 4.4 * burnRatio : 12;
+      const longZ = isVertical ? 12 : 4.4 * burnRatio;
+      const crossX = isVertical ? 12 : 4.4 * burnRatio;
+      const crossZ = isVertical ? 4.4 * burnRatio : 12;
+      opaque.addBeveledBox(
+        lx - offX,
+        0,
+        lz - offZ,
+        longX,
+        3.8 * burnRatio,
+        longZ,
+        0.45,
+        logColor,
+        TexId.WOOD_GRAIN,
+        0.55
+      );
+      opaque.addBeveledBox(
+        lx + offX,
+        0,
+        lz + offZ,
+        longX,
+        3.8 * burnRatio,
+        longZ,
+        0.45,
+        barkColor,
+        TexId.WOOD_GRAIN,
+        0.55
+      );
+      opaque.addBeveledBox(
+        lx,
+        3.6 * burnRatio,
+        lz,
+        crossX,
+        3.8 * burnRatio,
+        crossZ,
+        0.45,
+        logColor,
+        TexId.WOOD_GRAIN,
+        0.55
+      );
+      opaque.addBeveledBox(
+        lx,
+        7.2 * burnRatio,
+        lz,
+        isVertical ? 8.8 : 4.2 * burnRatio,
+        3.4 * burnRatio,
+        isVertical ? 4.2 * burnRatio : 8.8,
+        0.45,
+        barkColor,
+        TexId.WOOD_GRAIN,
+        0.5
+      );
+      if (tile.burning) {
+        addBurningFireEffect3D(
+          translucent,
+          pointLights,
+          lx,
+          1.2,
+          lz,
+          elapsedTime + (tile.col + tile.row) * 0.7,
+          1.05,
+          woodFireLights < 3 && pointLights.length < 8
+        );
+        woodFireLights++;
+      }
+    }
+  }
+
+  // src/rendering/models/vfx/atmosphere.ts
+  function addConeOfSight3D(translucentMb, cone) {
+    if (!cone || cone.sightPolygon.length < 3) return;
+    const poly = cone.sightPolygon;
+    const ox = poly[0].x;
+    const oz = poly[0].y;
+    const y = 0.42;
+    const beamColor = ConeOfSight.cheatMode ? rgb(82, 224, 128, 0.48) : rgb(255, 232, 68, 0.62);
+    const edgeColor = ConeOfSight.cheatMode ? rgb(82, 245, 140, 0.85) : rgb(255, 152, 48, 0.9);
+    for (let i = 1; i < poly.length - 1; i++) {
+      const p1 = poly[i];
+      const p2 = poly[i + 1];
+      translucentMb.addTriangle([ox, y, oz], [p1.x, y, p1.y], [p2.x, y, p2.y], beamColor, TexId.SOLID, 0, [0, 1, 0]);
+      translucentMb.addQuad([p1.x, y, p1.y], [p2.x, y, p2.y], [p2.x, y + 2, p2.y], [p1.x, y + 2, p1.y], [0, 1, 0], edgeColor, TexId.SOLID, 0);
+    }
+    const firstPt = poly[1];
+    const lastPt = poly[poly.length - 1];
+    translucentMb.addQuad([ox, y, oz], [firstPt.x, y, firstPt.y], [firstPt.x, y + 2, firstPt.y], [ox, y + 2, oz], [0, 1, 0], edgeColor, TexId.SOLID, 0);
+    translucentMb.addQuad([lastPt.x, y, lastPt.y], [ox, y, oz], [ox, y + 2, oz], [lastPt.x, y + 2, lastPt.y], [0, 1, 0], edgeColor, TexId.SOLID, 0);
+  }
+  function addExclamationBadge3D(opaqueMb, cx, baseY, cz) {
+    const ay = baseY + 19;
+    opaqueMb.addBeveledBox(cx - 1.5, ay + 2.5, cz, 1.6, 5.2, 1.6, 0.3, rgb(255, 42, 42), TexId.SOLID, 0.55);
+    opaqueMb.addSphere(cx - 1.5, ay + 0.8, cz, 0.95, 0.95, 0.95, 6, 8, rgb(255, 42, 42), TexId.SOLID, 0.45);
+    opaqueMb.addBeveledBox(cx + 1.5, ay + 2.5, cz, 1.6, 5.2, 1.6, 0.3, rgb(255, 42, 42), TexId.SOLID, 0.55);
+    opaqueMb.addSphere(cx + 1.5, ay + 0.8, cz, 0.95, 0.95, 0.95, 6, 8, rgb(255, 42, 42), TexId.SOLID, 0.45);
+  }
+  function addOutsideAtmosphereAndLights3D(translucent, pointLights, px, py, pz, t) {
+    const houseGroundY = getTerrainHeight(5 * TILE_SIZE, 9 * TILE_SIZE, "level-outside");
+    const chimTopY = houseGroundY + MAIN_HOUSE_ROOF_WALK_HEIGHT + 21;
+    const chimX = ROOF_CHIMNEY_BOUNDS.x + ROOF_CHIMNEY_BOUNDS.width * 0.5;
+    const chimZ = ROOF_CHIMNEY_BOUNDS.y + ROOF_CHIMNEY_BOUNDS.height * 0.5;
+    for (let i = 0; i < 5; i++) {
+      const phase = (t * 0.42 + i * 0.2) % 1;
+      const sx = chimX + Math.sin(t * 1.8 + i * 2) * 3.8 * phase;
+      const sz = chimZ - phase * 6;
+      const sy = chimTopY + phase * 24;
+      const r = 2.2 + phase * 3.6;
+      translucent.addSphere(sx, sy, sz, r, r * 0.85, r, 8, 10, rgb(228, 236, 248, (1 - phase) * 0.52), TexId.SOLID, 0);
+    }
+    const sparkX = DAMAGED_WIRE_HAZARD.x + DAMAGED_WIRE_HAZARD.width * 0.5;
+    const sparkZ = DAMAGED_WIRE_HAZARD.y + DAMAGED_WIRE_HAZARD.height * 0.5;
+    const sparkBaseY = getTerrainHeight(sparkX, sparkZ, "level-outside") + 1.5;
+    for (let i = 0; i < 4; i++) {
+      const ang = t * 15 + i * 1.6;
+      translucent.addOrientedBox(
+        sparkX + Math.cos(ang) * 2.2,
+        sparkBaseY + 1.2 + Math.abs(Math.sin(ang * 1.7)) * 2.8,
+        sparkZ + Math.sin(ang) * 2.2,
+        4.2,
+        0.55,
+        0.55,
+        ang,
+        0.6,
+        rgb(120, 238, 255, 0.95),
+        TexId.EMISSIVE_GLOW,
+        0.3
+      );
+    }
+    pointLights.push({
+      x: sparkX,
+      y: sparkBaseY + 3,
+      z: sparkZ,
+      r: 0.25,
+      g: 0.88,
+      b: 1,
+      radius: 58,
+      intensity: 0.95 + Math.sin(t * 24) * 0.4
+    });
+    pointLights.push({
+      x: 168,
+      y: houseGroundY + 18,
+      z: 170,
+      r: 1,
+      g: 0.72,
+      b: 0.34,
+      radius: 108,
+      intensity: 1.15
+    });
+    pointLights.push({
+      x: 216,
+      y: houseGroundY + 15,
+      z: 166,
+      r: 1,
+      g: 0.68,
+      b: 0.3,
+      radius: 85,
+      intensity: 0.9
+    });
+    pointLights.push({
+      x: 96,
+      y: houseGroundY + 12,
+      z: 164,
+      r: 1,
+      g: 0.74,
+      b: 0.36,
+      radius: 78,
+      intensity: 0.75
+    });
+    pointLights.push({
+      x: 240,
+      y: houseGroundY + 12,
+      z: 164,
+      r: 1,
+      g: 0.74,
+      b: 0.36,
+      radius: 78,
+      intensity: 0.75
+    });
+    pointLights.push({
+      x: 21 * TILE_SIZE,
+      y: getTerrainHeight(21 * TILE_SIZE, 9 * TILE_SIZE, "level-outside") + 12,
+      z: 9.2 * TILE_SIZE,
+      r: 1,
+      g: 0.7,
+      b: 0.32,
+      radius: 82,
+      intensity: 0.85
+    });
+    pointLights.push({
+      x: 27 * TILE_SIZE,
+      y: getTerrainHeight(27 * TILE_SIZE, 9 * TILE_SIZE, "level-outside") + 12,
+      z: 9.2 * TILE_SIZE,
+      r: 1,
+      g: 0.7,
+      b: 0.32,
+      radius: 82,
+      intensity: 0.85
+    });
+    pointLights.push({
+      x: 18.5 * TILE_SIZE - 26,
+      y: getTerrainHeight(18.5 * TILE_SIZE, 22 * TILE_SIZE, "level-outside") + 6,
+      z: 22 * TILE_SIZE,
+      r: 0.85,
+      g: 0.94,
+      b: 1,
+      radius: 68,
+      intensity: 0.78
+    });
+    for (let i = 0; i < 64; i++) {
+      const seedX = i * 73 % 180 - 90;
+      const seedZ = i * 47 % 180 - 90;
+      const speed = 11 + i % 4 * 2.5;
+      const fall = (t * speed + i * 9.3) % 52;
+      const fx = px + seedX + Math.sin(t * 1.4 + i) * 5.5;
+      const fz = pz + seedZ + Math.cos(t * 1.2 + i) * 5.5;
+      const fy = py + 44 - fall;
+      const r = 0.22 + i % 3 * 0.08;
+      translucent.addSphere(fx, fy, fz, r, r, r, 4, 5, rgb(235, 245, 255, 0.78), TexId.SOLID, 0);
+    }
+  }
+  function addIndoorDustMotes3D(translucent, px, pz, t) {
+    for (let i = 0; i < 36; i++) {
+      const mx = px + (i * 67 % 140 - 70) + Math.sin(t * 0.8 + i) * 3;
+      const mz = pz + (i * 53 % 140 - 70) + Math.cos(t * 0.7 + i) * 3;
+      const my = 2 + (t * 2.4 + i * 3.1) % 24;
+      translucent.addSphere(mx, my, mz, 0.14, 0.14, 0.14, 4, 4, rgb(255, 228, 152, 0.58), TexId.SOLID, 0);
+    }
+  }
+
+  // src/rendering/models/levels/basementLevel.ts
+  function buildBasementStaticMesh(map, state) {
+    const mb = new MeshBuilder();
+    const ts = map.tileSize;
+    const wallOverrides = /* @__PURE__ */ new Map([
+      [tileKey(15, 12), "door-left"],
+      [tileKey(16, 12), "door-right"],
+      [tileKey(15, 20), "door-left"],
+      [tileKey(16, 20), "door-right"],
+      [tileKey(7, 20), "window-south"],
+      [tileKey(8, 20), "window-south"],
+      [tileKey(9, 20), "window-south"],
+      [tileKey(10, 20), "window-south"],
+      [tileKey(11, 20), "window-south"],
+      [tileKey(12, 20), "window-south"]
+    ]);
+    addIndoorTilesAndWalls(mb, map, {
+      wallHeight: INDOOR_WALL_HEIGHT,
+      wallOverrides,
+      openableDoorCoords: [[20, 12]],
+      blackenedKeys: state?.blackenedWalls,
+      destroyingWalls: buildDestroyingWallLookup("level-basement", state),
+      levelId: "level-basement"
+    });
+    addDoorWallLintelTile3D(mb, 15, 12, ts, INDOOR_WALL_HEIGHT, "door-left");
+    addDoorWallLintelTile3D(mb, 16, 12, ts, INDOOR_WALL_HEIGHT, "door-right");
+    addIndoorCeiling3D(mb, map, {
+      skipRect: { minCol: 18, maxCol: 21, minRow: 15, maxRow: 18 },
+      chandeliers: [
+        [9.5, 9.5],
+        [9.5, 16.5],
+        [16, 16],
+        [16, 8.5],
+        [20.5, 9.5]
+      ]
+    });
+    addBasementSpaTub3D(mb, ts);
+    addLibraryBookshelfAndWoodRack3D(mb, ts);
+    addTuftedCouch3D(mb, 7.55 * ts, 10.5 * ts, 15, 3 * ts - 2, "east", rgb(172, 154, 134), rgb(186, 56, 56));
+    addBasementFireplace3D(mb, ts);
+    addTuftedCouch3D(mb, 9.5 * ts, 14.5 * ts, 3 * ts - 2, 15, "south", rgb(172, 154, 134), rgb(64, 128, 178));
+    addChessTable3D(mb, ts);
+    addHallwayCoatRack3D(mb, ts);
+    const frontDoorBlackened = state?.blackenedWalls.has("level-basement:15,20") || state?.blackenedWalls.has("level-basement:16,20") || false;
+    addLockedDoubleDoor3D(mb, 16 * ts, 20.5 * ts, ts, frontDoorBlackened);
+    addBasementStaircase3D(mb, ts);
+    addBasementBathroom3D(mb, ts);
+    return mb;
+  }
+  function populateBasementDynamicScene(opaque, translucent, pointLights, state, px, pz, t) {
+    const basement = state.levels["level-basement"];
+    const maybeBurnNpc = (key, nx, ny, nz) => {
+      if (state.burningNpcs.has(key)) {
+        addBurningFireEffect3D(translucent, pointLights, nx, ny, nz, t, 1, pointLights.length < 8);
+      }
+    };
+    for (let i = 0; i < 5; i++) {
+      const flicker = Math.sin(t * 14 + i * 1.6) * 1.5;
+      const flameH = 5.4 + flicker;
+      const fzFlame = 11.4 * TILE_SIZE + i * 2.8;
+      translucent.addCone(11 * TILE_SIZE - 0.8, 1.8, fzFlame, 1.9, flameH, 10, rgb(245, 108, 22, 0.85), TexId.SOLID, 0);
+      translucent.addCone(11 * TILE_SIZE - 0.6, 1.8, fzFlame, 1.05, flameH * 0.68, 8, rgb(255, 212, 74, 0.95), TexId.EMISSIVE_GLOW, 0);
+    }
+    pointLights.push(
+      { x: 10.5 * TILE_SIZE, y: 9, z: 12 * TILE_SIZE, r: 1, g: 0.58, b: 0.2, radius: 145, intensity: 1.45 + Math.sin(t * 13) * 0.2 },
+      { x: 9.5 * TILE_SIZE, y: 25, z: 9.5 * TILE_SIZE, r: 1, g: 0.76, b: 0.42, radius: 120, intensity: 0.9 },
+      { x: 9.5 * TILE_SIZE, y: 25, z: 16.5 * TILE_SIZE, r: 1, g: 0.76, b: 0.42, radius: 120, intensity: 0.9 },
+      { x: 16 * TILE_SIZE, y: 25, z: 16 * TILE_SIZE, r: 1, g: 0.76, b: 0.42, radius: 125, intensity: 0.95 },
+      { x: 16 * TILE_SIZE, y: 25, z: 8.5 * TILE_SIZE, r: 0.85, g: 0.92, b: 1, radius: 115, intensity: 0.9 },
+      { x: 20.5 * TILE_SIZE, y: 25, z: 9.5 * TILE_SIZE, r: 1, g: 0.84, b: 0.55, radius: 100, intensity: 0.85 }
+    );
+    addIndoorDustMotes3D(translucent, px, pz, t);
+    const arjanX = basement.windowNpc.x + basement.windowNpc.width * 0.5;
+    const arjanZ = basement.windowNpc.y + basement.windowNpc.height * 0.5;
+    addHumanoid3D(
+      opaque,
+      arjanX,
+      0,
+      arjanZ,
+      basement.arjanCombat.aimYaw,
+      t,
+      basement.arjanCombat.isMoving,
+      {
+        coat: hexToColor4("#423933"),
+        trim: rgb(224, 220, 214),
+        pants: rgb(44, 52, 68),
+        skin: rgb(248, 206, 174),
+        hair: hexToColor4("#4e433c"),
+        equippedItem: "uzi",
+        uziReloadTimer: basement.arjanCombat.reloadTimer,
+        isCharred: basement.arjanCombat.mode === "burning" || basement.arjanCombat.charred,
+        weaponVibrationTimer: basement.arjanCombat.weaponVibrationTimer,
+        elapsedTime: t,
+        deadFallProgress: basement.arjanCombat.mode === "dead" ? Math.max(0.05, basement.arjanCombat.deadFallProgress) : 0
+      },
+      false,
+      false,
+      translucent
+    );
+    maybeBurnNpc("basement:Arjan", arjanX, 0, arjanZ);
+    if (basement.arjanCombat.mode === "hostile" && basement.arjanCombat.hostileAlertTimer > 0 && Math.floor(basement.arjanCombat.hostileAlertTimer * 10) % 2 === 0) {
+      addExclamationBadge3D(opaque, arjanX, 0, arjanZ);
+    }
+    const olexaX = basement.olexaNpc.x + basement.olexaNpc.width * 0.5;
+    const olexaZ = basement.olexaNpc.y + basement.olexaNpc.height * 0.5;
+    addHumanoid3D(
+      opaque,
+      olexaX,
+      0,
+      olexaZ,
+      basement.olexaCombat.aimYaw,
+      t,
+      basement.olexaCombat.isMoving,
+      {
+        coat: hexToColor4("#52446a"),
+        trim: rgb(232, 228, 240),
+        pants: rgb(44, 52, 68),
+        skin: rgb(248, 206, 174),
+        hair: hexToColor4("#342618"),
+        equippedItem: "uzi",
+        uziReloadTimer: basement.olexaCombat.reloadTimer,
+        isCharred: basement.olexaCombat.mode === "burning" || basement.olexaCombat.charred,
+        weaponVibrationTimer: basement.olexaCombat.weaponVibrationTimer,
+        elapsedTime: t,
+        deadFallProgress: basement.olexaCombat.mode === "dead" ? Math.max(0.05, basement.olexaCombat.deadFallProgress) : 0
+      },
+      false,
+      false,
+      translucent
+    );
+    maybeBurnNpc("basement:Olexa", olexaX, 0, olexaZ);
+    if (basement.olexaCombat.mode === "hostile" && basement.olexaCombat.hostileAlertTimer > 0 && Math.floor(basement.olexaCombat.hostileAlertTimer * 10) % 2 === 0) {
+      addExclamationBadge3D(opaque, olexaX, 0, olexaZ);
+    }
+    const isBathroomClosed = basement.doors.some(
+      (d) => d.id === "basement-bathroom-door" && d.hiddenRegions.length > 0
+    );
+    if (!isBathroomClosed) {
+      const tx = basement.toiletNpc.x + basement.toiletNpc.width * 0.5;
+      const tz = basement.toiletNpc.y + basement.toiletNpc.height * 0.5;
+      const isSittingOnToilet = basement.hanneloesCombat.mode === "passive" && basement.toiletNpc.x >= 21 * TILE_SIZE;
+      const baseY = isSittingOnToilet ? 2 : 0;
+      addHumanoid3D(
+        opaque,
+        tx,
+        baseY,
+        tz,
+        basement.hanneloesCombat.aimYaw,
+        t,
+        basement.hanneloesCombat.isMoving,
+        {
+          coat: hexToColor4("#2d7862"),
+          trim: rgb(238, 244, 242),
+          pants: rgb(52, 56, 74),
+          skin: rgb(250, 208, 176),
+          hair: hexToColor4("#8a4822"),
+          sitting: isSittingOnToilet,
+          equippedItem: isSittingOnToilet ? "empty" : "uzi",
+          uziReloadTimer: basement.hanneloesCombat.reloadTimer,
+          isCharred: basement.hanneloesCombat.mode === "burning" || basement.hanneloesCombat.charred,
+          weaponVibrationTimer: basement.hanneloesCombat.weaponVibrationTimer,
+          elapsedTime: t,
+          deadFallProgress: basement.hanneloesCombat.mode === "dead" ? Math.max(0.05, basement.hanneloesCombat.deadFallProgress) : 0
+        },
+        false,
+        false,
+        translucent
+      );
+      maybeBurnNpc("basement:Hanneloes", tx, baseY, tz);
+      if (basement.toiletCutscene?.active && Math.floor(basement.toiletCutscene.timer * 10) % 2 === 0 || basement.hanneloesCombat.mode === "hostile" && basement.hanneloesCombat.hostileAlertTimer > 0 && Math.floor(basement.hanneloesCombat.hostileAlertTimer * 10) % 2 === 0) {
+        addExclamationBadge3D(opaque, tx, baseY, tz);
+      }
+    }
+    addConeOfSight3D(translucent, basement.coneOfSight);
+    addConeOfSight3D(translucent, basement.olexaConeOfSight);
+    if (!isBathroomClosed) {
+      addConeOfSight3D(translucent, basement.hanneloesCone);
+    }
+    for (const door of basement.doors) {
+      if (state.destroyingDoors.some((d) => d.levelId === "level-basement" && d.doorId === door.id)) {
+        continue;
+      }
+      addDoorAndFog3D(opaque, door);
+    }
+    for (const door of basement.openedDoors) {
+      addOpenedDoor3D(opaque, door);
+    }
+    if (basement.spaDoorClosed) {
+      const spaDestroying = state.destroyingDoors.some(
+        (d) => d.levelId === "level-basement" && d.doorId === "basement-hall-north-door"
+      );
+      if (!spaDestroying) {
+        addLockedDoubleDoor3D(opaque, 16 * TILE_SIZE, 12.5 * TILE_SIZE, TILE_SIZE);
+      }
+      if (!basement.spaFogCleared) {
+        opaque.addBox(
+          BASEMENT_SPA_HIDDEN_MASK.x + BASEMENT_SPA_HIDDEN_MASK.width * 0.5,
+          0.2,
+          BASEMENT_SPA_HIDDEN_MASK.y + BASEMENT_SPA_HIDDEN_MASK.height * 0.5,
+          BASEMENT_SPA_HIDDEN_MASK.width,
+          INDOOR_WALL_HEIGHT + 0.4,
+          BASEMENT_SPA_HIDDEN_MASK.height,
+          rgb(12, 14, 22),
+          TexId.SOLID,
+          0
+        );
+      }
+    }
+    const mineX = BASEMENT_MINE_BOUNDS.x + BASEMENT_MINE_BOUNDS.width * 0.5;
+    const mineZ = BASEMENT_MINE_BOUNDS.y + BASEMENT_MINE_BOUNDS.height * 0.5;
+    addLandmine3D(opaque, translucent, pointLights, mineX, mineZ, basement.mineState, basement.mineTimer, t);
+    if (basement.mineExplosionTimer > 0) {
+      const expAlpha = Math.max(0, Math.min(1, basement.mineExplosionTimer / 0.65));
+      const radius = 5 + (1 - expAlpha) * 18;
+      translucent.addSphere(mineX, radius * 0.45, mineZ - 6, radius, radius * 0.85, radius, 10, 12, rgb(255, 138, 32, expAlpha * 0.85), TexId.SOLID, 0);
+      translucent.addSphere(16 * TILE_SIZE, 10, 12.5 * TILE_SIZE, radius * 0.72, radius * 0.72, radius * 0.72, 8, 10, rgb(255, 224, 92, expAlpha * 0.9), TexId.SOLID, 0);
+    }
+    if (!basement.spaDoorClosed && !basement.flamethrowerPickedUp) {
+      addSpaFlamethrowerPickup3D(
+        opaque,
+        translucent,
+        BASEMENT_FLAMETHROWER_BOUNDS.x + BASEMENT_FLAMETHROWER_BOUNDS.width * 0.5,
+        BASEMENT_FLAMETHROWER_BOUNDS.y + BASEMENT_FLAMETHROWER_BOUNDS.height * 0.5,
+        t
+      );
+    }
+    addStairsWoodStacks3D(opaque, translucent, pointLights, basement.stairsWoodTiles, t);
+  }
+
+  // src/rendering/models/entities/dog.ts
   function addDog3D(mb, translucentMb, dog, elapsedTime) {
     const cx = dog.x + dog.width * 0.5;
     const cz = dog.y + dog.height * 0.5;
@@ -13130,43 +13251,786 @@
       translucentMb.addCone(cx, heartY - 2.4, cz, 2.25, 2.6, 10, rgb(248, 48, 82, 0.94), TexId.SOLID, 0.45);
     }
   }
-  function addBodyArmor3D(opaque, translucent, cx, cz, elapsedTime) {
-    const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 5);
-    translucent.addShadowDisc(cx, 0.03, cz, 6.2 + pulse * 0.5, 6.2 + pulse * 0.5, 0.35);
-    opaque.addTorus(cx, 0.25, cz, 5.4, 0.32, 16, 6, "y", rgb(30, 58, 138), TexId.SOLID, 0.2);
-    const bob = Math.sin(elapsedTime * 3.2) * 0.55;
-    const navyMain = rgb(24, 48, 112);
-    const navyPlate = rgb(38, 72, 152);
-    const strapDark = rgb(26, 30, 38);
-    opaque.addBox(cx - 2.9, 1.4 + bob, cz - 1.5, 5.8, 5.4, 3, navyMain, TexId.FABRIC, 0.6);
-    opaque.addBox(cx - 2.1, 2.2 + bob, cz - 1.8, 4.2, 3.6, 3.6, navyPlate, TexId.SOLID, 0.5);
-    opaque.addBox(cx - 2.6, 6.8 + bob, cz - 1.2, 1.3, 1.5, 2.4, strapDark, TexId.SOLID, 0.4);
-    opaque.addBox(cx + 1.3, 6.8 + bob, cz - 1.2, 1.3, 1.5, 2.4, strapDark, TexId.SOLID, 0.4);
+
+  // src/rendering/models/outside/blueGarage.ts
+  function addBlueGarageAndWallbox3D(mb, ts) {
+    const cx = 5 * ts;
+    const cz = 23.5 * ts;
+    const w = 6 * ts;
+    const d = 5 * ts;
+    const baseY = getTerrainHeight(cx, cz, "level-outside");
+    mb.addBeveledBox(cx, baseY - 2, cz, w + 2, 3.2, d + 2, 0.5, rgb(118, 122, 130), TexId.STONE_FLOOR, 0.7);
+    mb.addBox(cx, baseY + 1, cz, w, 20.5, d, rgb(64, 122, 196), TexId.BLUE_SIDING, 0.85);
+    mb.addGableRoof(cx, baseY + 21.5, cz, w + 6, 11.5, d + 6, true, rgb(54, 64, 82), rgb(58, 108, 176), TexId.ROOF_SLATE, 0.85, true);
+    mb.addBeveledBox(cx - 20, baseY + 1, cz + d * 0.5 + 0.5, 32, 15.5, 1.5, 0.4, rgb(234, 240, 248), TexId.HOUSE_SIDING, 0.55);
+    mb.addBeveledBox(cx + 20, baseY + 1, cz + d * 0.5 + 0.5, 32, 15.5, 1.5, 0.4, rgb(234, 240, 248), TexId.HOUSE_SIDING, 0.55);
+    const wbY = getTerrainHeight(128, 358, "level-outside");
+    mb.addBeveledBox(129, wbY + 7.5, 358, 3.4, 7.2, 5.6, 0.5, rgb(38, 44, 54), TexId.METAL_BRUSHED, 0.55);
+    mb.addTorus(130.9, wbY + 11.5, 358, 1.2, 0.35, 10, 6, "x", rgb(64, 248, 136), TexId.EMISSIVE_GLOW, 0.25);
   }
-  function addC4Explosive3D(opaque, translucent, cx, cz, elapsedTime, fastBlink) {
-    translucent.addShadowDisc(cx, 0.02, cz, 4.6, 3.8, 0.34);
-    const c4Olive = rgb(94, 108, 74);
-    const strapDark = rgb(32, 34, 42);
-    const keypadDark = rgb(44, 52, 62);
-    opaque.addBox(cx - 2.3, 0, cz - 1.5, 4.6, 2.2, 3, c4Olive, TexId.SOLID, 0.55);
-    opaque.addBox(cx - 2.4, 2.2, cz - 0.6, 4.8, 0.4, 1.2, strapDark, TexId.SOLID, 0.35);
-    opaque.addBox(cx - 1.5, 2.2, cz - 1.2, 3, 0.7, 2.4, keypadDark, TexId.SOLID, 0.4);
-    const blinkRate = fastBlink ? 14 : 3.5;
-    const ledLit = Math.floor(elapsedTime * blinkRate) % 2 === 0;
-    opaque.addSphere(
-      cx + 0.75,
-      3.05,
+
+  // src/rendering/models/outside/electricCar.ts
+  function addElectricCarAndCable3D(mb, ts) {
+    const carX = 18.5 * ts;
+    const carZ = 22 * ts;
+    const baseY = getTerrainHeight(carX, carZ, "level-outside");
+    mb.addShadowDisc(carX, baseY, carZ, 24, 13, 0.38);
+    for (const [wx, wz] of [
+      [-14, -9.8],
+      [14, -9.8],
+      [-14, 9.8],
+      [14, 9.8]
+    ]) {
+      mb.addTorus(carX + wx, baseY + 3.6, carZ + wz, 2.6, 1.2, 14, 8, "z", rgb(26, 28, 34), TexId.SOLID, 0.5);
+      mb.addCylinder(carX + wx, baseY + 2.2, carZ + wz, 1.8, 1.8, 2.8, 10, rgb(222, 228, 238), TexId.METAL_BRUSHED, 0.35);
+    }
+    mb.addBeveledBox(carX, baseY + 2.4, carZ, 45, 6.8, 21, 1.4, rgb(38, 134, 156), TexId.METAL_BRUSHED, 0.75);
+    mb.addBeveledBox(carX, baseY + 2, carZ, 47, 2.8, 20, 0.8, rgb(28, 36, 46), TexId.SOLID, 0.55);
+    mb.addBeveledBox(carX - 1.5, baseY + 8.6, carZ, 26, 5.8, 17.5, 1.6, rgb(36, 58, 86), TexId.ICE_CRYSTAL, 0.7);
+    mb.addBeveledBox(carX - 1.5, baseY + 13.6, carZ, 21, 1.4, 15.5, 0.5, rgb(44, 148, 170), TexId.METAL_BRUSHED, 0.55);
+    mb.addBeveledBox(carX - 1.5, baseY + 14.6, carZ, 19, 1.3, 14, 0.5, rgb(244, 250, 255), TexId.SNOW, 0.4);
+    mb.addSphere(carX - 9, baseY + 9.2, carZ - 10.2, 1.2, 0.9, 1.5, 6, 8, rgb(38, 134, 156), TexId.METAL_BRUSHED, 0.4);
+    mb.addSphere(carX - 9, baseY + 9.2, carZ + 10.2, 1.2, 0.9, 1.5, 6, 8, rgb(38, 134, 156), TexId.METAL_BRUSHED, 0.4);
+    mb.addBox(carX - 22.8, baseY + 5.8, carZ, 1, 1.6, 17, rgb(255, 248, 200), TexId.EMISSIVE_GLOW, 0.3);
+    mb.addBox(carX + 22.8, baseY + 6, carZ, 1, 1.6, 17, rgb(238, 38, 48), TexId.EMISSIVE_GLOW, 0.3);
+    for (let segX = 132; segX < 272; segX += 10) {
+      const cy = getTerrainHeight(segX, 358, "level-outside");
+      mb.addBeveledBox(segX + 5, cy + 0.4, 358, 10.5, 1.4, 1.6, 0.4, rgb(26, 30, 38), TexId.SOLID, 0.4);
+    }
+    const hx = DAMAGED_WIRE_HAZARD.x + DAMAGED_WIRE_HAZARD.width * 0.5;
+    const hz = DAMAGED_WIRE_HAZARD.y + DAMAGED_WIRE_HAZARD.height * 0.5;
+    const hy = getTerrainHeight(hx, hz, "level-outside");
+    mb.addBeveledBox(hx, hy + 0.6, hz, 8.5, 2, 3, 0.5, rgb(242, 138, 42), TexId.SOLID, 0.5);
+  }
+
+  // src/rendering/models/outside/festiveDecor.ts
+  function addFairyLightGarland3D(mb, x0, y0, z0, x1, y1, z1, count, sag = 1.6) {
+    const palette = [
+      rgb(255, 224, 118),
+      rgb(255, 86, 72),
+      rgb(92, 245, 148),
+      rgb(255, 198, 78),
+      rgb(112, 206, 255)
+    ];
+    for (let i = 0; i <= count; i++) {
+      const t = i / Math.max(1, count);
+      const x = x0 + (x1 - x0) * t;
+      const z = z0 + (z1 - z0) * t;
+      const drop = Math.sin(t * Math.PI) * sag;
+      const y = y0 + (y1 - y0) * t - drop;
+      mb.addSphere(x, y, z, 0.55, 0.65, 0.55, 5, 6, palette[i % palette.length], TexId.EMISSIVE_GLOW, 0);
+    }
+  }
+  function addIcicleRow3D(mb, x0, y0, z0, x1, y1, z1, count) {
+    for (let i = 0; i < count; i++) {
+      const t = (i + 0.5) / count;
+      const x = x0 + (x1 - x0) * t;
+      const y = y0 + (y1 - y0) * t;
+      const z = z0 + (z1 - z0) * t;
+      const len = 1.8 + i * 7 % 5 * 0.45;
+      mb.addCone(x, y - len, z, 0.42, len, 5, rgb(216, 240, 255), TexId.ICE_CRYSTAL, 0);
+    }
+  }
+  function addWindowWithShutters3D(mb, cx, cy, cz, w, h, shutterColor) {
+    mb.addBox(cx, cy - 0.8, cz + 0.3, w + 2.4, 1.2, 2.2, rgb(238, 240, 246), TexId.SOLID, 0.4);
+    mb.addBox(cx, cy + 0.2, cz, w, h, 1.4, rgb(255, 232, 142), TexId.WINDOW_GLOW, 0.45);
+    const sw = Math.max(2.6, w * 0.22);
+    mb.addBox(cx - w * 0.5 - sw * 0.55, cy + 0.2, cz + 0.2, sw, h, 1.2, shutterColor, TexId.WOOD_GRAIN, 0.45);
+    mb.addBox(cx + w * 0.5 + sw * 0.55, cy + 0.2, cz + 0.2, sw, h, 1.2, shutterColor, TexId.WOOD_GRAIN, 0.45);
+    mb.addBox(cx, cy + h + 0.2, cz + 0.3, w + 2, 1, 1.8, rgb(246, 250, 255), TexId.SNOW, 0.3);
+  }
+
+  // src/rendering/models/outside/guestCottages.ts
+  function addGuestCottages3D(mb, ts) {
+    for (const [stugaCol, wallColor, gableColor] of [
+      [21, rgb(172, 106, 58), rgb(156, 94, 48)],
+      [27, rgb(164, 98, 52), rgb(148, 88, 44)]
+    ]) {
+      const cx = stugaCol * ts;
+      const cz = 7 * ts;
+      const w = 4 * ts;
+      const d = 4 * ts;
+      const baseY = getTerrainHeight(cx, cz, "level-outside");
+      mb.addBeveledBox(cx, baseY - 3, cz, w + 3, 4.2, d + 3, 0.6, rgb(118, 122, 132), TexId.STONE_FLOOR, 0.7);
+      mb.addBox(cx, baseY + 1, cz, w, 20, d, wallColor, TexId.LOG_WALL, 0.85);
+      for (const [kx, kz] of [
+        [cx - w * 0.5, cz - d * 0.5],
+        [cx + w * 0.5, cz - d * 0.5],
+        [cx - w * 0.5, cz + d * 0.5],
+        [cx + w * 0.5, cz + d * 0.5]
+      ]) {
+        mb.addBox(kx, baseY + 1, kz, 5.2, 20.2, 5.2, gableColor, TexId.LOG_WALL, 0.6);
+      }
+      mb.addGableRoof(cx, baseY + 21, cz, w + 7, 12, d + 7, true, rgb(58, 68, 86), gableColor, TexId.ROOF_SLATE, 0.85, true);
+      addFairyLightGarland3D(mb, cx - w * 0.5, baseY + 20.8, cz + d * 0.5 + 3.6, cx + w * 0.5, baseY + 20.8, cz + d * 0.5 + 3.6, 10, 1);
+      addIcicleRow3D(mb, cx - w * 0.5, baseY + 20.8, cz + d * 0.5 + 3.4, cx + w * 0.5, baseY + 20.8, cz + d * 0.5 + 3.4, 8);
+      mb.addBox(cx + 12, baseY + 26, cz - 8, 7, 9, 7, rgb(182, 60, 46), TexId.BRICK_RED, 0.6);
+      mb.addBox(cx + 12, baseY + 34.5, cz - 8, 8.2, 1.5, 8.2, rgb(245, 250, 255), TexId.SNOW, 0.4);
+      mb.addBeveledBox(cx - 11, baseY + 1, cz + d * 0.5 + 0.5, 10.5, 15.5, 1.6, 0.4, rgb(112, 62, 32), TexId.WOOD_GRAIN, 0.55);
+      mb.addBeveledBox(cx - 11, baseY, cz + d * 0.5 + 3.5, 13, 2, 5.5, 0.4, rgb(138, 142, 152), TexId.STONE_FLOOR, 0.45);
+      addWindowWithShutters3D(mb, cx + 11, baseY + 7, cz + d * 0.5 + 0.3, 12, 8.5, rgb(186, 44, 42));
+    }
+  }
+
+  // src/rendering/models/outside/horizonRing.ts
+  function addOutsideHorizonRing3D(mb, map) {
+    const ts = map.tileSize;
+    const minPlayX = 0;
+    const maxPlayX = map.cols * ts;
+    const minPlayZ = 0;
+    const maxPlayZ = map.rows * ts;
+    const skirtMinX = -480;
+    const skirtMaxX = 992;
+    const skirtMinZ = -480;
+    const skirtMaxZ = 928;
+    const step = 32;
+    const skirtHeight = (x, z) => {
+      const base = getTerrainHeight(
+        Math.max(minPlayX, Math.min(maxPlayX, x)),
+        Math.max(minPlayZ, Math.min(maxPlayZ, z)),
+        "level-outside"
+      );
+      const dx = Math.max(0, minPlayX - x, x - maxPlayX);
+      const dz = Math.max(0, minPlayZ - z, z - maxPlayZ);
+      const distOut = Math.hypot(dx, dz);
+      if (distOut <= 1) return base;
+      const ridge = Math.pow(Math.min(1, distOut / 380), 1.35) * 42;
+      const wave = Math.sin(x * 0.015) * Math.cos(z * 0.014) * 7.5;
+      return base + ridge + wave;
+    };
+    for (let z = skirtMinZ; z < skirtMaxZ; z += step) {
+      for (let x = skirtMinX; x < skirtMaxX; x += step) {
+        const cx = x + step * 0.5;
+        const cz = z + step * 0.5;
+        if (cx > minPlayX && cx < maxPlayX && cz > minPlayZ && cz < maxPlayZ) {
+          continue;
+        }
+        const x1 = x + step;
+        const z1 = z + step;
+        const y00 = skirtHeight(x, z);
+        const y10 = skirtHeight(x1, z);
+        const y11 = skirtHeight(x1, z1);
+        const y01 = skirtHeight(x, z1);
+        const u0 = (x - skirtMinX) / step * 0.5;
+        const u1 = u0 + 0.5;
+        const v0 = (z - skirtMinZ) / step * 0.5;
+        const v1 = v0 + 0.5;
+        const c = rgb(228, 238, 254);
+        mb.pushVertex(x, y00, z, 0, 1, 0, u0, v0, c, TexId.SNOW, 0);
+        mb.pushVertex(x, y01, z1, 0, 1, 0, u0, v1, c, TexId.SNOW, 0);
+        mb.pushVertex(x1, y11, z1, 0, 1, 0, u1, v1, c, TexId.SNOW, 0);
+        mb.pushVertex(x, y00, z, 0, 1, 0, u0, v0, c, TexId.SNOW, 0);
+        mb.pushVertex(x1, y11, z1, 0, 1, 0, u1, v1, c, TexId.SNOW, 0);
+        mb.pushVertex(x1, y10, z, 0, 1, 0, u1, v0, c, TexId.SNOW, 0);
+      }
+    }
+    const addMountainMassif = (mx, mz, rad, h, seed) => {
+      const by = skirtHeight(mx, mz) - 14;
+      const subCount = 3;
+      for (let k = 0; k < subCount; k++) {
+        const ang = seed * 1.7 + k * 2.1;
+        const offR = k === 0 ? 0 : rad * (0.36 + k % 2 * 0.14);
+        const px = mx + Math.cos(ang) * offR;
+        const pz = mz + Math.sin(ang) * offR * 0.65;
+        const sRad = k === 0 ? rad : rad * (0.68 - k * 0.1);
+        const sH = k === 0 ? h : h * (0.72 - k * 0.12);
+        const segs = 11 + (seed + k) % 3;
+        mb.addCone(px, by, pz, sRad, sH, segs, rgb(66, 78, 104), TexId.STONE_FLOOR, 0);
+        mb.addCone(px, by + sH * 0.45, pz, sRad * 0.56, sH * 0.56, segs, rgb(232, 242, 255), TexId.SNOW, 0);
+      }
+    };
+    const massifs = [
+      [-280, -290, 175, 165],
+      [-60, -340, 185, 195],
+      [160, -360, 195, 170],
+      // Lower pass behind Villa so Giant Moon shines between peaks!
+      [390, -330, 190, 210],
+      [640, -270, 185, 175],
+      [840, -140, 175, 150],
+      [-330, -40, 165, 145],
+      [-340, 210, 165, 130],
+      [-310, 460, 160, 120],
+      [850, 90, 165, 145],
+      [840, 330, 165, 130]
+    ];
+    massifs.forEach(([mx, mz, rad, h], idx) => addMountainMassif(mx, mz, rad, h, idx + 1));
+    for (let i = 0; i < 24; i++) {
+      const ang = -Math.PI * 0.92 + i / 23 * (Math.PI * 1.84);
+      const rx = 256 + Math.sin(ang) * 335;
+      const rz = 210 - Math.cos(ang) * 305;
+      if (rx > -16 && rx < 528 && rz > -16 && rz < 464) continue;
+      const fy = skirtHeight(rx, rz);
+      const scale = 1.2 + i % 3 * 0.3;
+      mb.addCone(rx, fy, rz, 10 * scale, 28 * scale, 7, rgb(24, 72, 48), TexId.PINE_FOLIAGE, 0);
+      mb.addCone(rx, fy + 16 * scale, rz, 5 * scale, 13 * scale, 7, rgb(240, 248, 255), TexId.SNOW, 0);
+    }
+  }
+
+  // src/rendering/models/outside/rudolphCorpse.ts
+  function addRudolphCorpse3D(mb) {
+    const rx = ROOF_RUDOLPH_BOUNDS.x + ROOF_RUDOLPH_BOUNDS.width * 0.5;
+    const rz = ROOF_RUDOLPH_BOUNDS.y + ROOF_RUDOLPH_BOUNDS.height * 0.5;
+    const roofSlope = Math.atan2(16, 60);
+    const ry = getMainHouseRoofElevation(rx, rz);
+    const bloodDark = rgb(104, 8, 16);
+    const bloodBright = rgb(148, 14, 24);
+    const puddleParts = [
+      [0, 0.4, 15, 11.5, bloodDark],
+      [-2.5, -1.2, 8.5, 6.5, bloodBright],
+      [3.2, 1.8, 7.5, 6, bloodDark],
+      [-4.5, 2.5, 6.2, 4.8, bloodBright],
+      [4.8, -2, 5.4, 4.4, bloodDark]
+    ];
+    for (const [dx, dz, lenZ, widthX, col] of puddleParts) {
+      const px = rx + dx;
+      const pz = rz + dz;
+      const py = getMainHouseRoofElevation(px, pz) + 0.14;
+      mb.addOrientedBox(px, py, pz, lenZ, 0.28, widthX, Math.PI * 0.5, roofSlope, col, TexId.SOLID, 0);
+    }
+    const fur = rgb(138, 84, 46);
+    const belly = rgb(212, 182, 140);
+    const hoof = rgb(28, 24, 22);
+    const antler = rgb(218, 190, 136);
+    mb.addSphere(rx + 1.5, ry + 2, rz, 5.2, 2, 3, 10, 12, fur, TexId.FABRIC, 0.65);
+    mb.addSphere(rx + 0.8, ry + 1.8, rz + 0.9, 3.4, 1.5, 1.9, 8, 10, belly, TexId.FABRIC, 0.35);
+    mb.addSphere(rx + 6.9, ry + 2.1, rz - 0.3, 1.2, 0.85, 0.95, 6, 8, belly, TexId.SNOW, 0.35);
+    const legs = [
+      [-1.4, 3.2, 0.3, 0.3],
+      [0.2, 3.8, -0.2, 0.25],
+      [4, 3, 0.25, 0.32],
+      [5.4, 2.4, -0.35, 0.22]
+    ];
+    for (const [dx, dz, yawOff, legPitch] of legs) {
+      const lx = rx + dx;
+      const lz = rz + dz;
+      const ly = getMainHouseRoofElevation(lx, lz);
+      mb.addOrientedBox(lx, ly + 0.95, lz, 1, 1, 4.2, yawOff, legPitch, fur, TexId.FABRIC, 0.45);
+      mb.addSphere(lx, ly + 0.5, lz + 2, 0.72, 0.62, 0.72, 6, 8, hoof, TexId.SOLID, 0.35);
+    }
+    const hx = rx - 4.6;
+    const hz = rz + 0.4;
+    const hy = getMainHouseRoofElevation(hx, hz);
+    mb.addSphere(hx + 2, hy + 1.75, hz - 0.2, 2.2, 1.4, 1.6, 8, 10, fur, TexId.FABRIC, 0.5);
+    mb.addSphere(hx, hy + 1.85, hz, 2.35, 1.65, 2.1, 8, 12, fur, TexId.FABRIC, 0.6);
+    mb.addSphere(hx - 2.1, hy + 1.55, hz + 0.15, 1.65, 1.15, 1.25, 6, 8, belly, TexId.FABRIC, 0.45);
+    mb.addSphere(hx - 3.65, hy + 1.6, hz + 0.15, 1.05, 1.05, 1.05, 8, 10, rgb(255, 22, 24), TexId.SOLID, 0.45);
+    mb.addBox(hx - 0.8, hy + 3.05, hz + 0.95, 1.2, 0.28, 0.28, rgb(20, 16, 18), TexId.SOLID, 0);
+    for (const sideZ of [-1, 1]) {
+      const az = hz - 1.2 + sideZ * 1.1;
+      const ay = getMainHouseRoofElevation(hx + 0.6, az) + 1.85;
+      mb.addOrientedBox(hx + 1, ay, az, 3.8, 0.55, 0.55, sideZ * 0.45, 0.2, antler, TexId.WOOD_GRAIN, 0.35);
+      mb.addOrientedBox(hx + 2.1, ay + 0.45, az + sideZ * 0.8, 1.8, 0.42, 0.42, sideZ * 1.1, 0.35, antler, TexId.WOOD_GRAIN, 0.3);
+    }
+    const kx = rx - 0.4;
+    const kz = rz - 0.1;
+    const ky = getMainHouseRoofElevation(kx, kz);
+    mb.addSphere(kx, ky + 3.5, kz, 1.7, 0.45, 1.7, 6, 8, rgb(172, 12, 20), TexId.SOLID, 0);
+    mb.addOrientedBox(kx + 0.15, ky + 4.9, kz, 0.45, 3.8, 1.2, 0.3, 0.26, rgb(220, 228, 240), TexId.SOLID, 0.45);
+    mb.addOrientedBox(kx - 0.35, ky + 6.7, kz, 0.85, 0.6, 2.7, 0.3, 0.26, rgb(218, 174, 62), TexId.SOLID, 0.35);
+    mb.addOrientedBox(kx - 0.9, ky + 8.3, kz, 0.95, 3, 0.95, 0.3, 0.26, rgb(42, 28, 22), TexId.WOOD_GRAIN, 0.45);
+  }
+
+  // src/rendering/models/outside/mainVilla.ts
+  function addMainVilla3D(mb, ts) {
+    const x0 = 4 * ts;
+    const x1 = 17 * ts;
+    const z0 = 3 * ts;
+    const z1 = 10 * ts;
+    const cx = (x0 + x1) * 0.5;
+    const cz = (z0 + z1) * 0.5;
+    const w = x1 - x0;
+    const d = z1 - z0;
+    const baseY = getTerrainHeight(5 * ts, 9 * ts, "level-outside");
+    mb.addBeveledBox(cx, baseY - 4, cz, w + 4, 6.2, d + 4, 0.8, rgb(122, 126, 138), TexId.STONE_FLOOR, 0.8);
+    const wallH = MAIN_HOUSE_WALL_HEIGHT;
+    mb.addBox(cx, baseY + 2, cz, w, wallH, d, rgb(246, 222, 166), TexId.HOUSE_SIDING, 0.9);
+    mb.addBox(cx, baseY + 18, cz, w + 1.6, 1.6, d + 1.6, rgb(248, 248, 252), TexId.SOLID, 0.45);
+    mb.addBox(cx, baseY + wallH + 0.5, cz, w + 2, 1.8, d + 2, rgb(248, 248, 252), TexId.SOLID, 0.45);
+    for (const [tx, tz] of [
+      [x0, z0],
+      [x1, z0],
+      [x0, z1],
+      [x1, z1]
+    ]) {
+      mb.addBox(tx, baseY + 2, tz, 4.4, wallH + 0.5, 4.4, rgb(248, 248, 252), TexId.SOLID, 0.55);
+    }
+    const roofBaseY = baseY + 2 + wallH;
+    mb.addGableRoof(
+      cx,
+      roofBaseY,
       cz,
-      0.48,
-      0.48,
-      0.48,
-      6,
-      6,
-      ledLit ? rgb(255, 48, 42) : rgb(110, 22, 22),
-      TexId.SOLID,
-      0.15
+      w + 8,
+      16,
+      d + 8,
+      true,
+      rgb(62, 74, 94),
+      rgb(238, 212, 152),
+      TexId.ROOF_SLATE,
+      0.9,
+      true
     );
+    const roofWalkY = baseY + MAIN_HOUSE_ROOF_WALK_HEIGHT;
+    const chimX = ROOF_CHIMNEY_BOUNDS.x + ROOF_CHIMNEY_BOUNDS.width * 0.5;
+    const chimZ = ROOF_CHIMNEY_BOUNDS.y + ROOF_CHIMNEY_BOUNDS.height * 0.5;
+    mb.addBox(chimX, roofWalkY, chimZ, 16, 17, 16, rgb(188, 62, 48), TexId.BRICK_RED, 0.8);
+    mb.addBeveledBox(chimX, roofWalkY + 17, chimZ, 18.5, 2.8, 18.5, 0.6, rgb(245, 250, 255), TexId.SNOW, 0.55);
+    mb.addBox(chimX, roofWalkY + 19.3, chimZ, 11, 1.2, 11, rgb(24, 20, 24), TexId.SOLID, 0);
+    mb.addCylinder(chimX - 3, roofWalkY + 19.3, chimZ, 2, 1.8, 3.2, 10, rgb(164, 68, 44), TexId.SOLID, 0.45);
+    mb.addCylinder(chimX + 3, roofWalkY + 19.3, chimZ, 2, 1.8, 3.2, 10, rgb(164, 68, 44), TexId.SOLID, 0.45);
+    addRudolphCorpse3D(mb);
+    const greenShutter = rgb(44, 108, 68);
+    for (const winCol of [5.5, 14.5]) {
+      const wx = (winCol + 0.5) * ts;
+      addWindowWithShutters3D(mb, wx, baseY + 7.5, z1 + 0.3, 18, 9.5, greenShutter);
+      addWindowWithShutters3D(mb, wx, baseY + 21.5, z1 + 0.3, 18, 9.5, greenShutter);
+    }
+    mb.addBeveledBox(168, baseY, z1 + 5.5, 50, 4.2, 13, 0.6, rgb(164, 114, 68), TexId.WOOD_FLOOR, 0.65);
+    mb.addBeveledBox(168, baseY, z1 + 13.5, 22, 2.2, 4.5, 0.4, rgb(148, 152, 162), TexId.STONE_FLOOR, 0.5);
+    for (const colX of [146, 158, 178, 190]) {
+      mb.addCylinder(colX, baseY + 4.2, z1 + 10.5, 1.6, 1.3, 20, 12, rgb(248, 248, 252), TexId.SOLID, 0.5);
+      mb.addBox(colX, baseY + 4.2, z1 + 10.5, 3.8, 1.8, 3.8, rgb(238, 240, 246), TexId.SOLID, 0.4);
+    }
+    mb.addBox(152, baseY + 8.5, z1 + 10.5, 12, 1.2, 1.4, rgb(248, 248, 252), TexId.SOLID, 0.4);
+    mb.addBox(184, baseY + 8.5, z1 + 10.5, 12, 1.2, 1.4, rgb(248, 248, 252), TexId.SOLID, 0.4);
+    mb.addGableRoof(168, baseY + 24, z1 + 5.5, 54, 7.5, 15, false, rgb(62, 74, 94), rgb(246, 222, 166), TexId.ROOF_SLATE, 0.7, false);
+    mb.addBox(168, baseY + 4.2, z1 + 0.4, 28, 19.2, 1.4, rgb(248, 248, 252), TexId.SOLID, 0.5);
+    mb.addBeveledBox(168 - 6.4, baseY + 4.2, z1 + 0.8, 12, 17.8, 1.6, 0.45, rgb(124, 64, 34), TexId.WOOD_GRAIN, 0.6);
+    mb.addBeveledBox(168 + 6.4, baseY + 4.2, z1 + 0.8, 12, 17.8, 1.6, 0.45, rgb(124, 64, 34), TexId.WOOD_GRAIN, 0.6);
+    mb.addBox(168, baseY + 4.2, z1 + 1, 0.7, 17.8, 1.7, rgb(52, 28, 16), TexId.SOLID, 0.2);
+    mb.addSphere(168 - 1.9, baseY + 12.2, z1 + 1.9, 0.7, 1.1, 0.6, 4, 6, rgb(242, 200, 74), TexId.METAL_BRUSHED, 0.3);
+    mb.addSphere(168 + 1.9, baseY + 12.2, z1 + 1.9, 0.7, 1.1, 0.6, 4, 6, rgb(242, 200, 74), TexId.METAL_BRUSHED, 0.3);
+    addFairyLightGarland3D(mb, x0 - 2, baseY + wallH + 1.2, z1 + 4.4, x1 + 2, baseY + wallH + 1.2, z1 + 4.4, 24, 1.4);
+    addIcicleRow3D(mb, x0, baseY + wallH + 1.2, z1 + 4.2, x1, baseY + wallH + 1.2, z1 + 4.2, 22);
+    addFairyLightGarland3D(mb, 142, baseY + 23.6, z1 + 12.5, 194, baseY + 23.6, z1 + 12.5, 10, 0.9);
+    for (const lx of [146, 190]) {
+      mb.addCylinder(lx, baseY + 17.6, z1 + 11.4, 1.4, 0.6, 1.2, 8, rgb(212, 168, 62), TexId.METAL_BRUSHED, 0.3);
+      mb.addSphere(lx, baseY + 16.4, z1 + 11.4, 1.2, 1.5, 1.2, 6, 8, rgb(255, 224, 120), TexId.EMISSIVE_GLOW, 0);
+    }
+    const doorX = 13.5 * ts;
+    mb.addBox(doorX, baseY + 2, z1 + 0.4, 15, 19.5, 1.4, rgb(248, 248, 252), TexId.SOLID, 0.5);
+    mb.addBeveledBox(doorX, baseY + 2, z1 + 0.8, 12.5, 18, 1.6, 0.5, rgb(124, 64, 34), TexId.WOOD_GRAIN, 0.6);
+    mb.addTorus(doorX, baseY + 13.5, z1 + 2, 2.6, 0.95, 14, 8, "z", rgb(34, 128, 54), TexId.PINE_FOLIAGE, 0.4);
+    mb.addSphere(doorX, baseY + 15.8, z1 + 2.4, 1.1, 0.8, 0.7, 6, 8, rgb(224, 36, 42), TexId.SOLID, 0.3);
+    mb.addSphere(doorX - 9.5, baseY + 14.5, z1 + 1.6, 1.3, 1.8, 1.3, 6, 8, rgb(255, 228, 120), TexId.EMISSIVE_GLOW, 0.35);
+    mb.addSphere(doorX + 9.5, baseY + 14.5, z1 + 1.6, 1.3, 1.8, 1.3, 6, 8, rgb(255, 228, 120), TexId.EMISSIVE_GLOW, 0.35);
   }
+
+  // src/rendering/models/outside/motorcycle.ts
+  function addMotorcycle3D(mb, translucentMb, motorcycle, elapsedTime) {
+    const cx = motorcycle.x + motorcycle.width * 0.5;
+    const cz = motorcycle.y + motorcycle.height * 0.5;
+    const baseY = getTerrainHeight(cx, cz, "level-outside");
+    translucentMb.addShadowDisc(cx, baseY, cz, 11, 5.5, 0.36);
+    if (motorcycle.status === "crashed") {
+      mb.addOrientedBox(cx, baseY + 2.5, cz, 18, 3.8, 7, 0.4, 1.1, rgb(42, 46, 56), TexId.SOLID, 0.7);
+      for (let i = 0; i < 4; i++) {
+        const p = (elapsedTime * 0.9 + i * 0.25) % 1;
+        translucentMb.addSphere(
+          cx + Math.sin(elapsedTime * 3 + i) * 2.5,
+          baseY + 5 + p * 15,
+          cz,
+          2 + p * 2.6,
+          1.8 + p * 2.2,
+          2 + p * 2.6,
+          8,
+          10,
+          rgb(176, 184, 196, (1 - p) * 0.65),
+          TexId.SOLID,
+          0
+        );
+      }
+      return;
+    }
+    for (const wx of [-6.8, 6.8]) {
+      mb.addTorus(cx + wx, baseY + 3.4, cz, 2.5, 1, 14, 8, "z", rgb(24, 26, 32), TexId.SOLID, 0.55);
+      mb.addCylinder(cx + wx, baseY + 2.2, cz, 1.7, 1.7, 2.2, 10, rgb(210, 218, 232), TexId.SOLID, 0.35);
+    }
+    mb.addBeveledBox(cx, baseY + 2.8, cz, 9.5, 3.8, 3.8, 0.6, rgb(56, 62, 74), TexId.SOLID, 0.6);
+    mb.addOrientedBox(cx - 3.5, baseY + 2.6, cz + 2.2, 9, 1, 1, 0, 0.12, rgb(216, 224, 236), TexId.SOLID, 0.4);
+    mb.addSphere(cx + 2.2, baseY + 6.4, cz, 3.8, 2, 2.2, 8, 12, rgb(32, 36, 46), TexId.SOLID, 0.6);
+    mb.addSphere(cx - 3.2, baseY + 5.8, cz, 4.2, 1.4, 2.1, 8, 10, rgb(64, 42, 30), TexId.FABRIC, 0.55);
+    mb.addOrientedBox(cx + 5.2, baseY + 5.8, cz, 1.2, 6.8, 2.8, 0, -0.35, rgb(206, 214, 228), TexId.METAL_BRUSHED, 0.45);
+    mb.addBox(cx + 4.4, baseY + 8.6, cz, 1.2, 1.2, 8.2, rgb(42, 46, 56), TexId.METAL_BRUSHED, 0.45);
+    mb.addSphere(cx + 6.8, baseY + 7.2, cz, 1.4, 1.5, 1.5, 8, 10, rgb(255, 244, 164), TexId.EMISSIVE_GLOW, 0.35);
+  }
+
+  // src/rendering/models/outside/patioTable.ts
+  function addPatioTable3D(mb, ts) {
+    const px = 8 * ts;
+    const pz = 15 * ts;
+    const baseY = getTerrainHeight(px, pz, "level-outside");
+    mb.addShadowDisc(px, baseY, pz, 15, 14, 0.3);
+    mb.addBox(px - 8, baseY, pz, 2, 5.8, 11, rgb(122, 76, 38), TexId.WOOD_GRAIN, 0.55);
+    mb.addBox(px + 8, baseY, pz, 2, 5.8, 11, rgb(122, 76, 38), TexId.WOOD_GRAIN, 0.55);
+    mb.addBeveledBox(px, baseY + 5.2, pz, 23, 1.4, 14.5, 0.4, rgb(152, 98, 50), TexId.WOOD_GRAIN, 0.65);
+    mb.addBeveledBox(px, baseY + 6.4, pz, 21, 1.1, 13, 0.4, rgb(244, 250, 255), TexId.SNOW, 0.4);
+    mb.addCylinder(px, baseY + 1, pz, 0.8, 0.8, 17, 8, rgb(92, 62, 36), TexId.WOOD_GRAIN, 0.45);
+    mb.addCone(px, baseY + 9.5, pz, 3.6, 9.5, 10, rgb(198, 52, 48), TexId.FABRIC, 0.55);
+    mb.addBeveledBox(px, baseY + 2.4, pz - 10.5, 21, 1.2, 4.2, 0.3, rgb(142, 90, 44), TexId.WOOD_GRAIN, 0.55);
+    mb.addBeveledBox(px, baseY + 2.4, pz + 10.5, 21, 1.2, 4.2, 0.3, rgb(142, 90, 44), TexId.WOOD_GRAIN, 0.55);
+  }
+
+  // src/rendering/models/outside/pineTree.ts
+  function addPineTree3D(mb, cx, baseY, cz, variant, scale = 1, festiveLights = false) {
+    mb.addSphere(cx, baseY + 0.4, cz, 4.4 * scale, 1.5 * scale, 4.4 * scale, 5, 8, rgb(242, 248, 255), TexId.SNOW, 0.35);
+    if (variant === 0) {
+      mb.addCylinder(cx, baseY, cz, 2.5 * scale, 1.5 * scale, 9.5 * scale, 8, rgb(92, 58, 33), TexId.WOOD_GRAIN, 0.6);
+      mb.addCone(cx, baseY + 4.5 * scale, cz, 9.4 * scale, 9.5 * scale, 10, rgb(26, 88, 48), TexId.PINE_FOLIAGE, 0.7);
+      mb.addCone(cx, baseY + 9.8 * scale, cz, 7.8 * scale, 9 * scale, 10, rgb(34, 108, 58), TexId.PINE_FOLIAGE, 0.7);
+      mb.addCone(cx, baseY + 15 * scale, cz, 6 * scale, 8.2 * scale, 9, rgb(44, 126, 68), TexId.PINE_FOLIAGE, 0.7);
+      mb.addCone(cx, baseY + 19.8 * scale, cz, 4.2 * scale, 7.2 * scale, 9, rgb(56, 142, 80), TexId.PINE_FOLIAGE, 0.7);
+      mb.addCone(cx, baseY + 23 * scale, cz, 2.8 * scale, 4.8 * scale, 8, rgb(246, 250, 255), TexId.SNOW, 0.55);
+      if (festiveLights) {
+        const bulbCols = [
+          rgb(255, 224, 112),
+          rgb(255, 92, 76),
+          rgb(92, 242, 148),
+          rgb(112, 206, 255)
+        ];
+        for (let i = 0; i < 8; i++) {
+          const ang = i / 8 * Math.PI * 2 + 0.3;
+          const hT = i % 4 * 0.22;
+          const r = (7.4 - hT * 4.5) * scale;
+          const by = baseY + (7.5 + hT * 13.5) * scale;
+          mb.addSphere(cx + Math.cos(ang) * r, by, cz + Math.sin(ang) * r, 0.52 * scale, 0.52 * scale, 0.52 * scale, 5, 6, bulbCols[i % bulbCols.length], TexId.EMISSIVE_GLOW, 0);
+        }
+      }
+    } else if (variant === 1) {
+      addPineTree3D(mb, cx - 3.4 * scale, baseY, cz + 1.5 * scale, 0, 0.74 * scale, festiveLights);
+      addPineTree3D(mb, cx + 3.2 * scale, baseY, cz - 1.2 * scale, 2, 0.88 * scale, false);
+    } else if (variant === 2) {
+      mb.addCylinder(cx, baseY, cz, 2.1 * scale, 1.3 * scale, 7.5 * scale, 8, rgb(84, 52, 30), TexId.WOOD_GRAIN, 0.6);
+      mb.addCone(cx, baseY + 3.8 * scale, cz, 8 * scale, 11.5 * scale, 10, rgb(32, 102, 74), TexId.PINE_FOLIAGE, 0.7);
+      mb.addCone(cx, baseY + 9.8 * scale, cz, 6.2 * scale, 10.5 * scale, 10, rgb(46, 124, 92), TexId.PINE_FOLIAGE, 0.7);
+      mb.addCone(cx, baseY + 15.5 * scale, cz, 4.4 * scale, 9 * scale, 9, rgb(60, 144, 108), TexId.PINE_FOLIAGE, 0.7);
+      mb.addCone(cx, baseY + 20.2 * scale, cz, 2.8 * scale, 5.2 * scale, 8, rgb(244, 250, 255), TexId.SNOW, 0.55);
+    } else if (variant === 3) {
+      mb.addCylinder(cx, baseY, cz, 2.3 * scale, 1.8 * scale, 9 * scale, 8, rgb(132, 70, 38), TexId.WOOD_GRAIN, 0.65);
+      mb.addOrientedBox(cx + 0.6 * scale, baseY + 13.5 * scale, cz, 2.8 * scale, 11 * scale, 2.8 * scale, 0.2, 0.14, rgb(156, 84, 44), TexId.WOOD_GRAIN, 0.6);
+      mb.addSphere(cx - 2.4 * scale, baseY + 18.5 * scale, cz + 0.8 * scale, 6.4 * scale, 3.8 * scale, 6.4 * scale, 6, 9, rgb(34, 98, 52), TexId.PINE_FOLIAGE, 0.7);
+      mb.addSphere(cx + 2.8 * scale, baseY + 20.5 * scale, cz - 1 * scale, 6 * scale, 3.6 * scale, 6 * scale, 6, 9, rgb(46, 118, 64), TexId.PINE_FOLIAGE, 0.7);
+      mb.addSphere(cx + 0.2 * scale, baseY + 22.8 * scale, cz, 5.6 * scale, 2.5 * scale, 5.6 * scale, 6, 9, rgb(246, 250, 255), TexId.SNOW, 0.55);
+    } else {
+      mb.addCylinder(cx, baseY, cz, 1.9 * scale, 1.2 * scale, 16 * scale, 8, rgb(244, 242, 238), TexId.BIRCH_BARK, 0.65);
+      mb.addOrientedBox(cx - 2.6 * scale, baseY + 13.5 * scale, cz + 0.6 * scale, 1.1 * scale, 7.5 * scale, 1.1 * scale, 0.3, 0.52, rgb(238, 235, 230), TexId.BIRCH_BARK, 0.5);
+      mb.addOrientedBox(cx + 2.6 * scale, baseY + 14.2 * scale, cz - 0.6 * scale, 1.1 * scale, 7 * scale, 1.1 * scale, -0.4, -0.48, rgb(238, 235, 230), TexId.BIRCH_BARK, 0.5);
+      mb.addSphere(cx - 2.2 * scale, baseY + 17.2 * scale, cz + 0.6 * scale, 4.4 * scale, 3.2 * scale, 4.4 * scale, 6, 9, rgb(232, 242, 252), TexId.SNOW, 0.6);
+      mb.addSphere(cx + 2.2 * scale, baseY + 18 * scale, cz - 0.6 * scale, 4.2 * scale, 3 * scale, 4.2 * scale, 6, 9, rgb(236, 245, 255), TexId.SNOW, 0.6);
+      mb.addSphere(cx, baseY + 19.6 * scale, cz, 4.8 * scale, 3.4 * scale, 4.8 * scale, 6, 9, rgb(246, 250, 255), TexId.SNOW, 0.6);
+    }
+  }
+
+  // src/rendering/models/outside/shrubsAndCliffs.ts
+  function addThujaTree3D(mb, cx, baseY, cz) {
+    mb.addSphere(cx, baseY + 0.3, cz, 3.2, 1, 3.2, 5, 8, rgb(242, 248, 255), TexId.SNOW, 0.3);
+    mb.addCylinder(cx, baseY, cz, 1.5, 1, 4.5, 8, rgb(88, 56, 32), TexId.WOOD_GRAIN, 0.55);
+    mb.addCone(cx, baseY + 3, cz, 5.4, 9.5, 9, rgb(36, 114, 60), TexId.PINE_FOLIAGE, 0.65);
+    mb.addCone(cx, baseY + 8.5, cz, 4.4, 9, 9, rgb(44, 130, 70), TexId.PINE_FOLIAGE, 0.65);
+    mb.addCone(cx, baseY + 14, cz, 3.1, 7.2, 8, rgb(54, 144, 80), TexId.PINE_FOLIAGE, 0.65);
+    mb.addCone(cx, baseY + 17.5, cz, 2, 4.5, 8, rgb(244, 250, 255), TexId.SNOW, 0.5);
+  }
+  function addHedgeTile3D(mb, cx, baseY, cz) {
+    mb.addBeveledBox(cx, baseY, cz, 15.6, 8.8, 15.6, 1.8, rgb(38, 114, 58), TexId.PINE_FOLIAGE, 0.65);
+    mb.addBeveledBox(cx, baseY + 7.6, cz, 16, 2.4, 16, 1, rgb(244, 250, 255), TexId.SNOW, 0.45);
+  }
+  function addGraniteCliff3D(mb, cx, baseY, cz, seed) {
+    const h = 15 + seed % 5 * 3;
+    const rx = 10.5 + seed % 3 * 1.5;
+    mb.addCylinder(cx, baseY - 2, cz, rx, rx * 0.72, h, 10, rgb(108, 116, 128), TexId.STONE_FLOOR, 0.75);
+    mb.addSphere(cx, baseY + h - 2, cz, rx * 0.7, 2.8, rx * 0.7, 8, 12, rgb(244, 250, 255), TexId.SNOW, 0.55);
+  }
+
+  // src/rendering/models/outside/terrain.ts
+  function addOutsideTerrainGrid3D(mb, map) {
+    const ts = map.tileSize;
+    const step = 4;
+    const gridCols = Math.floor(map.cols * ts / step);
+    const gridRows = Math.floor(map.rows * ts / step);
+    for (let gz = 0; gz < gridRows; gz++) {
+      for (let gx = 0; gx < gridCols; gx++) {
+        const x0 = gx * step;
+        const z0 = gz * step;
+        const x1 = x0 + step;
+        const z1 = z0 + step;
+        const tileCol = Math.min(map.cols - 1, Math.floor((x0 + step * 0.5) / ts));
+        const tileRow = Math.min(map.rows - 1, Math.floor((z0 + step * 0.5) / ts));
+        const tile = map.tiles[tileRow][tileCol];
+        let color = rgb(240, 246, 255);
+        let texId = TexId.SNOW;
+        let yOffset = 0;
+        if (tile === 2 /* Road */ || tile === 14 /* ElectricCar */ || tile === 15 /* Motorcycle */) {
+          color = rgb(168, 176, 190);
+          texId = TexId.GRAVEL;
+          yOffset = -0.28;
+        }
+        const y00 = getTerrainHeight(x0, z0, "level-outside") + yOffset;
+        const y10 = getTerrainHeight(x1, z0, "level-outside") + yOffset;
+        const y11 = getTerrainHeight(x1, z1, "level-outside") + yOffset;
+        const y01 = getTerrainHeight(x0, z1, "level-outside") + yOffset;
+        const n00 = getTerrainNormal(x0, z0, "level-outside");
+        const n10 = getTerrainNormal(x1, z0, "level-outside");
+        const n11 = getTerrainNormal(x1, z1, "level-outside");
+        const n01 = getTerrainNormal(x0, z1, "level-outside");
+        const u0 = gx % 4 * 0.25;
+        const u1 = u0 + 0.25;
+        const v0 = gz % 4 * 0.25;
+        const v1 = v0 + 0.25;
+        mb.pushVertex(x0, y00, z0, n00.x, n00.y, n00.z, u0, v0, color, texId, 0);
+        mb.pushVertex(x0, y01, z1, n01.x, n01.y, n01.z, u0, v1, color, texId, 0);
+        mb.pushVertex(x1, y11, z1, n11.x, n11.y, n11.z, u1, v1, color, texId, 0);
+        mb.pushVertex(x0, y00, z0, n00.x, n00.y, n00.z, u0, v0, color, texId, 0);
+        mb.pushVertex(x1, y11, z1, n11.x, n11.y, n11.z, u1, v1, color, texId, 0);
+        mb.pushVertex(x1, y10, z0, n10.x, n10.y, n10.z, u1, v0, color, texId, 0);
+      }
+    }
+  }
+  function addOutsideFoliageTiles3D(mb, map) {
+    const ts = map.tileSize;
+    for (let r = 0; r < map.rows; r++) {
+      for (let c = 0; c < map.cols; c++) {
+        const tile = map.tiles[r][c];
+        const cx = c * ts + ts * 0.5;
+        const cz = r * ts + ts * 0.5;
+        const baseY = getTerrainHeight(cx, cz, "level-outside");
+        const seed = (c * 31 + r * 17) % 10;
+        if (tile === 1 /* Tree */) {
+          if (r <= 2 && c <= 3) {
+            addGraniteCliff3D(mb, cx, baseY, cz, seed);
+          }
+          const variant = seed < 3 ? 0 : seed < 5 ? 1 : seed < 7 ? 2 : seed < 9 ? 3 : 4;
+          const festive = r >= 9 && r <= 20 && seed % 2 === 0;
+          addPineTree3D(mb, cx, baseY, cz, variant, 1, festive);
+        } else if (tile === 3 /* Thuja */) {
+          addThujaTree3D(mb, cx, baseY, cz);
+        } else if (tile === 4 /* Hedge */) {
+          addHedgeTile3D(mb, cx, baseY, cz);
+        }
+      }
+    }
+  }
+
+  // src/rendering/models/outside/whiteShed.ts
+  function addWhiteShed3D(mb, ts) {
+    const cx = 27.5 * ts;
+    const cz = 18 * ts;
+    const w = 5 * ts;
+    const d = 4 * ts;
+    const baseY = getTerrainHeight(cx, cz, "level-outside");
+    mb.addBeveledBox(cx, baseY - 2, cz, w + 2, 3.2, d + 2, 0.5, rgb(114, 118, 126), TexId.STONE_FLOOR, 0.7);
+    mb.addBox(cx, baseY + 1, cz, w, 18.5, d, rgb(238, 240, 246), TexId.HOUSE_SIDING, 0.85);
+    mb.addGableRoof(cx, baseY + 19.5, cz, w + 6, 10.5, d + 6, true, rgb(64, 72, 86), rgb(224, 228, 236), TexId.ROOF_SLATE, 0.85, true);
+    const doorZ = cz + d * 0.5 + 0.5;
+    mb.addBox(cx, baseY + 1, doorZ, 26, 15.5, 1.4, rgb(214, 38, 38), TexId.WOOD_GRAIN, 0.65);
+    mb.addBox(cx, baseY + 1, doorZ + 0.3, 1.4, 15.5, 1.2, rgb(245, 245, 250), TexId.SOLID, 0.35);
+    mb.addOrientedBox(cx - 6.5, baseY + 8.5, doorZ + 0.4, 1.1, 14, 1, 0, 0.62, rgb(245, 245, 250), TexId.SOLID, 0.3);
+    mb.addOrientedBox(cx + 6.5, baseY + 8.5, doorZ + 0.4, 1.1, 14, 1, 0, -0.62, rgb(245, 245, 250), TexId.SOLID, 0.3);
+  }
+
+  // src/rendering/models/outside/woodenLadder.ts
+  function addWoodenLadder3D(mb, cx, baseY, cz, height, standingVertical) {
+    const wood = rgb(176, 118, 62);
+    if (standingVertical) {
+      mb.addCylinder(cx - 2.7, baseY, cz, 0.85, 0.8, height, 10, wood, TexId.WOOD_GRAIN, 0.6);
+      mb.addCylinder(cx + 2.7, baseY, cz, 0.85, 0.8, height, 10, wood, TexId.WOOD_GRAIN, 0.6);
+      const rungs = 8;
+      for (let i = 0; i < rungs; i++) {
+        const ry = baseY + 3 + i / (rungs - 1) * (height - 5);
+        mb.addBeveledBox(cx, ry, cz, 6, 1, 1.1, 0.25, wood, TexId.WOOD_GRAIN, 0.5);
+      }
+    } else {
+      mb.addBeveledBox(cx, baseY + 0.6, cz - 2.6, 24, 1.5, 1.4, 0.3, wood, TexId.WOOD_GRAIN, 0.6);
+      mb.addBeveledBox(cx, baseY + 0.6, cz + 2.6, 24, 1.5, 1.4, 0.3, wood, TexId.WOOD_GRAIN, 0.6);
+      for (let i = -9; i <= 9; i += 3.6) {
+        mb.addBeveledBox(cx + i, baseY + 0.8, cz, 1.2, 1.3, 5.8, 0.25, wood, TexId.WOOD_GRAIN, 0.5);
+      }
+    }
+  }
+
+  // src/rendering/models/levels/outsideLevel.ts
+  function buildOutsideStaticMesh(map) {
+    const mb = new MeshBuilder();
+    const ts = map.tileSize;
+    addOutsideTerrainGrid3D(mb, map);
+    addOutsideHorizonRing3D(mb, map);
+    addOutsideFoliageTiles3D(mb, map);
+    addMainVilla3D(mb, ts);
+    addGuestCottages3D(mb, ts);
+    addWhiteShed3D(mb, ts);
+    addBlueGarageAndWallbox3D(mb, ts);
+    addElectricCarAndCable3D(mb, ts);
+    addPatioTable3D(mb, ts);
+    return mb;
+  }
+  function populateOutsideDynamicScene(opaque, translucent, pointLights, state, px, py, pz, t) {
+    const outside = state.levels["level-outside"];
+    const maybeBurnNpc = (key, nx, ny, nz) => {
+      if (state.burningNpcs.has(key)) {
+        addBurningFireEffect3D(translucent, pointLights, nx, ny, nz, t, 1, pointLights.length < 8);
+      }
+    };
+    for (const fp of state.footprints) {
+      const alpha = Math.max(0, 1 - fp.age / fp.maxAge) * 0.65;
+      const fy = getTerrainHeight(fp.x, fp.y, "level-outside") + 0.15;
+      translucent.addSphere(fp.x, fy, fp.y, 1.2, 0.2, 1.6, 6, 8, rgb(138, 162, 198, alpha), TexId.SOLID, 0);
+    }
+    if (!state.hasLadder && !state.ladderPlaced) {
+      const lx = GROUND_LADDER_BOUNDS.x + GROUND_LADDER_BOUNDS.width * 0.5;
+      const lz = GROUND_LADDER_BOUNDS.y + GROUND_LADDER_BOUNDS.height * 0.5;
+      const ly = getTerrainHeight(lx, lz, "level-outside");
+      addWoodenLadder3D(opaque, lx, ly, lz, 24, false);
+    } else if (state.ladderPlaced) {
+      const lx = LADDER_CLIMB_X + 6;
+      const lz = 10 * TILE_SIZE + 3.2;
+      const ly = getTerrainHeight(lx, lz, "level-outside");
+      const roofEdgeY = getMainHouseRoofElevation(lx, ROOF_WALK_Y + 6);
+      addWoodenLadder3D(opaque, lx, ly, lz, roofEdgeY - ly + 2.5, true);
+    }
+    addMotorcycle3D(opaque, translucent, state.motorcycle, t);
+    addDog3D(opaque, translucent, state.dog, t);
+    if (outside.alexNpc) {
+      const ax = outside.alexNpc.x + outside.alexNpc.width * 0.5;
+      const az = outside.alexNpc.y + outside.alexNpc.height * 0.5;
+      const ay = getTerrainHeight(ax, az, "level-outside");
+      const alexCombat = outside.alexCombat;
+      const alexHostile = alexCombat.mode === "hostile" || alexCombat.mode === "burning";
+      addHumanoid3D(
+        opaque,
+        ax,
+        ay,
+        az,
+        alexHostile || alexCombat.mode === "dead" ? alexCombat.aimYaw : directionToYaw(outside.alexNpc.facing),
+        t,
+        alexCombat.isMoving,
+        {
+          coat: rgb(156, 56, 50),
+          trim: rgb(238, 238, 244),
+          pants: rgb(52, 58, 72),
+          skin: rgb(248, 206, 174),
+          hair: rgb(168, 176, 160),
+          holdingClub: alexCombat.mode === "passive",
+          equippedItem: alexHostile ? "uzi" : "empty",
+          uziReloadTimer: alexCombat.reloadTimer,
+          uziReloadDuration: NPC_UZI_RELOAD_SECONDS,
+          weaponVibrationTimer: alexCombat.weaponVibrationTimer,
+          isCharred: alexCombat.mode === "burning" || alexCombat.charred,
+          elapsedTime: t,
+          deadFallProgress: alexCombat.mode === "dead" ? Math.max(0.05, alexCombat.deadFallProgress) : 0
+        },
+        false,
+        false,
+        translucent
+      );
+      maybeBurnNpc("outside:Alex", ax, ay, az);
+      if (alexCombat.mode === "hostile" && alexCombat.hostileAlertTimer > 0 && Math.floor(alexCombat.hostileAlertTimer * 10) % 2 === 0) {
+        addExclamationBadge3D(opaque, ax, ay + 21.5, az);
+      }
+    }
+    state.throwers.forEach((th, idx) => {
+      const tx = th.x + th.width * 0.5;
+      const tz = th.y + th.height * 0.5;
+      const ty = getTerrainHeight(tx, tz, "level-outside");
+      const combat = idx === 0 ? outside.sylvesterCombat : outside.annelotteCombat;
+      const isHostile = combat.mode === "hostile" || combat.mode === "burning";
+      const npcYaw = isHostile || combat.mode === "dead" ? combat.aimYaw : directionToYaw(th.facing);
+      const isThrowing = combat.mode === "passive" && (th.throwTimer < 0.25 || th.throwTimer > th.throwInterval - 0.35);
+      const baseStyle = idx === 0 ? {
+        coat: rgb(176, 88, 50),
+        trim: rgb(242, 248, 255),
+        pants: rgb(44, 54, 72),
+        skin: rgb(248, 208, 176),
+        hair: rgb(74, 44, 30),
+        hat: rgb(176, 88, 50)
+      } : {
+        coat: rgb(128, 64, 112),
+        trim: rgb(242, 248, 255),
+        pants: rgb(44, 54, 72),
+        skin: rgb(250, 210, 178),
+        hair: rgb(176, 104, 48),
+        hat: rgb(128, 64, 112)
+      };
+      const style = {
+        ...baseStyle,
+        equippedItem: isHostile ? "uzi" : "empty",
+        uziReloadTimer: combat.reloadTimer,
+        uziReloadDuration: NPC_UZI_RELOAD_SECONDS,
+        weaponVibrationTimer: combat.weaponVibrationTimer,
+        isCharred: combat.mode === "burning" || combat.charred,
+        elapsedTime: t,
+        deadFallProgress: combat.mode === "dead" ? Math.max(0.05, combat.deadFallProgress) : 0
+      };
+      addHumanoid3D(
+        opaque,
+        tx,
+        ty,
+        tz,
+        npcYaw,
+        isThrowing ? t * 2 : t,
+        isThrowing || combat.isMoving,
+        style,
+        false,
+        false,
+        translucent
+      );
+      maybeBurnNpc(idx === 0 ? "outside:Sylvester" : "outside:Annelotte", tx, ty, tz);
+      if (combat.mode === "hostile" && combat.hostileAlertTimer > 0 && Math.floor(combat.hostileAlertTimer * 10) % 2 === 0) {
+        addExclamationBadge3D(opaque, tx, ty + 21.5, tz);
+      }
+    });
+    for (const sb of state.snowballs) {
+      const sx = sb.x + sb.width * 0.5;
+      const sz = sb.y + sb.height * 0.5;
+      const groundY = getTerrainHeight(sx, sz, "level-outside");
+      translucent.addShadowDisc(sx, groundY, sz, 2.8, 2.8, 0.28);
+      opaque.addSphere(sx, groundY + 7.5, sz, 3.3, 3.3, 3.3, 10, 12, rgb(248, 252, 255), TexId.SNOW, 0.6);
+    }
+    addOutsideAtmosphereAndLights3D(translucent, pointLights, px, py, pz, t);
+  }
+
+  // src/rendering/models/levels/peopleLevel.ts
+  function buildPeopleStaticMesh(map) {
+    const mb = new MeshBuilder();
+    addIndoorTilesAndWalls(mb, map, { wallHeight: INDOOR_WALL_HEIGHT });
+    addIndoorCeiling3D(mb, map, {
+      chandeliers: [
+        [10, 13],
+        [20, 13]
+      ]
+    });
+    return mb;
+  }
+  function populatePeopleDynamicScene(opaque, translucent, pointLights, state, t) {
+    const peopleLevel = state.levels["level-people"];
+    for (const npc of peopleLevel.npcs) {
+      const nx = npc.bounds.x + npc.bounds.width * 0.5;
+      const nz = npc.bounds.y + npc.bounds.height * 0.5;
+      addHumanoid3D(
+        opaque,
+        nx,
+        0,
+        nz,
+        directionToYaw(npc.facing),
+        t,
+        false,
+        {
+          coat: hexToColor4(npc.shirtColor),
+          trim: rgb(242, 244, 248),
+          pants: rgb(44, 52, 68),
+          skin: rgb(248, 206, 174),
+          hair: hexToColor4(npc.hairColor),
+          holdingClub: npc.name === "Alex",
+          holdingBook: npc.name === "Anne-Marie"
+        },
+        false,
+        false,
+        translucent
+      );
+      if (state.burningNpcs.has(`people:${npc.name}`)) {
+        addBurningFireEffect3D(translucent, pointLights, nx, 0, nz, t, 1, pointLights.length < 8);
+      }
+    }
+  }
+
+  // src/rendering/models/entities/cat.ts
   function addCat3D(mb, translucentMb, cat, elapsedTime = 0) {
     const cx = cat.x + cat.width * 0.5;
     const cz = cat.y + cat.height * 0.5;
@@ -13272,177 +14136,745 @@
       mb.addSphere(cx - fx * 3.3 + rx * swish, baseY + (isRunning ? 3.8 : 2.2), cz - fz * 3.3 + rz * swish, 0.7, 2.2, 0.7, 6, 8, bodyColor, TexId.SOLID, 0.45);
     }
   }
-  function addMotorcycle3D(mb, translucentMb, motorcycle, elapsedTime) {
-    const cx = motorcycle.x + motorcycle.width * 0.5;
-    const cz = motorcycle.y + motorcycle.height * 0.5;
-    const baseY = getTerrainHeight(cx, cz, "level-outside");
-    translucentMb.addShadowDisc(cx, baseY, cz, 11, 5.5, 0.36);
-    if (motorcycle.status === "crashed") {
-      mb.addOrientedBox(cx, baseY + 2.5, cz, 18, 3.8, 7, 0.4, 1.1, rgb(42, 46, 56), TexId.SOLID, 0.7);
-      for (let i = 0; i < 4; i++) {
-        const p = (elapsedTime * 0.9 + i * 0.25) % 1;
-        translucentMb.addSphere(
-          cx + Math.sin(elapsedTime * 3 + i) * 2.5,
-          baseY + 5 + p * 15,
-          cz,
-          2 + p * 2.6,
-          1.8 + p * 2.2,
-          2 + p * 2.6,
+
+  // src/rendering/models/indoor/bedroomAndOffice.ts
+  function addBedroomBed3D(mb, ts) {
+    const bx = 27 * ts;
+    const bz = 7 * ts;
+    mb.addShadowDisc(bx, 0, bz, 17, 17, 0.34);
+    mb.addBeveledBox(bx, 0, bz, 2 * ts - 2, 4.8, 2 * ts - 2, 0.6, rgb(128, 78, 38), TexId.WOOD_GRAIN, 0.7);
+    mb.addBeveledBox(bx, 4.8, bz - ts + 2.5, 2 * ts - 2, 8.4, 3.2, 0.6, rgb(112, 66, 32), TexId.WOOD_GRAIN, 0.65);
+    mb.addBeveledBox(bx, 4.6, bz, 2 * ts - 4, 2, 2 * ts - 4, 0.6, rgb(248, 248, 252), TexId.FABRIC, 0.45);
+    mb.addBeveledBox(bx, 5.2, bz + 2.5, 2 * ts - 3.5, 2.2, 2 * ts - 9, 0.7, rgb(198, 48, 56), TexId.FABRIC, 0.55);
+    mb.addSphere(bx - 6.5, 7.2, bz - 8.5, 5.2, 1.8, 3.2, 8, 10, rgb(252, 252, 255), TexId.FABRIC, 0.45);
+    mb.addSphere(bx + 6.5, 7.2, bz - 8.5, 5.2, 1.8, 3.2, 8, 10, rgb(252, 252, 255), TexId.FABRIC, 0.45);
+  }
+  function addOfficeDesk3D(mb, ts) {
+    const ox = 21.5 * ts;
+    const oz = 16.5 * ts;
+    mb.addShadowDisc(ox, 0, oz, 22, 16, 0.32);
+    mb.addBeveledBox(ox, 0, oz, 3 * ts - 4, 6.8, 2 * ts - 2, 0.6, rgb(142, 90, 48), TexId.WOOD_GRAIN, 0.7);
+    mb.addCylinder(ox, 6.8, oz - 4, 2.6, 0.8, 2.2, 10, rgb(52, 58, 70), TexId.SOLID, 0.4);
+    mb.addBeveledBox(ox, 8.6, oz - 4, 14, 7.5, 1.8, 0.35, rgb(36, 40, 50), TexId.WINDOW_GLOW, 0.55);
+    mb.addBeveledBox(ox, 6.8, oz + 3, 9, 0.6, 3.6, 0.2, rgb(48, 54, 66), TexId.SOLID, 0.35);
+    mb.addCylinder(ox, 0, oz + 14, 4.2, 1, 4.2, 10, rgb(44, 48, 58), TexId.SOLID, 0.45);
+    mb.addBeveledBox(ox, 4, oz + 14, 8.5, 1.6, 8.5, 0.5, rgb(58, 66, 82), TexId.FABRIC, 0.55);
+    mb.addBeveledBox(ox, 5.4, oz + 17.5, 8, 6.5, 2, 0.5, rgb(52, 60, 76), TexId.FABRIC, 0.55);
+  }
+
+  // src/rendering/models/indoor/christmasTree.ts
+  function addGrandChristmasTree3D(mb, ts) {
+    const tx = 3 * ts;
+    const tz = 15.5 * ts;
+    mb.addShadowDisc(tx, 0, tz, 16, 16, 0.38);
+    mb.addCylinder(tx, 0.2, tz, 14.2, 13.5, 0.9, 16, rgb(198, 36, 42), TexId.VELVET_FUR, 0.4);
+    mb.addTorus(tx, 0.6, tz, 13.8, 0.6, 16, 8, "y", rgb(250, 212, 72), TexId.METAL_BRUSHED, 0.3);
+    mb.addCylinder(tx, 0.9, tz, 3, 2, 8, 12, rgb(96, 58, 32), TexId.WOOD_GRAIN, 0.6);
+    mb.addCone(tx, 5, tz, 13.5, 9.2, 16, rgb(24, 104, 46), TexId.PINE_FOLIAGE, 0.75);
+    mb.addCone(tx, 10, tz, 11.4, 8.5, 16, rgb(32, 122, 54), TexId.PINE_FOLIAGE, 0.75);
+    mb.addCone(tx, 14.6, tz, 9, 7.8, 16, rgb(40, 138, 64), TexId.PINE_FOLIAGE, 0.75);
+    mb.addCone(tx, 19, tz, 6.6, 7, 16, rgb(48, 154, 72), TexId.PINE_FOLIAGE, 0.75);
+    mb.addCone(tx, 22.8, tz, 4.2, 5.8, 16, rgb(58, 168, 82), TexId.PINE_FOLIAGE, 0.75);
+    const ornamentPalette = [
+      rgb(255, 76, 72),
+      rgb(255, 224, 84),
+      rgb(78, 178, 255),
+      rgb(248, 108, 226),
+      rgb(92, 248, 148)
+    ];
+    for (let i = 0; i < 24; i++) {
+      const ang = i / 24 * Math.PI * 2 * 2.5;
+      const tNorm = i / 24;
+      const rad = 12 * (1 - tNorm * 0.7);
+      const oy = 6.2 + tNorm * 17.5;
+      const isLit = i % 2 === 0;
+      mb.addSphere(
+        tx + Math.cos(ang) * rad,
+        oy,
+        tz + Math.sin(ang) * rad,
+        isLit ? 1.15 : 1.45,
+        isLit ? 1.15 : 1.45,
+        isLit ? 1.15 : 1.45,
+        8,
+        10,
+        ornamentPalette[i % ornamentPalette.length],
+        isLit ? TexId.EMISSIVE_GLOW : TexId.METAL_BRUSHED,
+        isLit ? 0.1 : 0.38
+      );
+    }
+    mb.addSphere(tx, 28.8, tz, 2.6, 2.6, 1.4, 8, 12, rgb(255, 236, 98), TexId.EMISSIVE_GLOW, 0.45);
+    mb.addOrientedBox(tx, 28.8, tz, 5.2, 5.2, 1.4, 0, Math.PI * 0.25, rgb(255, 244, 124), TexId.EMISSIVE_GLOW, 0.4);
+    mb.addTorus(tx, 28.8, tz, 3.6, 0.4, 14, 6, "z", rgb(255, 245, 140), TexId.EMISSIVE_GLOW, 0.25);
+    for (const [gx, gz, gw, gh, gc] of [
+      [tx - 8.5, tz + 8, 6.2, 5.2, rgb(222, 42, 48)],
+      [tx + 7.5, tz + 8.2, 5.6, 4.6, rgb(48, 128, 218)],
+      [tx - 1.5, tz + 10.2, 5, 4.2, rgb(52, 168, 86)],
+      [tx + 8.8, tz - 5.5, 5.2, 4.4, rgb(168, 64, 196)]
+    ]) {
+      mb.addBeveledBox(gx, 0.8, gz, gw, gh, gw, 0.5, gc, TexId.GIFT_WRAP, 0.55);
+      mb.addTorus(gx, 0.8 + gh + 0.5, gz, 1.3, 0.45, 8, 6, "x", rgb(255, 218, 72), TexId.SOLID, 0.35);
+      mb.addTorus(gx, 0.8 + gh + 0.5, gz, 1.3, 0.45, 8, 6, "z", rgb(255, 218, 72), TexId.SOLID, 0.35);
+    }
+  }
+
+  // src/rendering/models/indoor/diningRoom.ts
+  function addDiningHutchAndTable3D(mb, ts) {
+    mb.addBeveledBox(2.5 * ts, 0, 7 * ts, 14.5, 8.8, 2 * ts, 0.6, rgb(134, 82, 42), TexId.WOOD_GRAIN, 0.65);
+    mb.addBeveledBox(2.45 * ts, 8.8, 7 * ts, 13.5, 1.2, 2 * ts + 0.5, 0.3, rgb(112, 68, 36), TexId.WOOD_GRAIN, 0.45);
+    mb.addBeveledBox(2.35 * ts, 10, 7 * ts, 10.5, 14.5, 2 * ts - 2, 0.5, rgb(148, 94, 50), TexId.BOOKSHELF, 0.65);
+    mb.addBeveledBox(2.35 * ts, 24.5, 7 * ts, 11.8, 1.8, 2 * ts - 0.5, 0.4, rgb(104, 62, 32), TexId.WOOD_GRAIN, 0.5);
+    const tx = 5 * ts;
+    const tz = 8 * ts;
+    mb.addShadowDisc(tx, 0, tz, 17, 32, 0.34);
+    mb.addBeveledBox(tx, 0, tz, 2 * ts - 2, 6.8, 4 * ts - 4, 0.7, rgb(148, 92, 48), TexId.WOOD_GRAIN, 0.75);
+    mb.addBeveledBox(tx, 6.7, tz, 12, 0.5, 4 * ts - 8, 0.2, rgb(250, 246, 242), TexId.FABRIC, 0.35);
+    mb.addCylinder(tx, 7.2, tz, 2, 0.7, 4.5, 10, rgb(250, 214, 78), TexId.METAL_BRUSHED, 0.4);
+    mb.addSphere(tx, 12.2, tz, 0.75, 1.4, 0.75, 6, 8, rgb(255, 208, 72), TexId.EMISSIVE_GLOW, 0.2);
+    for (const rowOff of [-18, 0, 18]) {
+      mb.addCylinder(tx - 8, 7.1, tz + rowOff, 3.2, 3.4, 0.5, 12, rgb(250, 252, 255), TexId.SOLID, 0.3);
+      mb.addCylinder(tx + 8, 7.1, tz + rowOff, 3.2, 3.4, 0.5, 12, rgb(250, 252, 255), TexId.SOLID, 0.3);
+      mb.addBeveledBox(tx - 15.5, 0, tz + rowOff, 4.5, 4.5, 6.5, 0.4, rgb(124, 74, 38), TexId.WOOD_GRAIN, 0.5);
+      mb.addBeveledBox(tx - 17.2, 4.5, tz + rowOff, 1.4, 5.5, 6.5, 0.3, rgb(112, 66, 32), TexId.WOOD_GRAIN, 0.5);
+      mb.addBeveledBox(tx + 15.5, 0, tz + rowOff, 4.5, 4.5, 6.5, 0.4, rgb(124, 74, 38), TexId.WOOD_GRAIN, 0.5);
+      mb.addBeveledBox(tx + 17.2, 4.5, tz + rowOff, 1.4, 5.5, 6.5, 0.3, rgb(112, 66, 32), TexId.WOOD_GRAIN, 0.5);
+    }
+  }
+  function addUpstairsLivingSeating3D(mb, ts) {
+    addTuftedCouch3D(mb, 5.5 * ts, 11.5 * ts, 3 * ts - 2, 15, "south", rgb(214, 84, 58), rgb(248, 206, 68));
+    mb.addShadowDisc(2.5 * ts, 0, 12.5 * ts, 8.5, 8.5, 0.3);
+    mb.addBeveledBox(2.5 * ts, 0.5, 12.5 * ts, 14.5, 5.2, 14.5, 0.9, rgb(236, 178, 52), TexId.FABRIC, 0.65);
+    mb.addBeveledBox(2.1 * ts, 5.2, 12.5 * ts, 4.2, 7.3, 14.5, 0.8, rgb(214, 156, 38), TexId.FABRIC, 0.65);
+    mb.addShadowDisc(7.5 * ts, 0, 13.5 * ts, 8.5, 8.5, 0.3);
+    mb.addBeveledBox(7.5 * ts, 0.5, 13.5 * ts, 14.5, 5.2, 14.5, 0.9, rgb(68, 156, 124), TexId.FABRIC, 0.65);
+    mb.addBeveledBox(7.9 * ts, 5.2, 13.5 * ts, 4.2, 7.3, 14.5, 0.8, rgb(52, 134, 104), TexId.FABRIC, 0.65);
+  }
+  function addTableRoomTable3D(mb, ts) {
+    mb.addShadowDisc(12 * ts, 0, 18 * ts, 16, 16, 0.32);
+    mb.addBeveledBox(12 * ts, 0, 18 * ts, 2 * ts - 2, 6.8, 2 * ts - 2, 0.6, rgb(148, 92, 48), TexId.WOOD_GRAIN, 0.7);
+  }
+
+  // src/rendering/models/indoor/kitchen.ts
+  function addKitchenFurnitureAndTerrace3D(mb, ts) {
+    for (let c = 7; c <= 16; c++) {
+      mb.addQuad(
+        [c * ts, -1, 3.8 * ts],
+        [(c + 1) * ts, -1, 3.8 * ts],
+        [(c + 1) * ts, -1, 1.2 * ts],
+        [c * ts, -1, 1.2 * ts],
+        [0, 1, 0],
+        rgb(228, 240, 252),
+        TexId.SNOW,
+        0
+      );
+    }
+    mb.addCone(8.2 * ts, -1, 1.8 * ts, 7.5, 22, 10, rgb(32, 82, 50), TexId.PINE_FOLIAGE, 0.55);
+    mb.addCone(14.5 * ts, -1, 1.8 * ts, 8, 24, 10, rgb(36, 90, 54), TexId.PINE_FOLIAGE, 0.55);
+    const ix = 11 * ts;
+    const iz = 7 * ts;
+    mb.addShadowDisc(ix, 0, iz, 17, 17, 0.32);
+    mb.addBeveledBox(ix, 0, iz, 2 * ts - 2, 8, 2 * ts - 2, 0.5, rgb(236, 232, 224), TexId.SOLID, 0.7);
+    mb.addBeveledBox(ix, 7.8, iz, 2 * ts + 1, 1.6, 2 * ts + 1, 0.5, rgb(168, 114, 66), TexId.WOOD_GRAIN, 0.6);
+    mb.addCylinder(ix, 9.4, iz, 3.2, 4.6, 1.8, 12, rgb(248, 250, 255), TexId.SOLID, 0.4);
+    mb.addSphere(ix - 1.2, 11.2, iz, 1.5, 1.4, 1.5, 6, 8, rgb(220, 42, 42), TexId.SOLID, 0.3);
+    mb.addSphere(ix + 1.4, 11.2, iz + 0.8, 1.4, 1.4, 1.4, 6, 8, rgb(245, 148, 38), TexId.SOLID, 0.3);
+    mb.addBeveledBox(15.5 * ts, 0, 7 * ts, 14.5, 8.6, 4 * ts - 2, 0.6, rgb(228, 232, 238), TexId.SOLID, 0.7);
+    mb.addBox(15.5 * ts, 8.6, 6 * ts, 11, 0.4, 18, rgb(32, 36, 44), TexId.SOLID, 0.35);
+    mb.addTorus(15.5 * ts, 8.9, 5.7 * ts, 2.2, 0.35, 10, 6, "y", rgb(238, 64, 48), TexId.SOLID, 0.2);
+    mb.addTorus(15.5 * ts, 8.9, 6.4 * ts, 2.2, 0.35, 10, 6, "y", rgb(238, 64, 48), TexId.SOLID, 0.2);
+    mb.addCylinder(15.8 * ts, 8.6, 8 * ts, 0.5, 0.5, 3.2, 8, rgb(210, 220, 232), TexId.SOLID, 0.3);
+    mb.addBox(15.92 * ts, 8.8, 7 * ts, 1.4, 9.2, 4 * ts - 2, rgb(228, 240, 246), TexId.BATHROOM_TILE, 0.3);
+    mb.addBeveledBox(15.5 * ts, 18.2, 6 * ts, 12.5, 2.8, 18, 0.4, rgb(186, 196, 212), TexId.SOLID, 0.45);
+    mb.addBox(15.7 * ts, 21, 6 * ts, 7.2, 11, 8.5, rgb(174, 184, 200), TexId.SOLID, 0.4);
+    mb.addBeveledBox(15.65 * ts, 18.2, 8 * ts, 10.5, 10.8, 2 * ts - 2, 0.4, rgb(164, 112, 66), TexId.WOOD_GRAIN, 0.55);
+    mb.addBeveledBox(11 * ts, 0, 10.5 * ts, 2 * ts - 2, 9.5, 14, 0.6, rgb(142, 42, 46), TexId.WOOD_GRAIN, 0.7);
+    mb.addBeveledBox(11 * ts, 9.4, 10.3 * ts, 18, 2.2, 8, 0.4, rgb(242, 198, 72), TexId.SOLID, 0.5);
+    mb.addCylinder(10.4 * ts, 9.5, 10.6 * ts, 1.1, 1.1, 4, 10, rgb(255, 232, 128), TexId.SOLID, 0.35);
+    mb.addCylinder(11.6 * ts, 9.5, 10.6 * ts, 1.1, 1.1, 4, 10, rgb(255, 232, 128), TexId.SOLID, 0.35);
+  }
+
+  // src/rendering/models/pickups/bodyArmor.ts
+  function addBodyArmor3D(opaque, translucent, cx, cz, elapsedTime) {
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 5);
+    translucent.addShadowDisc(cx, 0.03, cz, 6.2 + pulse * 0.5, 6.2 + pulse * 0.5, 0.35);
+    opaque.addTorus(cx, 0.25, cz, 5.4, 0.32, 16, 6, "y", rgb(30, 58, 138), TexId.SOLID, 0.2);
+    const bob = Math.sin(elapsedTime * 3.2) * 0.55;
+    const navyMain = rgb(24, 48, 112);
+    const navyPlate = rgb(38, 72, 152);
+    const strapDark = rgb(26, 30, 38);
+    opaque.addBox(cx - 2.9, 1.4 + bob, cz - 1.5, 5.8, 5.4, 3, navyMain, TexId.FABRIC, 0.6);
+    opaque.addBox(cx - 2.1, 2.2 + bob, cz - 1.8, 4.2, 3.6, 3.6, navyPlate, TexId.SOLID, 0.5);
+    opaque.addBox(cx - 2.6, 6.8 + bob, cz - 1.2, 1.3, 1.5, 2.4, strapDark, TexId.SOLID, 0.4);
+    opaque.addBox(cx + 1.3, 6.8 + bob, cz - 1.2, 1.3, 1.5, 2.4, strapDark, TexId.SOLID, 0.4);
+  }
+
+  // src/rendering/models/pickups/c4Explosive.ts
+  function addC4Explosive3D(opaque, translucent, cx, cz, elapsedTime, fastBlink) {
+    translucent.addShadowDisc(cx, 0.02, cz, 4.6, 3.8, 0.34);
+    const c4Olive = rgb(94, 108, 74);
+    const strapDark = rgb(32, 34, 42);
+    const keypadDark = rgb(44, 52, 62);
+    opaque.addBox(cx - 2.3, 0, cz - 1.5, 4.6, 2.2, 3, c4Olive, TexId.SOLID, 0.55);
+    opaque.addBox(cx - 2.4, 2.2, cz - 0.6, 4.8, 0.4, 1.2, strapDark, TexId.SOLID, 0.35);
+    opaque.addBox(cx - 1.5, 2.2, cz - 1.2, 3, 0.7, 2.4, keypadDark, TexId.SOLID, 0.4);
+    const blinkRate = fastBlink ? 14 : 3.5;
+    const ledLit = Math.floor(elapsedTime * blinkRate) % 2 === 0;
+    opaque.addSphere(
+      cx + 0.75,
+      3.05,
+      cz,
+      0.48,
+      0.48,
+      0.48,
+      6,
+      6,
+      ledLit ? rgb(255, 48, 42) : rgb(110, 22, 22),
+      TexId.SOLID,
+      0.15
+    );
+  }
+
+  // src/rendering/models/levels/upstairsLevel.ts
+  function buildUpstairsStaticMesh(map, state) {
+    const mb = new MeshBuilder();
+    const ts = map.tileSize;
+    const wallOverrides = /* @__PURE__ */ new Map([
+      [tileKey(9, 4), "window-north-transparent"],
+      [tileKey(10, 4), "window-north-transparent"],
+      [tileKey(11, 4), "window-north-transparent"],
+      [tileKey(12, 4), "window-north-transparent"],
+      [tileKey(13, 4), "window-north-transparent"],
+      [tileKey(14, 4), "window-north-transparent"],
+      [tileKey(24, 4), "window-north"],
+      [tileKey(25, 4), "window-north"],
+      [tileKey(21, 18), "window-south"],
+      [tileKey(22, 18), "window-south"],
+      [tileKey(23, 18), "window-south"],
+      [tileKey(10, 21), "window-south"],
+      [tileKey(11, 21), "window-south"],
+      [tileKey(12, 21), "window-south"],
+      [tileKey(13, 21), "window-south"]
+    ]);
+    addIndoorTilesAndWalls(mb, map, {
+      wallHeight: INDOOR_WALL_HEIGHT,
+      wallOverrides,
+      openableDoorCoords: [
+        [18, 10],
+        [24, 10],
+        [21, 13],
+        [11, 15]
+      ],
+      skipFloorRect: { minCol: 15, maxCol: 18, minRow: 14, maxRow: 17 },
+      blackenedKeys: state?.blackenedWalls,
+      destroyingWalls: buildDestroyingWallLookup("level-upstairs", state),
+      levelId: "level-upstairs"
+    });
+    addIndoorCeiling3D(mb, map, {
+      skipRect: { minCol: 15, maxCol: 18, minRow: 14, maxRow: 18 },
+      chandeliers: [
+        [5, 7.5],
+        [11.5, 7],
+        [5.5, 14],
+        [12, 18],
+        [25, 7],
+        [22, 16.5]
+      ]
+    });
+    addKitchenFurnitureAndTerrace3D(mb, ts);
+    addDiningHutchAndTable3D(mb, ts);
+    addUpstairsLivingSeating3D(mb, ts);
+    addGrandChristmasTree3D(mb, ts);
+    addTableRoomTable3D(mb, ts);
+    addUpstairsShowerRoom3D(mb, ts);
+    addUpstairsStaircase3D(mb, ts);
+    addBedroomBed3D(mb, ts);
+    addOfficeDesk3D(mb, ts);
+    return mb;
+  }
+  function populateUpstairsDynamicScene(opaque, translucent, pointLights, state, px, py, pz, t) {
+    const upstairs = state.levels["level-upstairs"];
+    const maybeBurnNpc = (key, nx, ny, nz) => {
+      if (state.burningNpcs.has(key)) {
+        addBurningFireEffect3D(translucent, pointLights, nx, ny, nz, t, 1, pointLights.length < 8);
+      }
+    };
+    pointLights.push(
+      { x: 3 * TILE_SIZE, y: 18, z: 15.5 * TILE_SIZE, r: 1, g: 0.82, b: 0.38, radius: 145, intensity: 1.35 + Math.sin(t * 4) * 0.12 },
+      { x: 5 * TILE_SIZE, y: 25, z: 7.5 * TILE_SIZE, r: 1, g: 0.78, b: 0.44, radius: 125, intensity: 0.95 },
+      { x: 11.5 * TILE_SIZE, y: 25, z: 7 * TILE_SIZE, r: 0.95, g: 0.86, b: 0.62, radius: 125, intensity: 0.9 },
+      { x: 11.5 * TILE_SIZE, y: 16, z: 4.5 * TILE_SIZE, r: 0.55, g: 0.74, b: 1, radius: 95, intensity: 0.8 },
+      { x: 12 * TILE_SIZE, y: 25, z: 18 * TILE_SIZE, r: 1, g: 0.78, b: 0.44, radius: 115, intensity: 0.88 },
+      { x: 25 * TILE_SIZE, y: 25, z: 7 * TILE_SIZE, r: 1, g: 0.78, b: 0.46, radius: 115, intensity: 0.88 },
+      { x: 22 * TILE_SIZE, y: 25, z: 16.5 * TILE_SIZE, r: 1, g: 0.78, b: 0.46, radius: 115, intensity: 0.88 }
+    );
+    addIndoorDustMotes3D(translucent, px, pz, t);
+    addCat3D(opaque, translucent, upstairs.cat, t);
+    if (upstairs.rosannaCutscene?.active) {
+      const cs = upstairs.rosannaCutscene;
+      addHumanoid3D(
+        opaque,
+        cs.santaX + 8,
+        cs.santaZ,
+        cs.santaY + 8,
+        cs.facingAngle,
+        cs.walkTimer,
+        cs.phase === "jumping",
+        {
+          coat: rgb(216, 34, 42),
+          trim: rgb(248, 250, 255),
+          pants: rgb(186, 28, 36),
+          skin: rgb(250, 208, 176),
+          hair: rgb(250, 252, 255),
+          hat: rgb(220, 36, 42),
+          hasBeard: true,
+          holdingBazooka: true
+        },
+        true,
+        false,
+        translucent
+      );
+      if (cs.phase === "rising" && Math.floor(cs.elapsed * 10) % 2 === 0) {
+        addExclamationBadge3D(opaque, px, py, pz);
+      }
+    }
+    const isShowerDoorOpen = !upstairs.doors.some((d) => d.id === "upstairs-shower-door" && d.hiddenRegions.length > 0);
+    const isTableRoomDoorOpen = !upstairs.doors.some((d) => d.id === "upstairs-table-room-door" && d.hiddenRegions.length > 0);
+    const isBedroomDoorOpen = !upstairs.doors.some((d) => d.id === "upstairs-bedroom-door" && d.hiddenRegions.length > 0);
+    const isOfficeDoorOpen = !upstairs.doors.some((d) => d.id === "upstairs-office-door" && d.hiddenRegions.length > 0);
+    if (isShowerDoorOpen && !state.player.hasBodyArmor && !state.player.states.get(BODY_ARMOR_TAKEN_KEY)) {
+      const ar = UPSTAIRS_BODY_ARMOR_BOUNDS;
+      addBodyArmor3D(opaque, translucent, ar.x + ar.width * 0.5, ar.y + ar.height * 0.5, t);
+    }
+    if (isBedroomDoorOpen && !state.player.states.get(DIANA_PRESENT_TAKEN_KEY)) {
+      const pr = UPSTAIRS_DIANA_PRESENT_BOUNDS;
+      addPresentPickup3D(opaque, translucent, pr.x + pr.width * 0.5, pr.y + pr.height * 0.5, rgb(214, 40, 40), rgb(255, 209, 102));
+    }
+    if (isOfficeDoorOpen && !state.player.states.get(SIMON_PRESENT_TAKEN_KEY)) {
+      const pr = UPSTAIRS_SIMON_PRESENT_BOUNDS;
+      addPresentPickup3D(opaque, translucent, pr.x + pr.width * 0.5, pr.y + pr.height * 0.5, rgb(42, 117, 211), rgb(255, 238, 84));
+    }
+    if (isOfficeDoorOpen && !state.player.states.get(C4_TAKEN_STATE_KEY)) {
+      addC4Explosive3D(opaque, translucent, UPSTAIRS_C4_BOUNDS.x + UPSTAIRS_C4_BOUNDS.width * 0.5, UPSTAIRS_C4_BOUNDS.y + UPSTAIRS_C4_BOUNDS.height * 0.5, t, false);
+    }
+    if (state.player.states.get(C4_PLACED_STATE_KEY)) {
+      addC4Explosive3D(opaque, translucent, 3.1 * TILE_SIZE, 15.6 * TILE_SIZE, t, true);
+    }
+    addHumanoid3D(
+      opaque,
+      upstairs.albinX + 6,
+      0,
+      upstairs.albinY + 6,
+      upstairs.albinCombat.aimYaw,
+      t,
+      upstairs.albinCombat.mode === "passive" || upstairs.albinCombat.isMoving,
+      {
+        coat: hexToColor4("#285890"),
+        trim: rgb(236, 240, 248),
+        pants: rgb(42, 48, 62),
+        skin: rgb(248, 206, 174),
+        hair: hexToColor4("#7a421c"),
+        equippedItem: "uzi",
+        uziReloadTimer: upstairs.albinCombat.reloadTimer,
+        isCharred: upstairs.albinCombat.mode === "burning" || upstairs.albinCombat.charred,
+        weaponVibrationTimer: upstairs.albinCombat.weaponVibrationTimer,
+        elapsedTime: t,
+        deadFallProgress: upstairs.albinCombat.mode === "dead" ? Math.max(0.05, upstairs.albinCombat.deadFallProgress) : 0
+      },
+      false,
+      false,
+      translucent
+    );
+    maybeBurnNpc("upstairs:Albin", UPSTAIRS_ALBIN_X + 6, 0, upstairs.albinY + 6);
+    if (upstairs.albinCombat.mode === "hostile" && upstairs.albinCombat.hostileAlertTimer > 0 && Math.floor(upstairs.albinCombat.hostileAlertTimer * 10) % 2 === 0) {
+      addExclamationBadge3D(opaque, upstairs.albinX + 6, 0, upstairs.albinY + 6);
+    }
+    const isDianaDistracted = Boolean(state.player.states.get(DIANA_DISTRACTED_KEY)) && upstairs.dianaCombat.mode === "passive";
+    const dianaX = upstairs.dianaNpc.x + upstairs.dianaNpc.width * 0.5;
+    const dianaZ = upstairs.dianaNpc.y + upstairs.dianaNpc.height * 0.5;
+    addHumanoid3D(
+      opaque,
+      dianaX,
+      0,
+      dianaZ,
+      upstairs.dianaCombat.aimYaw,
+      t,
+      upstairs.dianaCombat.isMoving,
+      {
+        coat: hexToColor4("#3a6288"),
+        trim: rgb(238, 242, 248),
+        pants: rgb(44, 52, 68),
+        skin: rgb(250, 208, 176),
+        hair: hexToColor4("#2a1a14"),
+        sitting: isDianaDistracted,
+        hasPresentInLap: isDianaDistracted,
+        equippedItem: "uzi",
+        uziReloadTimer: upstairs.dianaCombat.reloadTimer,
+        isCharred: upstairs.dianaCombat.mode === "burning" || upstairs.dianaCombat.charred,
+        weaponVibrationTimer: upstairs.dianaCombat.weaponVibrationTimer,
+        elapsedTime: t,
+        deadFallProgress: upstairs.dianaCombat.mode === "dead" ? Math.max(0.05, upstairs.dianaCombat.deadFallProgress) : 0
+      },
+      false,
+      false,
+      translucent
+    );
+    maybeBurnNpc("upstairs:Diana", dianaX, 0, dianaZ);
+    if (upstairs.dianaCombat.mode === "hostile" && upstairs.dianaCombat.hostileAlertTimer > 0 && Math.floor(upstairs.dianaCombat.hostileAlertTimer * 10) % 2 === 0) {
+      addExclamationBadge3D(opaque, dianaX, 0, dianaZ);
+    }
+    const isSimonDistracted = Boolean(state.player.states.get(SIMON_DISTRACTED_KEY)) && upstairs.simonCombat.mode === "passive";
+    const simonX = upstairs.simonNpc.x + upstairs.simonNpc.width * 0.5;
+    const simonZ = upstairs.simonNpc.y + upstairs.simonNpc.height * 0.5;
+    addHumanoid3D(
+      opaque,
+      simonX,
+      0,
+      simonZ,
+      upstairs.simonCombat.aimYaw,
+      t,
+      upstairs.simonCombat.isMoving,
+      {
+        coat: hexToColor4("#647038"),
+        trim: rgb(238, 242, 232),
+        pants: rgb(44, 52, 68),
+        skin: rgb(248, 204, 172),
+        hair: hexToColor4("#583822"),
+        sitting: isSimonDistracted,
+        hasPresentInLap: isSimonDistracted,
+        equippedItem: "uzi",
+        uziReloadTimer: upstairs.simonCombat.reloadTimer,
+        isCharred: upstairs.simonCombat.mode === "burning" || upstairs.simonCombat.charred,
+        weaponVibrationTimer: upstairs.simonCombat.weaponVibrationTimer,
+        elapsedTime: t,
+        deadFallProgress: upstairs.simonCombat.mode === "dead" ? Math.max(0.05, upstairs.simonCombat.deadFallProgress) : 0
+      },
+      false,
+      false,
+      translucent
+    );
+    maybeBurnNpc("upstairs:Simon", simonX, 0, simonZ);
+    if (upstairs.simonCombat.mode === "hostile" && upstairs.simonCombat.hostileAlertTimer > 0 && Math.floor(upstairs.simonCombat.hostileAlertTimer * 10) % 2 === 0) {
+      addExclamationBadge3D(opaque, simonX, 0, simonZ);
+    }
+    if (isTableRoomDoorOpen) {
+      const henrikX = upstairs.henrikNpc.x + upstairs.henrikNpc.width * 0.5;
+      const henrikZ = upstairs.henrikNpc.y + upstairs.henrikNpc.height * 0.5;
+      addHumanoid3D(
+        opaque,
+        henrikX,
+        0,
+        henrikZ,
+        upstairs.henrikCombat.aimYaw,
+        t,
+        upstairs.henrikCombat.isMoving,
+        {
+          coat: hexToColor4("#324a78"),
+          trim: rgb(236, 240, 248),
+          pants: rgb(42, 48, 62),
+          skin: rgb(248, 206, 174),
+          hair: hexToColor4("#6e4624"),
+          equippedItem: "flamethrower",
+          isCharred: upstairs.henrikCombat.mode === "burning" || upstairs.henrikCombat.charred,
+          weaponVibrationTimer: upstairs.henrikCombat.weaponVibrationTimer,
+          elapsedTime: t,
+          deadFallProgress: upstairs.henrikCombat.mode === "dead" ? Math.max(0.05, upstairs.henrikCombat.deadFallProgress) : 0
+        },
+        false,
+        false,
+        translucent
+      );
+      maybeBurnNpc("upstairs:Henrik", henrikX, 0, henrikZ);
+      if (upstairs.henrikCombat.mode === "hostile" && upstairs.henrikCombat.hostileAlertTimer > 0 && Math.floor(upstairs.henrikCombat.hostileAlertTimer * 10) % 2 === 0) {
+        addExclamationBadge3D(opaque, henrikX, 0, henrikZ);
+      }
+      const tanjaX = upstairs.tanjaNpc.x + upstairs.tanjaNpc.width * 0.5;
+      const tanjaZ = upstairs.tanjaNpc.y + upstairs.tanjaNpc.height * 0.5;
+      addHumanoid3D(
+        opaque,
+        tanjaX,
+        0,
+        tanjaZ,
+        upstairs.tanjaCombat.aimYaw,
+        t,
+        upstairs.tanjaCombat.isMoving,
+        {
+          coat: hexToColor4("#783858"),
+          trim: rgb(246, 236, 242),
+          pants: rgb(44, 50, 64),
+          skin: rgb(250, 208, 176),
+          hair: hexToColor4("#743c20"),
+          equippedItem: "flamethrower",
+          isCharred: upstairs.tanjaCombat.mode === "burning" || upstairs.tanjaCombat.charred,
+          weaponVibrationTimer: upstairs.tanjaCombat.weaponVibrationTimer,
+          elapsedTime: t,
+          deadFallProgress: upstairs.tanjaCombat.mode === "dead" ? Math.max(0.05, upstairs.tanjaCombat.deadFallProgress) : 0
+        },
+        false,
+        false,
+        translucent
+      );
+      maybeBurnNpc("upstairs:Tanja", tanjaX, 0, tanjaZ);
+      if (upstairs.tanjaCombat.mode === "hostile" && upstairs.tanjaCombat.hostileAlertTimer > 0 && Math.floor(upstairs.tanjaCombat.hostileAlertTimer * 10) % 2 === 0) {
+        addExclamationBadge3D(opaque, tanjaX, 0, tanjaZ);
+      }
+    }
+    if (isBedroomDoorOpen) {
+      const amX = upstairs.anneMarieNpc.x + upstairs.anneMarieNpc.width * 0.5;
+      const amZ = upstairs.anneMarieNpc.y + upstairs.anneMarieNpc.height * 0.5;
+      addHumanoid3D(
+        opaque,
+        amX,
+        0,
+        amZ,
+        upstairs.anneMarieCombat.aimYaw,
+        t,
+        upstairs.anneMarieCombat.isMoving,
+        {
+          coat: hexToColor4("#428860"),
+          trim: rgb(238, 246, 240),
+          pants: rgb(46, 52, 66),
+          skin: rgb(250, 212, 182),
+          hair: hexToColor4("#c88642"),
+          equippedItem: "katana",
+          wildKatanaSwing: upstairs.anneMarieCombat.mode === "hostile" && upstairs.anneMarieCombat.hostileAlertTimer <= 0 || upstairs.anneMarieCombat.mode === "burning",
+          isCharred: upstairs.anneMarieCombat.mode === "burning" || upstairs.anneMarieCombat.charred,
+          elapsedTime: t,
+          deadFallProgress: upstairs.anneMarieCombat.mode === "dead" ? Math.max(0.05, upstairs.anneMarieCombat.deadFallProgress) : 0
+        },
+        false,
+        false,
+        translucent
+      );
+      maybeBurnNpc("upstairs:Anne-Marie", amX, 0, amZ);
+      if (upstairs.anneMarieCombat.mode === "hostile" && upstairs.anneMarieCombat.hostileAlertTimer > 0 && Math.floor(upstairs.anneMarieCombat.hostileAlertTimer * 10) % 2 === 0) {
+        addExclamationBadge3D(opaque, amX, 0, amZ);
+      }
+    }
+    if (upstairs.rosannaSpawned) {
+      const rx = upstairs.rosannaNpc.x + upstairs.rosannaNpc.width * 0.5;
+      const rz = upstairs.rosannaNpc.y + upstairs.rosannaNpc.height * 0.5;
+      addHumanoid3D(
+        opaque,
+        rx,
+        0,
+        rz,
+        upstairs.rosannaCombat.aimYaw,
+        t,
+        upstairs.rosannaCombat.isMoving,
+        {
+          coat: rgb(216, 34, 42),
+          trim: rgb(248, 250, 255),
+          pants: rgb(186, 28, 36),
+          skin: rgb(250, 208, 176),
+          hair: rgb(250, 252, 255),
+          hat: rgb(220, 36, 42),
+          hasBeard: true,
+          holdingBazooka: true,
+          isCharred: upstairs.rosannaCombat.mode === "burning" || upstairs.rosannaCombat.charred,
+          weaponVibrationTimer: upstairs.rosannaCombat.weaponVibrationTimer,
+          elapsedTime: t,
+          deadFallProgress: upstairs.rosannaCombat.mode === "dead" ? Math.max(0.05, upstairs.rosannaCombat.deadFallProgress) : 0
+        },
+        true,
+        false,
+        translucent
+      );
+      maybeBurnNpc("upstairs:Rosanna", rx, 0, rz);
+      if (upstairs.rosannaCombat.mode === "hostile" && upstairs.rosannaCombat.hostileAlertTimer > 0 && Math.floor(upstairs.rosannaCombat.hostileAlertTimer * 10) % 2 === 0) {
+        addExclamationBadge3D(opaque, rx, 0, rz);
+      }
+    }
+    addConeOfSight3D(translucent, upstairs.albinCone);
+    addConeOfSight3D(translucent, upstairs.dianaCone);
+    addConeOfSight3D(translucent, upstairs.simonCone);
+    if (isTableRoomDoorOpen) {
+      addConeOfSight3D(translucent, upstairs.henrikCone);
+      addConeOfSight3D(translucent, upstairs.tanjaCone);
+    }
+    if (isBedroomDoorOpen) {
+      addConeOfSight3D(translucent, upstairs.anneMarieCone);
+    }
+    if (upstairs.rosannaSpawned) {
+      addConeOfSight3D(translucent, upstairs.rosannaCone);
+    }
+    for (const door of upstairs.doors) {
+      if (state.destroyingDoors.some((d) => d.levelId === "level-upstairs" && d.doorId === door.id)) {
+        continue;
+      }
+      addDoorAndFog3D(opaque, door);
+    }
+    for (const door of upstairs.openedDoors) {
+      addOpenedDoor3D(opaque, door);
+    }
+  }
+
+  // src/rendering/models/pickups/medkit.ts
+  function addMedkit3D(opaque, translucent, x, y, z, elapsedTime) {
+    const bobY = z + 1.4 + Math.sin(elapsedTime * 3.2) * 0.45;
+    translucent.addShadowDisc(x, z, y, 4.8, 4.8, 0.25);
+    translucent.addTorus(
+      x,
+      z + 0.3,
+      y,
+      5.8,
+      0.55,
+      16,
+      6,
+      "y",
+      rgb(44, 224, 96, 0.82),
+      TexId.SOLID,
+      0
+    );
+    opaque.addBeveledBox(
+      x,
+      bobY,
+      y,
+      7,
+      4.4,
+      5.2,
+      0.45,
+      rgb(248, 250, 255),
+      TexId.SOLID,
+      0.55
+    );
+    opaque.addBox(x, bobY + 4.35, y, 3.8, 0.35, 1.2, rgb(228, 32, 42), TexId.SOLID, 0.2);
+    opaque.addBox(x, bobY + 4.35, y, 1.2, 0.35, 3.4, rgb(228, 32, 42), TexId.SOLID, 0.2);
+    opaque.addBox(x, bobY + 1.65, y, 3.2, 1.1, 5.45, rgb(228, 32, 42), TexId.SOLID, 0.2);
+    opaque.addBox(x, bobY + 0.8, y, 1.1, 2.8, 5.45, rgb(228, 32, 42), TexId.SOLID, 0.2);
+  }
+
+  // src/rendering/models/vfx/projectiles.ts
+  function addProjectilesAndCombatFx3D(opaque, translucent, pointLights, state, levelId, t) {
+    for (const hole of state.bulletHoles) {
+      if (hole.levelId !== levelId) continue;
+      opaque.addBox(hole.x, hole.z - 0.8, hole.y, 1.6, 1.6, 1.6, rgb(12, 12, 16), TexId.SOLID, 0);
+    }
+    for (const pool of state.bloodPools) {
+      if (pool.levelId !== levelId) continue;
+      const fade = Math.max(0, Math.min(1, (pool.maxAge - pool.age) * 0.6));
+      translucent.addCylinder(
+        pool.x,
+        pool.z + 0.08,
+        pool.y,
+        3.8,
+        3.8,
+        0.18,
+        12,
+        rgb(148, 12, 18, 0.88 * fade),
+        TexId.SOLID,
+        0
+      );
+    }
+    for (const bp of state.bloodParticles) {
+      if (bp.levelId !== levelId) continue;
+      opaque.addSphere(bp.x, bp.z, bp.y, 0.95, 0.95, 0.95, 6, 6, rgb(176, 14, 22), TexId.SOLID, 0.15);
+    }
+    for (const exp of state.explosions) {
+      if (exp.levelId !== levelId || exp.timer <= 0) continue;
+      const expAlpha = Math.max(0, Math.min(1, exp.timer / Math.max(0.01, exp.maxTimer)));
+      const radius = 5 + (1 - expAlpha) * 18;
+      translucent.addSphere(
+        exp.x,
+        exp.z + radius * 0.45,
+        exp.y,
+        radius,
+        radius * 0.85,
+        radius,
+        10,
+        12,
+        rgb(255, 138, 32, expAlpha * 0.85),
+        TexId.EMISSIVE_GLOW,
+        0
+      );
+      translucent.addSphere(
+        exp.x,
+        exp.z + 10,
+        exp.y,
+        radius * 0.72,
+        radius * 0.72,
+        radius * 0.72,
+        8,
+        10,
+        rgb(255, 224, 92, expAlpha * 0.9),
+        TexId.EMISSIVE_GLOW,
+        0
+      );
+      if (pointLights.length < 8) {
+        pointLights.unshift({
+          x: exp.x,
+          y: exp.z + 8,
+          z: exp.y,
+          r: 1,
+          g: 0.56,
+          b: 0.18,
+          radius: 130,
+          intensity: 1.8 * expAlpha
+        });
+      }
+    }
+    for (const proj of state.projectiles) {
+      if (proj.kind === "rocket") {
+        const fx = Math.cos(proj.yaw);
+        const fy = Math.sin(proj.yaw);
+        opaque.addOrientedBox(proj.x, proj.z, proj.y, 5.8, 1.7, 1.7, proj.yaw, 0, rgb(88, 108, 72), TexId.SOLID, 0.4);
+        opaque.addSphere(proj.x + fx * 3.1, proj.z, proj.y + fy * 3.1, 1.15, 1.05, 1.05, 6, 8, rgb(224, 48, 38), TexId.SOLID, 0.25);
+        opaque.addOrientedBox(proj.x - fx * 2.5, proj.z, proj.y - fy * 2.5, 1.4, 2.7, 2.7, proj.yaw, 0, rgb(36, 40, 48), TexId.SOLID, 0.25);
+        const flamePulse = 1 + Math.sin(t * 32) * 0.2;
+        translucent.addSphere(
+          proj.x - fx * 4,
+          proj.z,
+          proj.y - fy * 4,
+          2.2 * flamePulse,
+          1.8 * flamePulse,
+          1.8 * flamePulse,
+          6,
           8,
-          10,
-          rgb(176, 184, 196, (1 - p) * 0.65),
-          TexId.SOLID,
+          rgb(255, 144, 36, 0.9),
+          TexId.EMISSIVE_GLOW,
           0
         );
+        if (pointLights.length < 8) {
+          pointLights.unshift({
+            x: proj.x,
+            y: proj.z + 2,
+            z: proj.y,
+            r: 1,
+            g: 0.48,
+            b: 0.14,
+            radius: 75,
+            intensity: 1.25
+          });
+        }
+      } else if (proj.kind === "fireball") {
+        const pulse = 1 + Math.sin(t * 28 + proj.x * 0.2) * 0.16;
+        translucent.addSphere(proj.x, proj.z, proj.y, 3.1 * pulse, 3.1 * pulse, 3.1 * pulse, 8, 10, rgb(255, 118, 22, 0.88), TexId.EMISSIVE_GLOW, 0);
+        opaque.addSphere(proj.x, proj.z, proj.y, 1.65 * pulse, 1.65 * pulse, 1.65 * pulse, 6, 8, rgb(255, 234, 84), TexId.EMISSIVE_GLOW, 0);
+        if (pointLights.length < 8) {
+          pointLights.unshift({
+            x: proj.x,
+            y: proj.z + 2,
+            z: proj.y,
+            r: 1,
+            g: 0.52,
+            b: 0.14,
+            radius: 75,
+            intensity: 1.15
+          });
+        }
+      } else {
+        const speedXY = Math.hypot(proj.vx, proj.vy);
+        const pitch = speedXY > 1e-4 ? Math.atan2(proj.vz ?? 0, speedXY) : 0;
+        opaque.addOrientedBox(proj.x, proj.z, proj.y, 3.2, 0.8, 0.8, proj.yaw, pitch, rgb(255, 224, 96), TexId.SOLID, 0.35);
       }
-      return;
-    }
-    for (const wx of [-6.8, 6.8]) {
-      mb.addTorus(cx + wx, baseY + 3.4, cz, 2.5, 1, 14, 8, "z", rgb(24, 26, 32), TexId.SOLID, 0.55);
-      mb.addCylinder(cx + wx, baseY + 2.2, cz, 1.7, 1.7, 2.2, 10, rgb(210, 218, 232), TexId.SOLID, 0.35);
-    }
-    mb.addBeveledBox(cx, baseY + 2.8, cz, 9.5, 3.8, 3.8, 0.6, rgb(56, 62, 74), TexId.SOLID, 0.6);
-    mb.addOrientedBox(cx - 3.5, baseY + 2.6, cz + 2.2, 9, 1, 1, 0, 0.12, rgb(216, 224, 236), TexId.SOLID, 0.4);
-    mb.addSphere(cx + 2.2, baseY + 6.4, cz, 3.8, 2, 2.2, 8, 12, rgb(32, 36, 46), TexId.SOLID, 0.6);
-    mb.addSphere(cx - 3.2, baseY + 5.8, cz, 4.2, 1.4, 2.1, 8, 10, rgb(64, 42, 30), TexId.FABRIC, 0.55);
-    mb.addOrientedBox(cx + 5.2, baseY + 5.8, cz, 1.2, 6.8, 2.8, 0, -0.35, rgb(206, 214, 228), TexId.METAL_BRUSHED, 0.45);
-    mb.addBox(cx + 4.4, baseY + 8.6, cz, 1.2, 1.2, 8.2, rgb(42, 46, 56), TexId.METAL_BRUSHED, 0.45);
-    mb.addSphere(cx + 6.8, baseY + 7.2, cz, 1.4, 1.5, 1.5, 8, 10, rgb(255, 244, 164), TexId.EMISSIVE_GLOW, 0.35);
-  }
-  function addConeOfSight3D(translucentMb, cone) {
-    if (!cone || cone.sightPolygon.length < 3) return;
-    const poly = cone.sightPolygon;
-    const ox = poly[0].x;
-    const oz = poly[0].y;
-    const y = 0.42;
-    const beamColor = ConeOfSight.cheatMode ? rgb(82, 224, 128, 0.48) : rgb(255, 232, 68, 0.62);
-    const edgeColor = ConeOfSight.cheatMode ? rgb(82, 245, 140, 0.85) : rgb(255, 152, 48, 0.9);
-    for (let i = 1; i < poly.length - 1; i++) {
-      const p1 = poly[i];
-      const p2 = poly[i + 1];
-      translucentMb.addTriangle(
-        [ox, y, oz],
-        [p1.x, y, p1.y],
-        [p2.x, y, p2.y],
-        beamColor,
-        TexId.SOLID,
-        0,
-        [0, 1, 0]
-      );
-      translucentMb.addQuad(
-        [p1.x, y, p1.y],
-        [p2.x, y, p2.y],
-        [p2.x, y + 2, p2.y],
-        [p1.x, y + 2, p1.y],
-        [0, 1, 0],
-        edgeColor,
-        TexId.SOLID,
-        0
-      );
-    }
-    const firstPt = poly[1];
-    const lastPt = poly[poly.length - 1];
-    translucentMb.addQuad(
-      [ox, y, oz],
-      [firstPt.x, y, firstPt.y],
-      [firstPt.x, y + 2, firstPt.y],
-      [ox, y + 2, oz],
-      [0, 1, 0],
-      edgeColor,
-      TexId.SOLID,
-      0
-    );
-    translucentMb.addQuad(
-      [lastPt.x, y, lastPt.y],
-      [ox, y, oz],
-      [ox, y + 2, oz],
-      [lastPt.x, y + 2, lastPt.y],
-      [0, 1, 0],
-      edgeColor,
-      TexId.SOLID,
-      0
-    );
-  }
-  function addDoorAndFog3D(opaqueMb, door) {
-    const b = door.bounds;
-    const cx = b.x + b.width * 0.5;
-    const cz = b.y + b.height * 0.5;
-    const leafW = b.width - 2.4;
-    const leafH = 24;
-    const leafD = 3.6;
-    opaqueMb.addBeveledBox(cx, 0, cz, leafW, leafH, leafD, 0.4, rgb(132, 78, 40), TexId.WOOD_GRAIN, 0.7);
-    opaqueMb.addBox(cx, 2.4, cz, leafW * 0.68, 7.4, leafD + 0.6, rgb(156, 96, 52), TexId.WOOD_GRAIN, 0.35);
-    opaqueMb.addBox(cx, 12.4, cz, leafW * 0.68, 9.2, leafD + 0.6, rgb(156, 96, 52), TexId.WOOD_GRAIN, 0.35);
-    for (const dz of [-leafD * 0.5 - 0.6, leafD * 0.5 + 0.6]) {
-      opaqueMb.addSphere(cx + leafW * 0.32, 11.2, cz + dz, 0.9, 0.9, 0.9, 6, 8, rgb(250, 214, 72), TexId.SOLID, 0.35);
-    }
-    for (const hr of door.hiddenRegions) {
-      opaqueMb.addBox(
-        hr.x + hr.width * 0.5,
-        0.2,
-        hr.y + hr.height * 0.5,
-        hr.width,
-        INDOOR_WALL_HEIGHT + 0.4,
-        hr.height,
-        rgb(12, 14, 22),
-        TexId.SOLID,
-        0
-      );
     }
   }
-  function addOpenedDoor3D(opaqueMb, door) {
-    const b = door.bounds;
-    const leafW = b.width - 2.4;
-    const leafH = 24;
-    const leafD = 3.6;
-    const hx = b.x + 1.2;
-    const hz = b.y + b.height * 0.5;
-    const ease = 1 - Math.pow(1 - Math.max(0, Math.min(1, door.progress)), 3);
-    const angle = door.swingDirection * ease * (Math.PI * 0.48);
-    const ux = Math.cos(angle);
-    const uz = Math.sin(angle);
-    const nx = -uz;
-    const nz = ux;
-    const cx = hx + ux * leafW * 0.5;
-    const cz = hz + uz * leafW * 0.5;
-    opaqueMb.addOrientedBox(cx, leafH * 0.5, cz, leafW, leafH, leafD, angle, 0, rgb(132, 78, 40), TexId.WOOD_GRAIN, 0.7);
-    opaqueMb.addOrientedBox(cx, 2.4 + 3.7, cz, leafW * 0.68, 7.4, leafD + 0.6, angle, 0, rgb(156, 96, 52), TexId.WOOD_GRAIN, 0.35);
-    opaqueMb.addOrientedBox(cx, 12.4 + 4.6, cz, leafW * 0.68, 9.2, leafD + 0.6, angle, 0, rgb(156, 96, 52), TexId.WOOD_GRAIN, 0.35);
-    const knobDist = leafW * 0.32;
-    const kx = cx + ux * knobDist;
-    const kz = cz + uz * knobDist;
-    for (const side of [-1, 1]) {
-      const off = side * (leafD * 0.5 + 0.6);
-      opaqueMb.addSphere(kx + nx * off, 11.2, kz + nz * off, 0.9, 0.9, 0.9, 6, 8, rgb(250, 214, 72), TexId.SOLID, 0.35);
-    }
-  }
-  function addExclamationBadge3D(opaqueMb, cx, baseY, cz) {
-    const ay = baseY + 19;
-    opaqueMb.addBeveledBox(cx - 1.5, ay + 2.5, cz, 1.6, 5.2, 1.6, 0.3, rgb(255, 42, 42), TexId.SOLID, 0.55);
-    opaqueMb.addSphere(cx - 1.5, ay + 0.8, cz, 0.95, 0.95, 0.95, 6, 8, rgb(255, 42, 42), TexId.SOLID, 0.45);
-    opaqueMb.addBeveledBox(cx + 1.5, ay + 2.5, cz, 1.6, 5.2, 1.6, 0.3, rgb(255, 42, 42), TexId.SOLID, 0.55);
-    opaqueMb.addSphere(cx + 1.5, ay + 0.8, cz, 0.95, 0.95, 0.95, 6, 8, rgb(255, 42, 42), TexId.SOLID, 0.45);
-  }
+
+  // src/rendering/models/levels/dynamicScene.ts
   function buildDynamicSceneMeshes(state, cameraDistance) {
     const opaque = new MeshBuilder();
     const translucent = new MeshBuilder();
     const pointLights = [];
     const t = state.elapsedTime;
     const levelId = state.currentLevelId;
-    const maybeBurnNpc = (key, nx, ny, nz) => {
-      if (state.burningNpcs.has(key)) {
-        addBurningFireEffect3D(
-          translucent,
-          pointLights,
-          nx,
-          ny,
-          nz,
-          t,
-          1,
-          pointLights.length < 8
-        );
-      }
-    };
     const playerVisible = state.player.blinkTimer <= 0 || Math.floor(state.player.blinkTimer * 12) % 2 === 0;
     const px = state.player.x + state.player.width * 0.5;
     const pz = state.climbing && levelId === "level-outside" ? 10 * TILE_SIZE + 5.2 : state.player.y + state.player.height * 0.5;
@@ -13509,1215 +14941,15 @@
       }
     }
     if (levelId === "level-outside") {
-      const outside = state.levels["level-outside"];
-      for (const fp of state.footprints) {
-        const alpha = Math.max(0, 1 - fp.age / fp.maxAge) * 0.65;
-        const fy = getTerrainHeight(fp.x, fp.y, "level-outside") + 0.15;
-        translucent.addSphere(fp.x, fy, fp.y, 1.2, 0.2, 1.6, 6, 8, rgb(138, 162, 198, alpha), TexId.SOLID, 0);
-      }
-      if (!state.hasLadder && !state.ladderPlaced) {
-        const lx = GROUND_LADDER_BOUNDS.x + GROUND_LADDER_BOUNDS.width * 0.5;
-        const lz = GROUND_LADDER_BOUNDS.y + GROUND_LADDER_BOUNDS.height * 0.5;
-        const ly = getTerrainHeight(lx, lz, "level-outside");
-        addWoodenLadder3D(opaque, lx, ly, lz, 24, false);
-      } else if (state.ladderPlaced) {
-        const lx = LADDER_CLIMB_X + 6;
-        const lz = 10 * TILE_SIZE + 3.2;
-        const ly = getTerrainHeight(lx, lz, "level-outside");
-        const roofEdgeY = getMainHouseRoofElevation(lx, ROOF_WALK_Y + 6);
-        addWoodenLadder3D(opaque, lx, ly, lz, roofEdgeY - ly + 2.5, true);
-      }
-      addMotorcycle3D(opaque, translucent, state.motorcycle, t);
-      addDog3D(opaque, translucent, state.dog, t);
-      if (outside.alexNpc) {
-        const ax = outside.alexNpc.x + outside.alexNpc.width * 0.5;
-        const az = outside.alexNpc.y + outside.alexNpc.height * 0.5;
-        const ay = getTerrainHeight(ax, az, "level-outside");
-        const alexCombat = outside.alexCombat;
-        const alexHostile = alexCombat.mode === "hostile" || alexCombat.mode === "burning";
-        addHumanoid3D(
-          opaque,
-          ax,
-          ay,
-          az,
-          alexHostile || alexCombat.mode === "dead" ? alexCombat.aimYaw : directionToYaw(outside.alexNpc.facing),
-          t,
-          alexCombat.isMoving,
-          {
-            coat: rgb(156, 56, 50),
-            trim: rgb(238, 238, 244),
-            pants: rgb(52, 58, 72),
-            skin: rgb(248, 206, 174),
-            hair: rgb(168, 176, 160),
-            holdingClub: alexCombat.mode === "passive",
-            equippedItem: alexHostile ? "uzi" : "empty",
-            uziReloadTimer: alexCombat.reloadTimer,
-            uziReloadDuration: NPC_UZI_RELOAD_SECONDS,
-            weaponVibrationTimer: alexCombat.weaponVibrationTimer,
-            isCharred: alexCombat.mode === "burning" || alexCombat.charred,
-            elapsedTime: t,
-            deadFallProgress: alexCombat.mode === "dead" ? Math.max(0.05, alexCombat.deadFallProgress) : 0
-          },
-          false,
-          false,
-          translucent
-        );
-        maybeBurnNpc("outside:Alex", ax, ay, az);
-        if (alexCombat.mode === "hostile" && alexCombat.hostileAlertTimer > 0 && Math.floor(alexCombat.hostileAlertTimer * 10) % 2 === 0) {
-          addExclamationBadge3D(opaque, ax, ay + 21.5, az);
-        }
-      }
-      state.throwers.forEach((th, idx) => {
-        const tx = th.x + th.width * 0.5;
-        const tz = th.y + th.height * 0.5;
-        const ty = getTerrainHeight(tx, tz, "level-outside");
-        const combat = idx === 0 ? outside.sylvesterCombat : outside.annelotteCombat;
-        const isHostile = combat.mode === "hostile" || combat.mode === "burning";
-        const npcYaw = isHostile || combat.mode === "dead" ? combat.aimYaw : directionToYaw(th.facing);
-        const isThrowing = combat.mode === "passive" && (th.throwTimer < 0.25 || th.throwTimer > th.throwInterval - 0.35);
-        const baseStyle = idx === 0 ? {
-          coat: rgb(176, 88, 50),
-          trim: rgb(242, 248, 255),
-          pants: rgb(44, 54, 72),
-          skin: rgb(248, 208, 176),
-          hair: rgb(74, 44, 30),
-          hat: rgb(176, 88, 50)
-        } : {
-          coat: rgb(128, 64, 112),
-          trim: rgb(242, 248, 255),
-          pants: rgb(44, 54, 72),
-          skin: rgb(250, 210, 178),
-          hair: rgb(176, 104, 48),
-          hat: rgb(128, 64, 112)
-        };
-        const style = {
-          ...baseStyle,
-          equippedItem: isHostile ? "uzi" : "empty",
-          uziReloadTimer: combat.reloadTimer,
-          uziReloadDuration: NPC_UZI_RELOAD_SECONDS,
-          weaponVibrationTimer: combat.weaponVibrationTimer,
-          isCharred: combat.mode === "burning" || combat.charred,
-          elapsedTime: t,
-          deadFallProgress: combat.mode === "dead" ? Math.max(0.05, combat.deadFallProgress) : 0
-        };
-        addHumanoid3D(
-          opaque,
-          tx,
-          ty,
-          tz,
-          npcYaw,
-          isThrowing ? t * 2 : t,
-          isThrowing || combat.isMoving,
-          style,
-          false,
-          false,
-          translucent
-        );
-        maybeBurnNpc(idx === 0 ? "outside:Sylvester" : "outside:Annelotte", tx, ty, tz);
-        if (combat.mode === "hostile" && combat.hostileAlertTimer > 0 && Math.floor(combat.hostileAlertTimer * 10) % 2 === 0) {
-          addExclamationBadge3D(opaque, tx, ty + 21.5, tz);
-        }
-      });
-      for (const sb of state.snowballs) {
-        const sx = sb.x + sb.width * 0.5;
-        const sz = sb.y + sb.height * 0.5;
-        const groundY = getTerrainHeight(sx, sz, "level-outside");
-        translucent.addShadowDisc(sx, groundY, sz, 2.8, 2.8, 0.28);
-        opaque.addSphere(sx, groundY + 7.5, sz, 3.3, 3.3, 3.3, 10, 12, rgb(248, 252, 255), TexId.SNOW, 0.6);
-      }
-      const houseGroundY = getTerrainHeight(5 * TILE_SIZE, 9 * TILE_SIZE, "level-outside");
-      const chimTopY = houseGroundY + MAIN_HOUSE_ROOF_WALK_HEIGHT + 21;
-      const chimX = ROOF_CHIMNEY_BOUNDS.x + ROOF_CHIMNEY_BOUNDS.width * 0.5;
-      const chimZ = ROOF_CHIMNEY_BOUNDS.y + ROOF_CHIMNEY_BOUNDS.height * 0.5;
-      for (let i = 0; i < 5; i++) {
-        const phase = (t * 0.42 + i * 0.2) % 1;
-        const sx = chimX + Math.sin(t * 1.8 + i * 2) * 3.8 * phase;
-        const sz = chimZ - phase * 6;
-        const sy = chimTopY + phase * 24;
-        const r = 2.2 + phase * 3.6;
-        translucent.addSphere(sx, sy, sz, r, r * 0.85, r, 8, 10, rgb(228, 236, 248, (1 - phase) * 0.52), TexId.SOLID, 0);
-      }
-      const sparkX = DAMAGED_WIRE_HAZARD.x + DAMAGED_WIRE_HAZARD.width * 0.5;
-      const sparkZ = DAMAGED_WIRE_HAZARD.y + DAMAGED_WIRE_HAZARD.height * 0.5;
-      const sparkBaseY = getTerrainHeight(sparkX, sparkZ, "level-outside") + 1.5;
-      for (let i = 0; i < 4; i++) {
-        const ang = t * 15 + i * 1.6;
-        translucent.addOrientedBox(
-          sparkX + Math.cos(ang) * 2.2,
-          sparkBaseY + 1.2 + Math.abs(Math.sin(ang * 1.7)) * 2.8,
-          sparkZ + Math.sin(ang) * 2.2,
-          4.2,
-          0.55,
-          0.55,
-          ang,
-          0.6,
-          rgb(120, 238, 255, 0.95),
-          TexId.EMISSIVE_GLOW,
-          0.3
-        );
-      }
-      pointLights.push({
-        x: sparkX,
-        y: sparkBaseY + 3,
-        z: sparkZ,
-        r: 0.25,
-        g: 0.88,
-        b: 1,
-        radius: 58,
-        intensity: 0.95 + Math.sin(t * 24) * 0.4
-      });
-      pointLights.push({
-        x: 168,
-        y: houseGroundY + 18,
-        z: 170,
-        r: 1,
-        g: 0.72,
-        b: 0.34,
-        radius: 108,
-        intensity: 1.15
-      });
-      pointLights.push({
-        x: 216,
-        y: houseGroundY + 15,
-        z: 166,
-        r: 1,
-        g: 0.68,
-        b: 0.3,
-        radius: 85,
-        intensity: 0.9
-      });
-      pointLights.push({
-        x: 96,
-        y: houseGroundY + 12,
-        z: 164,
-        r: 1,
-        g: 0.74,
-        b: 0.36,
-        radius: 78,
-        intensity: 0.75
-      });
-      pointLights.push({
-        x: 240,
-        y: houseGroundY + 12,
-        z: 164,
-        r: 1,
-        g: 0.74,
-        b: 0.36,
-        radius: 78,
-        intensity: 0.75
-      });
-      pointLights.push({
-        x: 21 * TILE_SIZE,
-        y: getTerrainHeight(21 * TILE_SIZE, 9 * TILE_SIZE, "level-outside") + 12,
-        z: 9.2 * TILE_SIZE,
-        r: 1,
-        g: 0.7,
-        b: 0.32,
-        radius: 82,
-        intensity: 0.85
-      });
-      pointLights.push({
-        x: 27 * TILE_SIZE,
-        y: getTerrainHeight(27 * TILE_SIZE, 9 * TILE_SIZE, "level-outside") + 12,
-        z: 9.2 * TILE_SIZE,
-        r: 1,
-        g: 0.7,
-        b: 0.32,
-        radius: 82,
-        intensity: 0.85
-      });
-      pointLights.push({
-        x: 18.5 * TILE_SIZE - 26,
-        y: getTerrainHeight(18.5 * TILE_SIZE, 22 * TILE_SIZE, "level-outside") + 6,
-        z: 22 * TILE_SIZE,
-        r: 0.85,
-        g: 0.94,
-        b: 1,
-        radius: 68,
-        intensity: 0.78
-      });
-      for (let i = 0; i < 64; i++) {
-        const seedX = i * 73 % 180 - 90;
-        const seedZ = i * 47 % 180 - 90;
-        const speed = 11 + i % 4 * 2.5;
-        const fall = (t * speed + i * 9.3) % 52;
-        const fx = px + seedX + Math.sin(t * 1.4 + i) * 5.5;
-        const fz = pz + seedZ + Math.cos(t * 1.2 + i) * 5.5;
-        const fy = py + 44 - fall;
-        const r = 0.22 + i % 3 * 0.08;
-        translucent.addSphere(fx, fy, fz, r, r, r, 4, 5, rgb(235, 245, 255, 0.78), TexId.SOLID, 0);
-      }
+      populateOutsideDynamicScene(opaque, translucent, pointLights, state, px, py, pz, t);
     } else if (levelId === "level-basement") {
-      const basement = state.levels["level-basement"];
-      for (let i = 0; i < 5; i++) {
-        const flicker = Math.sin(t * 14 + i * 1.6) * 1.5;
-        const flameH = 5.4 + flicker;
-        const fzFlame = 11.4 * TILE_SIZE + i * 2.8;
-        translucent.addCone(
-          11 * TILE_SIZE - 0.8,
-          1.8,
-          fzFlame,
-          1.9,
-          flameH,
-          10,
-          rgb(245, 108, 22, 0.85),
-          TexId.SOLID,
-          0
-        );
-        translucent.addCone(
-          11 * TILE_SIZE - 0.6,
-          1.8,
-          fzFlame,
-          1.05,
-          flameH * 0.68,
-          8,
-          rgb(255, 212, 74, 0.95),
-          TexId.EMISSIVE_GLOW,
-          0
-        );
-      }
-      pointLights.push({
-        x: 10.5 * TILE_SIZE,
-        y: 9,
-        z: 12 * TILE_SIZE,
-        r: 1,
-        g: 0.58,
-        b: 0.2,
-        radius: 145,
-        intensity: 1.45 + Math.sin(t * 13) * 0.2
-      });
-      pointLights.push({
-        x: 9.5 * TILE_SIZE,
-        y: 25,
-        z: 9.5 * TILE_SIZE,
-        r: 1,
-        g: 0.76,
-        b: 0.42,
-        radius: 120,
-        intensity: 0.9
-      });
-      pointLights.push({
-        x: 9.5 * TILE_SIZE,
-        y: 25,
-        z: 16.5 * TILE_SIZE,
-        r: 1,
-        g: 0.76,
-        b: 0.42,
-        radius: 120,
-        intensity: 0.9
-      });
-      pointLights.push({
-        x: 16 * TILE_SIZE,
-        y: 25,
-        z: 16 * TILE_SIZE,
-        r: 1,
-        g: 0.76,
-        b: 0.42,
-        radius: 125,
-        intensity: 0.95
-      });
-      pointLights.push({
-        x: 16 * TILE_SIZE,
-        y: 25,
-        z: 8.5 * TILE_SIZE,
-        r: 0.85,
-        g: 0.92,
-        b: 1,
-        radius: 115,
-        intensity: 0.9
-      });
-      pointLights.push({
-        x: 20.5 * TILE_SIZE,
-        y: 25,
-        z: 9.5 * TILE_SIZE,
-        r: 1,
-        g: 0.84,
-        b: 0.55,
-        radius: 100,
-        intensity: 0.85
-      });
-      for (let i = 0; i < 36; i++) {
-        const mx = px + (i * 67 % 140 - 70) + Math.sin(t * 0.8 + i) * 3;
-        const mz = pz + (i * 53 % 140 - 70) + Math.cos(t * 0.7 + i) * 3;
-        const my = 2 + (t * 2.4 + i * 3.1) % 24;
-        translucent.addSphere(mx, my, mz, 0.14, 0.14, 0.14, 4, 4, rgb(255, 228, 152, 0.58), TexId.SOLID, 0);
-      }
-      const arjanX = basement.windowNpc.x + basement.windowNpc.width * 0.5;
-      const arjanZ = basement.windowNpc.y + basement.windowNpc.height * 0.5;
-      addHumanoid3D(
-        opaque,
-        arjanX,
-        0,
-        arjanZ,
-        basement.arjanCombat.aimYaw,
-        t,
-        basement.arjanCombat.isMoving,
-        {
-          coat: hexToColor4("#423933"),
-          trim: rgb(224, 220, 214),
-          pants: rgb(44, 52, 68),
-          skin: rgb(248, 206, 174),
-          hair: hexToColor4("#4e433c"),
-          equippedItem: "uzi",
-          uziReloadTimer: basement.arjanCombat.reloadTimer,
-          isCharred: basement.arjanCombat.mode === "burning" || basement.arjanCombat.charred,
-          weaponVibrationTimer: basement.arjanCombat.weaponVibrationTimer,
-          elapsedTime: t,
-          deadFallProgress: basement.arjanCombat.mode === "dead" ? Math.max(0.05, basement.arjanCombat.deadFallProgress) : 0
-        },
-        false,
-        false,
-        translucent
-      );
-      maybeBurnNpc("basement:Arjan", arjanX, 0, arjanZ);
-      if (basement.arjanCombat.mode === "hostile" && basement.arjanCombat.hostileAlertTimer > 0 && Math.floor(basement.arjanCombat.hostileAlertTimer * 10) % 2 === 0) {
-        addExclamationBadge3D(opaque, arjanX, 0, arjanZ);
-      }
-      const olexaX = basement.olexaNpc.x + basement.olexaNpc.width * 0.5;
-      const olexaZ = basement.olexaNpc.y + basement.olexaNpc.height * 0.5;
-      addHumanoid3D(
-        opaque,
-        olexaX,
-        0,
-        olexaZ,
-        basement.olexaCombat.aimYaw,
-        t,
-        basement.olexaCombat.isMoving,
-        {
-          coat: hexToColor4("#52446a"),
-          trim: rgb(232, 228, 240),
-          pants: rgb(44, 52, 68),
-          skin: rgb(248, 206, 174),
-          hair: hexToColor4("#342618"),
-          equippedItem: "uzi",
-          uziReloadTimer: basement.olexaCombat.reloadTimer,
-          isCharred: basement.olexaCombat.mode === "burning" || basement.olexaCombat.charred,
-          weaponVibrationTimer: basement.olexaCombat.weaponVibrationTimer,
-          elapsedTime: t,
-          deadFallProgress: basement.olexaCombat.mode === "dead" ? Math.max(0.05, basement.olexaCombat.deadFallProgress) : 0
-        },
-        false,
-        false,
-        translucent
-      );
-      maybeBurnNpc("basement:Olexa", olexaX, 0, olexaZ);
-      if (basement.olexaCombat.mode === "hostile" && basement.olexaCombat.hostileAlertTimer > 0 && Math.floor(basement.olexaCombat.hostileAlertTimer * 10) % 2 === 0) {
-        addExclamationBadge3D(opaque, olexaX, 0, olexaZ);
-      }
-      const isBathroomClosed = basement.doors.some(
-        (d) => d.id === "basement-bathroom-door" && d.hiddenRegions.length > 0
-      );
-      if (!isBathroomClosed) {
-        const tx = basement.toiletNpc.x + basement.toiletNpc.width * 0.5;
-        const tz = basement.toiletNpc.y + basement.toiletNpc.height * 0.5;
-        const isSittingOnToilet = basement.hanneloesCombat.mode === "passive" && basement.toiletNpc.x >= 21 * TILE_SIZE;
-        const baseY = isSittingOnToilet ? 2 : 0;
-        addHumanoid3D(
-          opaque,
-          tx,
-          baseY,
-          tz,
-          basement.hanneloesCombat.aimYaw,
-          t,
-          basement.hanneloesCombat.isMoving,
-          {
-            coat: hexToColor4("#2d7862"),
-            trim: rgb(238, 244, 242),
-            pants: rgb(52, 56, 74),
-            skin: rgb(250, 208, 176),
-            hair: hexToColor4("#8a4822"),
-            sitting: isSittingOnToilet,
-            equippedItem: isSittingOnToilet ? "empty" : "uzi",
-            uziReloadTimer: basement.hanneloesCombat.reloadTimer,
-            isCharred: basement.hanneloesCombat.mode === "burning" || basement.hanneloesCombat.charred,
-            weaponVibrationTimer: basement.hanneloesCombat.weaponVibrationTimer,
-            elapsedTime: t,
-            deadFallProgress: basement.hanneloesCombat.mode === "dead" ? Math.max(0.05, basement.hanneloesCombat.deadFallProgress) : 0
-          },
-          false,
-          false,
-          translucent
-        );
-        maybeBurnNpc("basement:Hanneloes", tx, baseY, tz);
-        if (basement.toiletCutscene?.active && Math.floor(basement.toiletCutscene.timer * 10) % 2 === 0 || basement.hanneloesCombat.mode === "hostile" && basement.hanneloesCombat.hostileAlertTimer > 0 && Math.floor(basement.hanneloesCombat.hostileAlertTimer * 10) % 2 === 0) {
-          addExclamationBadge3D(opaque, tx, baseY, tz);
-        }
-      }
-      addConeOfSight3D(translucent, basement.coneOfSight);
-      addConeOfSight3D(translucent, basement.olexaConeOfSight);
-      if (!isBathroomClosed) {
-        addConeOfSight3D(translucent, basement.hanneloesCone);
-      }
-      for (const door of basement.doors) {
-        if (state.destroyingDoors.some(
-          (d) => d.levelId === "level-basement" && d.doorId === door.id
-        )) {
-          continue;
-        }
-        addDoorAndFog3D(opaque, door);
-      }
-      for (const door of basement.openedDoors) {
-        addOpenedDoor3D(opaque, door);
-      }
-      if (basement.spaDoorClosed) {
-        const spaDestroying = state.destroyingDoors.some(
-          (d) => d.levelId === "level-basement" && d.doorId === "basement-hall-north-door"
-        );
-        if (!spaDestroying) {
-          addLockedDoubleDoor3D(opaque, 16 * TILE_SIZE, 12.5 * TILE_SIZE, TILE_SIZE);
-        }
-        if (!basement.spaFogCleared) {
-          opaque.addBox(
-            BASEMENT_SPA_HIDDEN_MASK.x + BASEMENT_SPA_HIDDEN_MASK.width * 0.5,
-            0.2,
-            BASEMENT_SPA_HIDDEN_MASK.y + BASEMENT_SPA_HIDDEN_MASK.height * 0.5,
-            BASEMENT_SPA_HIDDEN_MASK.width,
-            INDOOR_WALL_HEIGHT + 0.4,
-            BASEMENT_SPA_HIDDEN_MASK.height,
-            rgb(12, 14, 22),
-            TexId.SOLID,
-            0
-          );
-        }
-      }
-      const mineX = BASEMENT_MINE_BOUNDS.x + BASEMENT_MINE_BOUNDS.width * 0.5;
-      const mineZ = BASEMENT_MINE_BOUNDS.y + BASEMENT_MINE_BOUNDS.height * 0.5;
-      if (basement.mineState !== "exploded") {
-        translucent.addShadowDisc(mineX, 0, mineZ, 5, 5, 0.25);
-        opaque.addCylinder(mineX, 0, mineZ, 4.4, 4.7, 1.35, 12, rgb(66, 76, 56), TexId.SOLID, 0.55);
-        opaque.addCylinder(mineX, 1.35, mineZ, 2.7, 2.7, 0.5, 10, rgb(96, 104, 86), TexId.SOLID, 0.35);
-        const isBlinking = basement.mineState === "blinking";
-        const fuseProgress = isBlinking ? 1 - Math.max(0, Math.min(1, basement.mineTimer / BASEMENT_MINE_FUSE_SECONDS)) : 0;
-        const ledOn = isBlinking ? Math.sin(t * (12 + fuseProgress * 26)) > 0 : Math.sin(t * 3.5) > 0.4;
-        opaque.addSphere(
-          mineX,
-          2.15,
-          mineZ,
-          0.85,
-          0.75,
-          0.85,
-          8,
-          8,
-          ledOn ? rgb(255, 36, 36) : rgb(84, 18, 18),
-          TexId.SOLID,
-          0.2
-        );
-        if (isBlinking && ledOn && pointLights.length < 8) {
-          pointLights.push({
-            x: mineX,
-            y: 4,
-            z: mineZ,
-            r: 1,
-            g: 0.18,
-            b: 0.14,
-            radius: 65,
-            intensity: 0.95
-          });
-        }
-      }
-      if (basement.mineExplosionTimer > 0) {
-        const expAlpha = Math.max(0, Math.min(1, basement.mineExplosionTimer / 0.65));
-        const radius = 5 + (1 - expAlpha) * 18;
-        translucent.addSphere(
-          mineX,
-          radius * 0.45,
-          mineZ - 6,
-          radius,
-          radius * 0.85,
-          radius,
-          10,
-          12,
-          rgb(255, 138, 32, expAlpha * 0.85),
-          TexId.SOLID,
-          0
-        );
-        translucent.addSphere(
-          16 * TILE_SIZE,
-          10,
-          12.5 * TILE_SIZE,
-          radius * 0.72,
-          radius * 0.72,
-          radius * 0.72,
-          8,
-          10,
-          rgb(255, 224, 92, expAlpha * 0.9),
-          TexId.SOLID,
-          0
-        );
-      }
-      if (!basement.spaDoorClosed && !basement.flamethrowerPickedUp) {
-        const fx = BASEMENT_FLAMETHROWER_BOUNDS.x + BASEMENT_FLAMETHROWER_BOUNDS.width * 0.5;
-        const fz = BASEMENT_FLAMETHROWER_BOUNDS.y + BASEMENT_FLAMETHROWER_BOUNDS.height * 0.5;
-        const bobY = 3.2 + Math.sin(t * 3.4) * 0.85;
-        const spinYaw = t * 1.5;
-        const cSpin = Math.cos(spinYaw);
-        const sSpin = Math.sin(spinYaw);
-        translucent.addShadowDisc(fx, 0, fz, 5.5, 5.5, 0.28);
-        translucent.addTorus(
-          fx,
-          0.35,
-          fz,
-          4.8,
-          0.45,
-          14,
-          6,
-          "y",
-          rgb(255, 198, 56, 0.72),
-          TexId.SOLID,
-          0
-        );
-        addFlamethrowerGeometry3D(
-          opaque,
-          fx - cSpin * 3,
-          bobY,
-          fz - sSpin * 3,
-          cSpin,
-          0,
-          sSpin,
-          0,
-          1,
-          0,
-          -sSpin,
-          cSpin,
-          spinYaw,
-          0,
-          1.05
-        );
-      }
-      let woodFireLights = 0;
-      for (const tile of basement.stairsWoodTiles) {
-        if (tile.burned) continue;
-        const remaining = Math.max(0, STAIRS_WOOD_BURN_DURATION - tile.burnElapsed);
-        const burnRatio = tile.burning ? Math.max(0.18, remaining / STAIRS_WOOD_BURN_DURATION) : 1;
-        const logColor = tile.burning ? rgb(76, 44, 28) : rgb(138, 86, 46);
-        const barkColor = tile.burning ? rgb(52, 28, 18) : rgb(98, 58, 30);
-        const lx = tile.bounds.x + tile.bounds.width * 0.5;
-        const lz = tile.bounds.y + tile.bounds.height * 0.5;
-        const isVertical = tile.row >= 15 && tile.row <= 18;
-        const offX = isVertical ? 2.6 : 0;
-        const offZ = isVertical ? 0 : 2.6;
-        const longX = isVertical ? 4.4 * burnRatio : 12;
-        const longZ = isVertical ? 12 : 4.4 * burnRatio;
-        const crossX = isVertical ? 12 : 4.4 * burnRatio;
-        const crossZ = isVertical ? 4.4 * burnRatio : 12;
-        opaque.addBeveledBox(
-          lx - offX,
-          0,
-          lz - offZ,
-          longX,
-          3.8 * burnRatio,
-          longZ,
-          0.45,
-          logColor,
-          TexId.WOOD_GRAIN,
-          0.55
-        );
-        opaque.addBeveledBox(
-          lx + offX,
-          0,
-          lz + offZ,
-          longX,
-          3.8 * burnRatio,
-          longZ,
-          0.45,
-          barkColor,
-          TexId.WOOD_GRAIN,
-          0.55
-        );
-        opaque.addBeveledBox(
-          lx,
-          3.6 * burnRatio,
-          lz,
-          crossX,
-          3.8 * burnRatio,
-          crossZ,
-          0.45,
-          logColor,
-          TexId.WOOD_GRAIN,
-          0.55
-        );
-        opaque.addBeveledBox(
-          lx,
-          7.2 * burnRatio,
-          lz,
-          isVertical ? 8.8 : 4.2 * burnRatio,
-          3.4 * burnRatio,
-          isVertical ? 4.2 * burnRatio : 8.8,
-          0.45,
-          barkColor,
-          TexId.WOOD_GRAIN,
-          0.5
-        );
-        if (tile.burning) {
-          addBurningFireEffect3D(
-            translucent,
-            pointLights,
-            lx,
-            1.2,
-            lz,
-            t + (tile.col + tile.row) * 0.7,
-            1.05,
-            woodFireLights < 3 && pointLights.length < 8
-          );
-          woodFireLights++;
-        }
-      }
+      populateBasementDynamicScene(opaque, translucent, pointLights, state, px, pz, t);
     } else if (levelId === "level-upstairs") {
-      const upstairs = state.levels["level-upstairs"];
-      pointLights.push({
-        x: 3 * TILE_SIZE,
-        y: 18,
-        z: 15.5 * TILE_SIZE,
-        r: 1,
-        g: 0.82,
-        b: 0.38,
-        radius: 145,
-        intensity: 1.35 + Math.sin(t * 4) * 0.12
-      });
-      pointLights.push({
-        x: 5 * TILE_SIZE,
-        y: 25,
-        z: 7.5 * TILE_SIZE,
-        r: 1,
-        g: 0.78,
-        b: 0.44,
-        radius: 125,
-        intensity: 0.95
-      });
-      pointLights.push({
-        x: 11.5 * TILE_SIZE,
-        y: 25,
-        z: 7 * TILE_SIZE,
-        r: 0.95,
-        g: 0.86,
-        b: 0.62,
-        radius: 125,
-        intensity: 0.9
-      });
-      pointLights.push({
-        x: 11.5 * TILE_SIZE,
-        y: 16,
-        z: 4.5 * TILE_SIZE,
-        r: 0.55,
-        g: 0.74,
-        b: 1,
-        radius: 95,
-        intensity: 0.8
-      });
-      pointLights.push({
-        x: 12 * TILE_SIZE,
-        y: 25,
-        z: 18 * TILE_SIZE,
-        r: 1,
-        g: 0.78,
-        b: 0.44,
-        radius: 115,
-        intensity: 0.88
-      });
-      pointLights.push({
-        x: 25 * TILE_SIZE,
-        y: 25,
-        z: 7 * TILE_SIZE,
-        r: 1,
-        g: 0.78,
-        b: 0.46,
-        radius: 115,
-        intensity: 0.88
-      });
-      pointLights.push({
-        x: 22 * TILE_SIZE,
-        y: 25,
-        z: 16.5 * TILE_SIZE,
-        r: 1,
-        g: 0.78,
-        b: 0.46,
-        radius: 115,
-        intensity: 0.88
-      });
-      for (let i = 0; i < 36; i++) {
-        const mx = px + (i * 67 % 140 - 70) + Math.sin(t * 0.8 + i) * 3;
-        const mz = pz + (i * 53 % 140 - 70) + Math.cos(t * 0.7 + i) * 3;
-        const my = 2 + (t * 2.4 + i * 3.1) % 24;
-        translucent.addSphere(mx, my, mz, 0.14, 0.14, 0.14, 4, 4, rgb(255, 228, 152, 0.58), TexId.SOLID, 0);
-      }
-      addCat3D(opaque, translucent, upstairs.cat, t);
-      if (upstairs.rosannaCutscene?.active) {
-        const cs = upstairs.rosannaCutscene;
-        addHumanoid3D(
-          opaque,
-          cs.santaX + 8,
-          cs.santaZ,
-          cs.santaY + 8,
-          cs.facingAngle,
-          cs.walkTimer,
-          cs.phase === "jumping",
-          {
-            coat: rgb(216, 34, 42),
-            trim: rgb(248, 250, 255),
-            pants: rgb(186, 28, 36),
-            skin: rgb(250, 208, 176),
-            hair: rgb(250, 252, 255),
-            hat: rgb(220, 36, 42),
-            hasBeard: true,
-            holdingBazooka: true
-          },
-          true,
-          false,
-          translucent
-        );
-        if (cs.phase === "rising" && Math.floor(cs.elapsed * 10) % 2 === 0) {
-          addExclamationBadge3D(opaque, px, py, pz);
-        }
-      }
-      const isShowerDoorOpen = !upstairs.doors.some(
-        (d) => d.id === "upstairs-shower-door" && d.hiddenRegions.length > 0
-      );
-      const isTableRoomDoorOpen = !upstairs.doors.some(
-        (d) => d.id === "upstairs-table-room-door" && d.hiddenRegions.length > 0
-      );
-      const isBedroomDoorOpen = !upstairs.doors.some(
-        (d) => d.id === "upstairs-bedroom-door" && d.hiddenRegions.length > 0
-      );
-      const isOfficeDoorOpen = !upstairs.doors.some(
-        (d) => d.id === "upstairs-office-door" && d.hiddenRegions.length > 0
-      );
-      if (isShowerDoorOpen && !state.player.hasBodyArmor && !state.player.states.get(BODY_ARMOR_TAKEN_KEY)) {
-        const ar = UPSTAIRS_BODY_ARMOR_BOUNDS;
-        addBodyArmor3D(opaque, translucent, ar.x + ar.width * 0.5, ar.y + ar.height * 0.5, t);
-      }
-      if (isBedroomDoorOpen && !state.player.states.get(DIANA_PRESENT_TAKEN_KEY)) {
-        const pr = UPSTAIRS_DIANA_PRESENT_BOUNDS;
-        const gx = pr.x + pr.width * 0.5;
-        const gz = pr.y + pr.height * 0.5;
-        translucent.addShadowDisc(gx, 0, gz, 5.5, 5.5, 0.3);
-        opaque.addBeveledBox(gx, 0, gz, 8, 7, 8, 0.5, rgb(214, 40, 40), TexId.GIFT_WRAP, 0.7);
-        opaque.addTorus(gx, 7.4, gz, 1.8, 0.55, 10, 6, "x", rgb(255, 209, 102), TexId.SOLID, 0.4);
-        opaque.addTorus(gx, 7.4, gz, 1.8, 0.55, 10, 6, "z", rgb(255, 209, 102), TexId.SOLID, 0.4);
-      }
-      if (isOfficeDoorOpen && !state.player.states.get(SIMON_PRESENT_TAKEN_KEY)) {
-        const pr = UPSTAIRS_SIMON_PRESENT_BOUNDS;
-        const gx = pr.x + pr.width * 0.5;
-        const gz = pr.y + pr.height * 0.5;
-        translucent.addShadowDisc(gx, 0, gz, 5.5, 5.5, 0.3);
-        opaque.addBeveledBox(gx, 0, gz, 8, 7, 8, 0.5, rgb(42, 117, 211), TexId.GIFT_WRAP, 0.7);
-        opaque.addTorus(gx, 7.4, gz, 1.8, 0.55, 10, 6, "x", rgb(255, 238, 84), TexId.SOLID, 0.4);
-        opaque.addTorus(gx, 7.4, gz, 1.8, 0.55, 10, 6, "z", rgb(255, 238, 84), TexId.SOLID, 0.4);
-      }
-      if (isOfficeDoorOpen && !state.player.states.get(C4_TAKEN_STATE_KEY)) {
-        const c4Cx = UPSTAIRS_C4_BOUNDS.x + UPSTAIRS_C4_BOUNDS.width * 0.5;
-        const c4Cz = UPSTAIRS_C4_BOUNDS.y + UPSTAIRS_C4_BOUNDS.height * 0.5;
-        addC4Explosive3D(opaque, translucent, c4Cx, c4Cz, t, false);
-      }
-      if (state.player.states.get(C4_PLACED_STATE_KEY)) {
-        addC4Explosive3D(opaque, translucent, 3.1 * TILE_SIZE, 15.6 * TILE_SIZE, t, true);
-      }
-      addHumanoid3D(
-        opaque,
-        upstairs.albinX + 6,
-        0,
-        upstairs.albinY + 6,
-        upstairs.albinCombat.aimYaw,
-        t,
-        upstairs.albinCombat.mode === "passive" || upstairs.albinCombat.isMoving,
-        {
-          coat: hexToColor4("#285890"),
-          trim: rgb(236, 240, 248),
-          pants: rgb(42, 48, 62),
-          skin: rgb(248, 206, 174),
-          hair: hexToColor4("#7a421c"),
-          equippedItem: "uzi",
-          uziReloadTimer: upstairs.albinCombat.reloadTimer,
-          isCharred: upstairs.albinCombat.mode === "burning" || upstairs.albinCombat.charred,
-          weaponVibrationTimer: upstairs.albinCombat.weaponVibrationTimer,
-          elapsedTime: t,
-          deadFallProgress: upstairs.albinCombat.mode === "dead" ? Math.max(0.05, upstairs.albinCombat.deadFallProgress) : 0
-        },
-        false,
-        false,
-        translucent
-      );
-      maybeBurnNpc("upstairs:Albin", UPSTAIRS_ALBIN_X + 6, 0, upstairs.albinY + 6);
-      if (upstairs.albinCombat.mode === "hostile" && upstairs.albinCombat.hostileAlertTimer > 0 && Math.floor(upstairs.albinCombat.hostileAlertTimer * 10) % 2 === 0) {
-        addExclamationBadge3D(opaque, upstairs.albinX + 6, 0, upstairs.albinY + 6);
-      }
-      const isDianaDistracted = Boolean(state.player.states.get(DIANA_DISTRACTED_KEY)) && upstairs.dianaCombat.mode === "passive";
-      const dianaX = upstairs.dianaNpc.x + upstairs.dianaNpc.width * 0.5;
-      const dianaZ = upstairs.dianaNpc.y + upstairs.dianaNpc.height * 0.5;
-      addHumanoid3D(
-        opaque,
-        dianaX,
-        0,
-        dianaZ,
-        upstairs.dianaCombat.aimYaw,
-        t,
-        upstairs.dianaCombat.isMoving,
-        {
-          coat: hexToColor4("#3a6288"),
-          trim: rgb(238, 242, 248),
-          pants: rgb(44, 52, 68),
-          skin: rgb(250, 208, 176),
-          hair: hexToColor4("#2a1a14"),
-          sitting: isDianaDistracted,
-          hasPresentInLap: isDianaDistracted,
-          equippedItem: "uzi",
-          uziReloadTimer: upstairs.dianaCombat.reloadTimer,
-          isCharred: upstairs.dianaCombat.mode === "burning" || upstairs.dianaCombat.charred,
-          weaponVibrationTimer: upstairs.dianaCombat.weaponVibrationTimer,
-          elapsedTime: t,
-          deadFallProgress: upstairs.dianaCombat.mode === "dead" ? Math.max(0.05, upstairs.dianaCombat.deadFallProgress) : 0
-        },
-        false,
-        false,
-        translucent
-      );
-      maybeBurnNpc("upstairs:Diana", dianaX, 0, dianaZ);
-      if (upstairs.dianaCombat.mode === "hostile" && upstairs.dianaCombat.hostileAlertTimer > 0 && Math.floor(upstairs.dianaCombat.hostileAlertTimer * 10) % 2 === 0) {
-        addExclamationBadge3D(opaque, dianaX, 0, dianaZ);
-      }
-      const isSimonDistracted = Boolean(state.player.states.get(SIMON_DISTRACTED_KEY)) && upstairs.simonCombat.mode === "passive";
-      const simonX = upstairs.simonNpc.x + upstairs.simonNpc.width * 0.5;
-      const simonZ = upstairs.simonNpc.y + upstairs.simonNpc.height * 0.5;
-      addHumanoid3D(
-        opaque,
-        simonX,
-        0,
-        simonZ,
-        upstairs.simonCombat.aimYaw,
-        t,
-        upstairs.simonCombat.isMoving,
-        {
-          coat: hexToColor4("#647038"),
-          trim: rgb(238, 242, 232),
-          pants: rgb(44, 52, 68),
-          skin: rgb(248, 204, 172),
-          hair: hexToColor4("#583822"),
-          sitting: isSimonDistracted,
-          hasPresentInLap: isSimonDistracted,
-          equippedItem: "uzi",
-          uziReloadTimer: upstairs.simonCombat.reloadTimer,
-          isCharred: upstairs.simonCombat.mode === "burning" || upstairs.simonCombat.charred,
-          weaponVibrationTimer: upstairs.simonCombat.weaponVibrationTimer,
-          elapsedTime: t,
-          deadFallProgress: upstairs.simonCombat.mode === "dead" ? Math.max(0.05, upstairs.simonCombat.deadFallProgress) : 0
-        },
-        false,
-        false,
-        translucent
-      );
-      maybeBurnNpc("upstairs:Simon", simonX, 0, simonZ);
-      if (upstairs.simonCombat.mode === "hostile" && upstairs.simonCombat.hostileAlertTimer > 0 && Math.floor(upstairs.simonCombat.hostileAlertTimer * 10) % 2 === 0) {
-        addExclamationBadge3D(opaque, simonX, 0, simonZ);
-      }
-      if (isTableRoomDoorOpen) {
-        const henrikX = upstairs.henrikNpc.x + upstairs.henrikNpc.width * 0.5;
-        const henrikZ = upstairs.henrikNpc.y + upstairs.henrikNpc.height * 0.5;
-        addHumanoid3D(
-          opaque,
-          henrikX,
-          0,
-          henrikZ,
-          upstairs.henrikCombat.aimYaw,
-          t,
-          upstairs.henrikCombat.isMoving,
-          {
-            coat: hexToColor4("#324a78"),
-            trim: rgb(236, 240, 248),
-            pants: rgb(42, 48, 62),
-            skin: rgb(248, 206, 174),
-            hair: hexToColor4("#6e4624"),
-            equippedItem: "flamethrower",
-            isCharred: upstairs.henrikCombat.mode === "burning" || upstairs.henrikCombat.charred,
-            weaponVibrationTimer: upstairs.henrikCombat.weaponVibrationTimer,
-            elapsedTime: t,
-            deadFallProgress: upstairs.henrikCombat.mode === "dead" ? Math.max(0.05, upstairs.henrikCombat.deadFallProgress) : 0
-          },
-          false,
-          false,
-          translucent
-        );
-        maybeBurnNpc("upstairs:Henrik", henrikX, 0, henrikZ);
-        if (upstairs.henrikCombat.mode === "hostile" && upstairs.henrikCombat.hostileAlertTimer > 0 && Math.floor(upstairs.henrikCombat.hostileAlertTimer * 10) % 2 === 0) {
-          addExclamationBadge3D(opaque, henrikX, 0, henrikZ);
-        }
-        const tanjaX = upstairs.tanjaNpc.x + upstairs.tanjaNpc.width * 0.5;
-        const tanjaZ = upstairs.tanjaNpc.y + upstairs.tanjaNpc.height * 0.5;
-        addHumanoid3D(
-          opaque,
-          tanjaX,
-          0,
-          tanjaZ,
-          upstairs.tanjaCombat.aimYaw,
-          t,
-          upstairs.tanjaCombat.isMoving,
-          {
-            coat: hexToColor4("#783858"),
-            trim: rgb(246, 236, 242),
-            pants: rgb(44, 50, 64),
-            skin: rgb(250, 208, 176),
-            hair: hexToColor4("#743c20"),
-            equippedItem: "flamethrower",
-            isCharred: upstairs.tanjaCombat.mode === "burning" || upstairs.tanjaCombat.charred,
-            weaponVibrationTimer: upstairs.tanjaCombat.weaponVibrationTimer,
-            elapsedTime: t,
-            deadFallProgress: upstairs.tanjaCombat.mode === "dead" ? Math.max(0.05, upstairs.tanjaCombat.deadFallProgress) : 0
-          },
-          false,
-          false,
-          translucent
-        );
-        maybeBurnNpc("upstairs:Tanja", tanjaX, 0, tanjaZ);
-        if (upstairs.tanjaCombat.mode === "hostile" && upstairs.tanjaCombat.hostileAlertTimer > 0 && Math.floor(upstairs.tanjaCombat.hostileAlertTimer * 10) % 2 === 0) {
-          addExclamationBadge3D(opaque, tanjaX, 0, tanjaZ);
-        }
-      }
-      if (isBedroomDoorOpen) {
-        const amX = upstairs.anneMarieNpc.x + upstairs.anneMarieNpc.width * 0.5;
-        const amZ = upstairs.anneMarieNpc.y + upstairs.anneMarieNpc.height * 0.5;
-        addHumanoid3D(
-          opaque,
-          amX,
-          0,
-          amZ,
-          upstairs.anneMarieCombat.aimYaw,
-          t,
-          upstairs.anneMarieCombat.isMoving,
-          {
-            coat: hexToColor4("#428860"),
-            trim: rgb(238, 246, 240),
-            pants: rgb(46, 52, 66),
-            skin: rgb(250, 212, 182),
-            hair: hexToColor4("#c88642"),
-            equippedItem: "katana",
-            wildKatanaSwing: upstairs.anneMarieCombat.mode === "hostile" && upstairs.anneMarieCombat.hostileAlertTimer <= 0 || upstairs.anneMarieCombat.mode === "burning",
-            isCharred: upstairs.anneMarieCombat.mode === "burning" || upstairs.anneMarieCombat.charred,
-            elapsedTime: t,
-            deadFallProgress: upstairs.anneMarieCombat.mode === "dead" ? Math.max(0.05, upstairs.anneMarieCombat.deadFallProgress) : 0
-          },
-          false,
-          false,
-          translucent
-        );
-        maybeBurnNpc("upstairs:Anne-Marie", amX, 0, amZ);
-        if (upstairs.anneMarieCombat.mode === "hostile" && upstairs.anneMarieCombat.hostileAlertTimer > 0 && Math.floor(upstairs.anneMarieCombat.hostileAlertTimer * 10) % 2 === 0) {
-          addExclamationBadge3D(opaque, amX, 0, amZ);
-        }
-      }
-      if (upstairs.rosannaSpawned) {
-        const rx = upstairs.rosannaNpc.x + upstairs.rosannaNpc.width * 0.5;
-        const rz = upstairs.rosannaNpc.y + upstairs.rosannaNpc.height * 0.5;
-        addHumanoid3D(
-          opaque,
-          rx,
-          0,
-          rz,
-          upstairs.rosannaCombat.aimYaw,
-          t,
-          upstairs.rosannaCombat.isMoving,
-          {
-            coat: rgb(216, 34, 42),
-            trim: rgb(248, 250, 255),
-            pants: rgb(186, 28, 36),
-            skin: rgb(250, 208, 176),
-            hair: rgb(250, 252, 255),
-            hat: rgb(220, 36, 42),
-            hasBeard: true,
-            holdingBazooka: true,
-            isCharred: upstairs.rosannaCombat.mode === "burning" || upstairs.rosannaCombat.charred,
-            weaponVibrationTimer: upstairs.rosannaCombat.weaponVibrationTimer,
-            elapsedTime: t,
-            deadFallProgress: upstairs.rosannaCombat.mode === "dead" ? Math.max(0.05, upstairs.rosannaCombat.deadFallProgress) : 0
-          },
-          true,
-          false,
-          translucent
-        );
-        maybeBurnNpc("upstairs:Rosanna", rx, 0, rz);
-        if (upstairs.rosannaCombat.mode === "hostile" && upstairs.rosannaCombat.hostileAlertTimer > 0 && Math.floor(upstairs.rosannaCombat.hostileAlertTimer * 10) % 2 === 0) {
-          addExclamationBadge3D(opaque, rx, 0, rz);
-        }
-      }
-      addConeOfSight3D(translucent, upstairs.albinCone);
-      addConeOfSight3D(translucent, upstairs.dianaCone);
-      addConeOfSight3D(translucent, upstairs.simonCone);
-      if (isTableRoomDoorOpen) {
-        addConeOfSight3D(translucent, upstairs.henrikCone);
-        addConeOfSight3D(translucent, upstairs.tanjaCone);
-      }
-      if (isBedroomDoorOpen) {
-        addConeOfSight3D(translucent, upstairs.anneMarieCone);
-      }
-      if (upstairs.rosannaSpawned) {
-        addConeOfSight3D(translucent, upstairs.rosannaCone);
-      }
-      for (const door of upstairs.doors) {
-        if (state.destroyingDoors.some(
-          (d) => d.levelId === "level-upstairs" && d.doorId === door.id
-        )) {
-          continue;
-        }
-        addDoorAndFog3D(opaque, door);
-      }
-      for (const door of upstairs.openedDoors) {
-        addOpenedDoor3D(opaque, door);
-      }
+      populateUpstairsDynamicScene(opaque, translucent, pointLights, state, px, py, pz, t);
     } else if (levelId === "level-people") {
-      const peopleLevel = state.levels["level-people"];
-      for (const npc of peopleLevel.npcs) {
-        const nx = npc.bounds.x + npc.bounds.width * 0.5;
-        const nz = npc.bounds.y + npc.bounds.height * 0.5;
-        addHumanoid3D(
-          opaque,
-          nx,
-          0,
-          nz,
-          directionToYaw(npc.facing),
-          t,
-          false,
-          {
-            coat: hexToColor4(npc.shirtColor),
-            trim: rgb(242, 244, 248),
-            pants: rgb(44, 52, 68),
-            skin: rgb(248, 206, 174),
-            hair: hexToColor4(npc.hairColor),
-            holdingClub: npc.name === "Alex",
-            holdingBook: npc.name === "Anne-Marie"
-          },
-          false,
-          false,
-          translucent
-        );
-        maybeBurnNpc(`people:${npc.name}`, nx, 0, nz);
-      }
+      populatePeopleDynamicScene(opaque, translucent, pointLights, state, t);
     }
-    for (const drop of state.droppedUzis) {
-      if (drop.levelId !== levelId) continue;
-      const fade = typeof drop.maxAge === "number" ? Math.max(0, Math.min(1, 1 - (drop.age ?? 0) / drop.maxAge)) : 1;
-      if (fade <= 0.01) continue;
-      const cDrop = Math.cos(drop.yaw);
-      const sDrop = Math.sin(drop.yaw);
-      translucent.addShadowDisc(drop.x, drop.z, drop.y, 3.2, 3.2, 0.28 * fade);
-      addUziGeometry3D(
-        fade < 0.99 ? translucent : opaque,
-        drop.x - cDrop * 1.4,
-        drop.z + 2.2,
-        drop.y - sDrop * 1.4,
-        cDrop,
-        0,
-        sDrop,
-        0,
-        1,
-        0,
-        drop.yaw,
-        0,
-        0.95,
-        fade
-      );
-    }
-    for (const drop of state.droppedFlamethrowers) {
-      if (drop.levelId !== levelId) continue;
-      const bobY = drop.z + 2.8 + Math.sin(t * 3.4) * 0.65;
-      const spinYaw = drop.yaw + t * 1.4;
-      const cSpin = Math.cos(spinYaw);
-      const sSpin = Math.sin(spinYaw);
-      translucent.addShadowDisc(drop.x, drop.z, drop.y, 5.2, 5.2, 0.28);
-      translucent.addTorus(
-        drop.x,
-        drop.z + 0.35,
-        drop.y,
-        4.8,
-        0.45,
-        14,
-        6,
-        "y",
-        rgb(255, 168, 48, 0.78),
-        TexId.SOLID,
-        0
-      );
-      addFlamethrowerGeometry3D(
-        opaque,
-        drop.x - cSpin * 2.8,
-        bobY,
-        drop.y - sSpin * 2.8,
-        cSpin,
-        0,
-        sSpin,
-        0,
-        1,
-        0,
-        -sSpin,
-        cSpin,
-        spinYaw,
-        0,
-        0.95
-      );
-    }
-    for (const drop of state.droppedKatanas) {
-      if (drop.levelId !== levelId) continue;
-      const cDrop = Math.cos(drop.yaw);
-      const sDrop = Math.sin(drop.yaw);
-      translucent.addShadowDisc(drop.x, drop.z, drop.y, 4.5, 4.5, 0.28);
-      translucent.addTorus(
-        drop.x,
-        drop.z + 0.3,
-        drop.y,
-        5.2,
-        0.45,
-        14,
-        6,
-        "y",
-        rgb(245, 206, 72, 0.78),
-        TexId.SOLID,
-        0
-      );
-      addKatanaGeometry3D(
-        opaque,
-        drop.x - cDrop * 4.5,
-        drop.z + 1.8,
-        drop.y - sDrop * 4.5,
-        cDrop,
-        0,
-        sDrop,
-        0,
-        1,
-        0,
-        drop.yaw,
-        0,
-        0.9
-      );
-    }
-    for (const drop of state.droppedBazookas) {
-      if (drop.levelId !== levelId) continue;
-      const bobY = drop.z + 3 + Math.sin(t * 3.4) * 0.65;
-      const spinYaw = drop.yaw + t * 1.4;
-      const cSpin = Math.cos(spinYaw);
-      const sSpin = Math.sin(spinYaw);
-      translucent.addShadowDisc(drop.x, drop.z, drop.y, 5.4, 5.4, 0.28);
-      translucent.addTorus(
-        drop.x,
-        drop.z + 0.35,
-        drop.y,
-        5.2,
-        0.45,
-        14,
-        6,
-        "y",
-        rgb(245, 206, 72, 0.82),
-        TexId.SOLID,
-        0
-      );
-      addBazookaGeometry3D(
-        opaque,
-        drop.x,
-        bobY,
-        drop.y,
-        cSpin,
-        sSpin,
-        0,
-        0,
-        spinYaw,
-        0.92
-      );
-    }
+    addDroppedWeapons3D(opaque, translucent, state, levelId, t);
     for (const wall of state.destroyingWalls) {
       if (wall.levelId !== levelId) continue;
       const p = Math.max(0, Math.min(1, wall.elapsed / Math.max(0.01, wall.duration)));
@@ -14757,294 +14989,9 @@
       if (medkit.id === "basement-spa-medkit" && state.levels["level-basement"].spaDoorClosed && !state.levels["level-basement"].spaFogCleared) {
         continue;
       }
-      const bobY = medkit.z + 1.4 + Math.sin(t * 3.2) * 0.45;
-      translucent.addShadowDisc(medkit.x, medkit.z, medkit.y, 4.8, 4.8, 0.25);
-      translucent.addTorus(
-        medkit.x,
-        medkit.z + 0.3,
-        medkit.y,
-        5.8,
-        0.55,
-        16,
-        6,
-        "y",
-        rgb(44, 224, 96, 0.82),
-        TexId.SOLID,
-        0
-      );
-      opaque.addBeveledBox(
-        medkit.x,
-        bobY,
-        medkit.y,
-        7,
-        4.4,
-        5.2,
-        0.45,
-        rgb(248, 250, 255),
-        TexId.SOLID,
-        0.55
-      );
-      opaque.addBox(
-        medkit.x,
-        bobY + 4.35,
-        medkit.y,
-        3.8,
-        0.35,
-        1.2,
-        rgb(228, 32, 42),
-        TexId.SOLID,
-        0.2
-      );
-      opaque.addBox(
-        medkit.x,
-        bobY + 4.35,
-        medkit.y,
-        1.2,
-        0.35,
-        3.4,
-        rgb(228, 32, 42),
-        TexId.SOLID,
-        0.2
-      );
-      opaque.addBox(
-        medkit.x,
-        bobY + 1.65,
-        medkit.y,
-        3.2,
-        1.1,
-        5.45,
-        rgb(228, 32, 42),
-        TexId.SOLID,
-        0.2
-      );
-      opaque.addBox(
-        medkit.x,
-        bobY + 0.8,
-        medkit.y,
-        1.1,
-        2.8,
-        5.45,
-        rgb(228, 32, 42),
-        TexId.SOLID,
-        0.2
-      );
+      addMedkit3D(opaque, translucent, medkit.x, medkit.y, medkit.z, t);
     }
-    for (const hole of state.bulletHoles) {
-      if (hole.levelId !== levelId) continue;
-      opaque.addBox(
-        hole.x,
-        hole.z - 0.8,
-        hole.y,
-        1.6,
-        1.6,
-        1.6,
-        rgb(12, 12, 16),
-        TexId.SOLID,
-        0
-      );
-    }
-    for (const pool of state.bloodPools) {
-      if (pool.levelId !== levelId) continue;
-      const fade = Math.max(0, Math.min(1, (pool.maxAge - pool.age) * 0.6));
-      translucent.addCylinder(
-        pool.x,
-        pool.z + 0.08,
-        pool.y,
-        3.8,
-        3.8,
-        0.18,
-        12,
-        rgb(148, 12, 18, 0.88 * fade),
-        TexId.SOLID,
-        0
-      );
-    }
-    for (const bp of state.bloodParticles) {
-      if (bp.levelId !== levelId) continue;
-      opaque.addSphere(
-        bp.x,
-        bp.z,
-        bp.y,
-        0.95,
-        0.95,
-        0.95,
-        6,
-        6,
-        rgb(176, 14, 22),
-        TexId.SOLID,
-        0.15
-      );
-    }
-    for (const exp of state.explosions) {
-      if (exp.levelId !== levelId || exp.timer <= 0) continue;
-      const expAlpha = Math.max(0, Math.min(1, exp.timer / Math.max(0.01, exp.maxTimer)));
-      const radius = 5 + (1 - expAlpha) * 18;
-      translucent.addSphere(
-        exp.x,
-        exp.z + radius * 0.45,
-        exp.y,
-        radius,
-        radius * 0.85,
-        radius,
-        10,
-        12,
-        rgb(255, 138, 32, expAlpha * 0.85),
-        TexId.EMISSIVE_GLOW,
-        0
-      );
-      translucent.addSphere(
-        exp.x,
-        exp.z + 10,
-        exp.y,
-        radius * 0.72,
-        radius * 0.72,
-        radius * 0.72,
-        8,
-        10,
-        rgb(255, 224, 92, expAlpha * 0.9),
-        TexId.EMISSIVE_GLOW,
-        0
-      );
-      if (pointLights.length < 8) {
-        pointLights.unshift({
-          x: exp.x,
-          y: exp.z + 8,
-          z: exp.y,
-          r: 1,
-          g: 0.56,
-          b: 0.18,
-          radius: 130,
-          intensity: 1.8 * expAlpha
-        });
-      }
-    }
-    for (const proj of state.projectiles) {
-      if (proj.kind === "rocket") {
-        const fx = Math.cos(proj.yaw);
-        const fy = Math.sin(proj.yaw);
-        opaque.addOrientedBox(
-          proj.x,
-          proj.z,
-          proj.y,
-          5.8,
-          1.7,
-          1.7,
-          proj.yaw,
-          0,
-          rgb(88, 108, 72),
-          TexId.SOLID,
-          0.4
-        );
-        opaque.addSphere(
-          proj.x + fx * 3.1,
-          proj.z,
-          proj.y + fy * 3.1,
-          1.15,
-          1.05,
-          1.05,
-          6,
-          8,
-          rgb(224, 48, 38),
-          TexId.SOLID,
-          0.25
-        );
-        opaque.addOrientedBox(
-          proj.x - fx * 2.5,
-          proj.z,
-          proj.y - fy * 2.5,
-          1.4,
-          2.7,
-          2.7,
-          proj.yaw,
-          0,
-          rgb(36, 40, 48),
-          TexId.SOLID,
-          0.25
-        );
-        const flamePulse = 1 + Math.sin(t * 32) * 0.2;
-        translucent.addSphere(
-          proj.x - fx * 4,
-          proj.z,
-          proj.y - fy * 4,
-          2.2 * flamePulse,
-          1.8 * flamePulse,
-          1.8 * flamePulse,
-          6,
-          8,
-          rgb(255, 144, 36, 0.9),
-          TexId.EMISSIVE_GLOW,
-          0
-        );
-        if (pointLights.length < 8) {
-          pointLights.unshift({
-            x: proj.x,
-            y: proj.z + 2,
-            z: proj.y,
-            r: 1,
-            g: 0.48,
-            b: 0.14,
-            radius: 75,
-            intensity: 1.25
-          });
-        }
-      } else if (proj.kind === "fireball") {
-        const pulse = 1 + Math.sin(t * 28 + proj.x * 0.2) * 0.16;
-        translucent.addSphere(
-          proj.x,
-          proj.z,
-          proj.y,
-          3.1 * pulse,
-          3.1 * pulse,
-          3.1 * pulse,
-          8,
-          10,
-          rgb(255, 118, 22, 0.88),
-          TexId.EMISSIVE_GLOW,
-          0
-        );
-        opaque.addSphere(
-          proj.x,
-          proj.z,
-          proj.y,
-          1.65 * pulse,
-          1.65 * pulse,
-          1.65 * pulse,
-          6,
-          8,
-          rgb(255, 234, 84),
-          TexId.EMISSIVE_GLOW,
-          0
-        );
-        if (pointLights.length < 8) {
-          pointLights.unshift({
-            x: proj.x,
-            y: proj.z + 2,
-            z: proj.y,
-            r: 1,
-            g: 0.52,
-            b: 0.14,
-            radius: 75,
-            intensity: 1.15
-          });
-        }
-      } else {
-        const speedXY = Math.hypot(proj.vx, proj.vy);
-        const pitch = speedXY > 1e-4 ? Math.atan2(proj.vz ?? 0, speedXY) : 0;
-        opaque.addOrientedBox(
-          proj.x,
-          proj.z,
-          proj.y,
-          3.2,
-          0.8,
-          0.8,
-          proj.yaw,
-          pitch,
-          rgb(255, 224, 96),
-          TexId.SOLID,
-          0.35
-        );
-      }
-    }
+    addProjectilesAndCombatFx3D(opaque, translucent, pointLights, state, levelId, t);
     if (state.debugMode) {
       translucent.addBox(
         state.player.x + state.player.width * 0.5,
@@ -15079,6 +15026,29 @@
       translucent: translucent.build(),
       pointLights
     };
+  }
+
+  // src/rendering/models3d.ts
+  var staticMeshCache = /* @__PURE__ */ new Map();
+  function getStaticLevelMesh(levelId, map, state) {
+    const version = state?.mapVersion ?? 0;
+    const cached = staticMeshCache.get(levelId);
+    if (cached && cached.version === version && cached.map === map) {
+      return cached.mesh;
+    }
+    let builder;
+    if (levelId === "level-outside") {
+      builder = buildOutsideStaticMesh(map);
+    } else if (levelId === "level-basement") {
+      builder = buildBasementStaticMesh(map, state);
+    } else if (levelId === "level-upstairs") {
+      builder = buildUpstairsStaticMesh(map, state);
+    } else {
+      builder = buildPeopleStaticMesh(map);
+    }
+    const mesh = builder.build();
+    staticMeshCache.set(levelId, { version, map, mesh });
+    return mesh;
   }
 
   // src/rendering/renderer.ts
