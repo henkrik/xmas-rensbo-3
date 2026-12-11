@@ -266,57 +266,12 @@ function addContouredToilet(mb: MeshBuilder, bowlX: number, tankX: number, cz: n
   );
 }
 
-function addShowerEnclosure(mb: MeshBuilder, cx: number, cz: number, w: number, d: number): void {
-  const ol = 0.22;
-  const h = 23.5;
-
-  // Tiled shower curb & floor pan (outlineScale = 0)
-  mb.addBox(cx, 0, cz, w, 1.1, d, TILE_LIGHT, TexId.BATHROOM_TILE, 0);
-  mb.addBox(cx, 1.1, cz, w - 1.8, 0.2, d - 1.8, rgb(198, 212, 222), TexId.BATHROOM_TILE, 0);
-  mb.addCylinder(cx, 1.32, cz, 0.75, 0.75, 0.08, 8, BRASS_DARK, TexId.METAL_BRUSHED, 0);
-
-  // Back tiled accent wall (east side) (outlineScale = 0)
-  const eastX = cx + w * 0.5 - 0.5;
-  mb.addBox(eastX, 1.1, cz, 1.0, h - 1.1, d, TILE_LIGHT, TexId.BATHROOM_TILE, 0);
-
-  // Frameless cool frosted glass partition panels on west & north sides (outlineScale = 0)
-  const glass = rgb(192, 224, 240, 0.34);
-  mb.addBox(cx - w * 0.5 + 0.35, 1.1, cz, 0.45, h - 1.6, d - 0.6, glass, TexId.SOLID, 0);
-  mb.addBox(cx, 1.1, cz - d * 0.5 + 0.35, w - 0.6, h - 1.6, 0.45, glass, TexId.SOLID, 0);
-
-  // Slim brass framing posts & top rail
-  mb.addCylinder(cx - w * 0.5 + 0.35, 1.1, cz - d * 0.5 + 0.35, 0.26, 0.26, h - 1.2, 6, BRASS_DARK, TexId.METAL_BRUSHED, ol);
-  mb.addCylinder(cx - w * 0.5 + 0.35, 1.1, cz + d * 0.5 - 0.35, 0.26, 0.26, h - 1.2, 6, BRASS_DARK, TexId.METAL_BRUSHED, ol);
-  mb.addSegmentCylinder(
-    [cx - w * 0.5 + 0.35, h - 0.2, cz - d * 0.5 + 0.35],
-    [eastX, h - 0.2, cz - d * 0.5 + 0.35],
-    0.22,
-    0.22,
-    6,
-    BRASS_DARK,
-    TexId.METAL_BRUSHED,
-    ol
-  );
-
-  // Brass rainfall showerhead riser pipe, overhead arm, rain head & mixer valve
-  const pipeX = eastX - 0.9;
-  mb.addCylinder(pipeX, 11.5, cz, 0.24, 0.24, 10.6, 8, BRASS, TexId.METAL_BRUSHED, ol);
-  mb.addSegmentCylinder([pipeX, 22.0, cz], [cx + 0.6, 22.0, cz], 0.24, 0.24, 8, BRASS, TexId.METAL_BRUSHED, ol);
-  mb.addCylinder(cx + 0.6, 21.1, cz, 2.35, 1.9, 0.55, 12, BRASS, TexId.METAL_BRUSHED, ol);
-  mb.addCylinder(pipeX - 0.2, 11.2, cz, 0.85, 0.85, 0.45, 8, BRASS, TexId.METAL_BRUSHED, ol);
-
-  // Folded cream towels on a small brass wall rack outside the shower
-  mb.addBeveledBox(cx - w * 0.5 - 0.4, 10.8, cz + 2.2, 1.0, 2.8, 3.6, 0.2, TOWEL_CREAM, TexId.FABRIC, ol);
-}
-
 export function addBasementBathroom3D(mb: MeshBuilder, ts: number): void {
   addVanityAndMirror(mb, 19.5 * ts, 19.06 * ts, 10 * ts, 22);
   addContouredToilet(mb, 21.3 * ts, 21.75 * ts, 9.5 * ts);
-  addShowerEnclosure(mb, 21.35 * ts, 10.65 * ts, 15.0, 15.0);
 }
 
 export function addUpstairsShowerRoom3D(mb: MeshBuilder, ts: number): void {
   addVanityAndMirror(mb, 17.5 * ts, 17.04 * ts, 8 * ts, 21);
   addContouredToilet(mb, 19.5 * ts, 19.95 * ts, 8.5 * ts);
-  addShowerEnclosure(mb, 19.45 * ts, 7.35 * ts, 14.5, 14.5);
 }

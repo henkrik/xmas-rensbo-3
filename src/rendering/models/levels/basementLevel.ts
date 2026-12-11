@@ -34,7 +34,7 @@ import {
   addExclamationBadge3D,
   addIndoorDustMotes3D,
 } from '../vfx/atmosphere';
-import { addBurningFireEffect3D } from '../vfx/fireAndExplosions';
+import { addBurningFireEffect3D, addExplosionBurst3D } from '../vfx/fireAndExplosions';
 
 export function buildBasementStaticMesh(map: TileMap, state?: GameState): MeshBuilder {
   const mb = new MeshBuilder();
@@ -283,9 +283,7 @@ export function populateBasementDynamicScene(
 
   if (basement.mineExplosionTimer > 0) {
     const expAlpha = Math.max(0, Math.min(1, basement.mineExplosionTimer / 0.65));
-    const radius = 5 + (1 - expAlpha) * 18;
-    translucent.addSphere(mineX, radius * 0.45, mineZ - 6, radius, radius * 0.85, radius, 10, 12, rgb(255, 138, 32, expAlpha * 0.85), TexId.SOLID, 0);
-    translucent.addSphere(16 * TILE_SIZE, 10, 12.5 * TILE_SIZE, radius * 0.72, radius * 0.72, radius * 0.72, 8, 10, rgb(255, 224, 92, expAlpha * 0.9), TexId.SOLID, 0);
+    addExplosionBurst3D(translucent, pointLights, mineX, 0, mineZ, expAlpha, t);
   }
 
   if (!basement.spaDoorClosed && !basement.flamethrowerPickedUp) {

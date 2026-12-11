@@ -480,13 +480,6 @@ export function addHumanoid3D(
         bladePitch,
         1
       );
-      if (translucentMb && ((style.katanaSwingTimer ?? 0) > 0 || style.wildKatanaSwing)) {
-        // Luminous Switch 2 Zelda-style crescent katana slash arc
-        const slashCol = style.wildKatanaSwing
-          ? rgb(255, 124, 96, 0.58)
-          : rgb(164, 232, 255, 0.62);
-        translucentMb.addTorus(cx + fx * 4.5, y0 + 9.2, cz + fz * 4.5, 12.2, 0.9, 14, 5, 'y', slashCol, TexId.EMISSIVE_GLOW, 0);
-      }
       continue;
     }
 

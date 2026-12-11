@@ -11790,10 +11790,6 @@
           bladePitch,
           1
         );
-        if (translucentMb && ((style.katanaSwingTimer ?? 0) > 0 || style.wildKatanaSwing)) {
-          const slashCol = style.wildKatanaSwing ? rgb(255, 124, 96, 0.58) : rgb(164, 232, 255, 0.62);
-          translucentMb.addTorus(cx + fx * 4.5, y0 + 9.2, cz + fz * 4.5, 12.2, 0.9, 14, 5, "y", slashCol, TexId.EMISSIVE_GLOW, 0);
-        }
         continue;
       }
       if (style.holdingBazooka && side === 1) {
@@ -14442,45 +14438,13 @@
       0.2
     );
   }
-  function addShowerEnclosure(mb, cx, cz, w, d) {
-    const ol = 0.22;
-    const h = 23.5;
-    mb.addBox(cx, 0, cz, w, 1.1, d, TILE_LIGHT, TexId.BATHROOM_TILE, 0);
-    mb.addBox(cx, 1.1, cz, w - 1.8, 0.2, d - 1.8, rgb(198, 212, 222), TexId.BATHROOM_TILE, 0);
-    mb.addCylinder(cx, 1.32, cz, 0.75, 0.75, 0.08, 8, BRASS_DARK, TexId.METAL_BRUSHED, 0);
-    const eastX = cx + w * 0.5 - 0.5;
-    mb.addBox(eastX, 1.1, cz, 1, h - 1.1, d, TILE_LIGHT, TexId.BATHROOM_TILE, 0);
-    const glass = rgb(192, 224, 240, 0.34);
-    mb.addBox(cx - w * 0.5 + 0.35, 1.1, cz, 0.45, h - 1.6, d - 0.6, glass, TexId.SOLID, 0);
-    mb.addBox(cx, 1.1, cz - d * 0.5 + 0.35, w - 0.6, h - 1.6, 0.45, glass, TexId.SOLID, 0);
-    mb.addCylinder(cx - w * 0.5 + 0.35, 1.1, cz - d * 0.5 + 0.35, 0.26, 0.26, h - 1.2, 6, BRASS_DARK, TexId.METAL_BRUSHED, ol);
-    mb.addCylinder(cx - w * 0.5 + 0.35, 1.1, cz + d * 0.5 - 0.35, 0.26, 0.26, h - 1.2, 6, BRASS_DARK, TexId.METAL_BRUSHED, ol);
-    mb.addSegmentCylinder(
-      [cx - w * 0.5 + 0.35, h - 0.2, cz - d * 0.5 + 0.35],
-      [eastX, h - 0.2, cz - d * 0.5 + 0.35],
-      0.22,
-      0.22,
-      6,
-      BRASS_DARK,
-      TexId.METAL_BRUSHED,
-      ol
-    );
-    const pipeX = eastX - 0.9;
-    mb.addCylinder(pipeX, 11.5, cz, 0.24, 0.24, 10.6, 8, BRASS2, TexId.METAL_BRUSHED, ol);
-    mb.addSegmentCylinder([pipeX, 22, cz], [cx + 0.6, 22, cz], 0.24, 0.24, 8, BRASS2, TexId.METAL_BRUSHED, ol);
-    mb.addCylinder(cx + 0.6, 21.1, cz, 2.35, 1.9, 0.55, 12, BRASS2, TexId.METAL_BRUSHED, ol);
-    mb.addCylinder(pipeX - 0.2, 11.2, cz, 0.85, 0.85, 0.45, 8, BRASS2, TexId.METAL_BRUSHED, ol);
-    mb.addBeveledBox(cx - w * 0.5 - 0.4, 10.8, cz + 2.2, 1, 2.8, 3.6, 0.2, TOWEL_CREAM, TexId.FABRIC, ol);
-  }
   function addBasementBathroom3D(mb, ts) {
     addVanityAndMirror(mb, 19.5 * ts, 19.06 * ts, 10 * ts, 22);
     addContouredToilet(mb, 21.3 * ts, 21.75 * ts, 9.5 * ts);
-    addShowerEnclosure(mb, 21.35 * ts, 10.65 * ts, 15, 15);
   }
   function addUpstairsShowerRoom3D(mb, ts) {
     addVanityAndMirror(mb, 17.5 * ts, 17.04 * ts, 8 * ts, 21);
     addContouredToilet(mb, 19.5 * ts, 19.95 * ts, 8.5 * ts);
-    addShowerEnclosure(mb, 19.45 * ts, 7.35 * ts, 14.5, 14.5);
   }
 
   // src/rendering/models/outside/festiveDecor.ts
@@ -21396,9 +21360,7 @@
     addLandmine3D(opaque, translucent, pointLights, mineX, mineZ, basement.mineState, basement.mineTimer, t);
     if (basement.mineExplosionTimer > 0) {
       const expAlpha = Math.max(0, Math.min(1, basement.mineExplosionTimer / 0.65));
-      const radius = 5 + (1 - expAlpha) * 18;
-      translucent.addSphere(mineX, radius * 0.45, mineZ - 6, radius, radius * 0.85, radius, 10, 12, rgb(255, 138, 32, expAlpha * 0.85), TexId.SOLID, 0);
-      translucent.addSphere(16 * TILE_SIZE, 10, 12.5 * TILE_SIZE, radius * 0.72, radius * 0.72, radius * 0.72, 8, 10, rgb(255, 224, 92, expAlpha * 0.9), TexId.SOLID, 0);
+      addExplosionBurst3D(translucent, pointLights, mineX, 0, mineZ, expAlpha, t);
     }
     if (!basement.spaDoorClosed && !basement.flamethrowerPickedUp) {
       addSpaFlamethrowerPickup3D(
