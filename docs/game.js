@@ -22734,7 +22734,7 @@
         shadowGroundY
       );
       if (isPlayerTranslucent) {
-        playerTargetBuilder.scaleAlphaRange(playerStartVertex, 0.25);
+        playerTargetBuilder.scaleAlphaRange(playerStartVertex, 0.06);
       }
     }
     if (levelId === "level-outside") {

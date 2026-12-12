@@ -2733,7 +2733,7 @@ Tanja -> Alex
     expect(upInput.cameraYaw).toBeCloseTo(expectedWindowYaw, 1);
     expect(upCam.fovY).toBeLessThan((40 * Math.PI) / 180);
 
-    // Santa is rendered at 25% transparency during the Rosanna zoom cutscene even at normal camera distance
+    // Santa is rendered at 6% opacity during the Rosanna zoom cutscene even at normal camera distance
     const dynRosanna = buildDynamicSceneMeshes(upState, 38);
     const rosannaAlphas = new Set<number>();
     for (let i = 0; i < dynRosanna.translucent.vertexCount; i++) {
@@ -2741,9 +2741,9 @@ Tanja -> Alex
         Math.round(dynRosanna.translucent.vertices[i * FLOATS_PER_VERTEX + 11] * 100) / 100
       );
     }
-    expect(rosannaAlphas.has(0.25)).toBe(true);
+    expect(rosannaAlphas.has(0.06)).toBe(true);
 
-    // 3. Basement bathroom toilet cutscene zooms in toward toiletNpc with 25% transparent Santa
+    // 3. Basement bathroom toilet cutscene zooms in toward toiletNpc with 6% opaque Santa
     const baseState = createGameState({
       initialLevelId: 'level-basement',
       showIntroDialogue: false,
@@ -2778,7 +2778,7 @@ Tanja -> Alex
         Math.round(dynToilet.translucent.vertices[i * FLOATS_PER_VERTEX + 11] * 100) / 100
       );
     }
-    expect(toiletAlphas.has(0.25)).toBe(true);
+    expect(toiletAlphas.has(0.06)).toBe(true);
   });
 
   it('keeps outdoor bushes, trees, and wooden patio table solid to movement without blocking camera distance', () => {
@@ -2828,8 +2828,8 @@ Tanja -> Alex
     expect(hedgeCamDist).toBeGreaterThan(48);
   });
 
-  it('renders close-camera Santa at 25% opacity, animates opened doors, and checks NPC/stairwell updates', () => {
-    // 1. Close-camera Santa alpha = 0.25 in translucent mesh
+  it('renders close-camera Santa at 6% opacity, animates opened doors, and checks NPC/stairwell updates', () => {
+    // 1. Close-camera Santa alpha = 0.06 in translucent mesh
     const state = createGameState({ showIntroDialogue: false });
     const dynClose = buildDynamicSceneMeshes(state, TILE_SIZE * 0.5);
     const closeAlphas = new Set<number>();
@@ -2838,7 +2838,7 @@ Tanja -> Alex
         Math.round(dynClose.translucent.vertices[i * FLOATS_PER_VERTEX + 11] * 100) / 100
       );
     }
-    expect(closeAlphas.has(0.25)).toBe(true);
+    expect(closeAlphas.has(0.06)).toBe(true);
 
     // 2. Spawn/NPC orientations updated
     expect(BASEMENT_FIREPLACE_SPAWN.facing).toBe('down');
